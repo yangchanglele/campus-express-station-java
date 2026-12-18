@@ -1,0 +1,12 @@
+classes/
+test-classes/
+*.mv.db
+*.trace.db
+*.db
+*.pem
+*.key
+*.env
+.DS_Store
+.idea/
+*.iml
+.vscode/

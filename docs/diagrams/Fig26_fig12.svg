@@ -1,0 +1,886 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="487.559055pt" height="300.472441pt" viewBox="0 0 487.559055 300.472441" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-17T18:39:20.613061</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 300.472441 
+L 487.559055 300.472441 
+L 487.559055 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 8.503937 206.929134 
+L 479.055118 206.929134 
+L 479.055118 224.503937 
+L 8.503937 224.503937 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #a7d6cd"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 8.503937 224.503937 
+L 479.055118 224.503937 
+L 479.055118 242.362205 
+L 8.503937 242.362205 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #edf7f5"/>
+   </g>
+   <g id="line2d_1">
+    <path d="M 8.503937 224.503937 
+L 479.055118 224.503937 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.45"/>
+   </g>
+   <g id="line2d_2">
+    <path d="M 162.992126 224.503937 
+L 162.992126 242.362205 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.45"/>
+   </g>
+   <g id="line2d_3">
+    <path d="M 324.566929 224.503937 
+L 324.566929 242.362205 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.45"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 10.091339 10.091339 
+L 480.64252 10.091339 
+L 480.64252 45.524409 
+L 10.091339 45.524409 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #d5dee6"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 10.091339 61.114961 
+L 319.067717 61.114961 
+L 319.067717 99.382677 
+L 10.091339 99.382677 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #d5dee6"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 333.240945 61.114961 
+L 480.64252 61.114961 
+L 480.64252 99.382677 
+L 333.240945 99.382677 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #d5dee6"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 10.091339 122.059843 
+L 157.492913 122.059843 
+L 157.492913 191.508661 
+L 10.091339 191.508661 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #d5dee6"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 171.666142 122.059843 
+L 319.067717 122.059843 
+L 319.067717 191.508661 
+L 171.666142 191.508661 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #d5dee6"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 333.240945 122.059843 
+L 480.64252 122.059843 
+L 480.64252 191.508661 
+L 333.240945 191.508661 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #d5dee6"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 10.091339 258.122835 
+L 157.492913 258.122835 
+L 157.492913 294.973228 
+L 10.091339 294.973228 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #d5dee6"/>
+   </g>
+   <g id="patch_11">
+    <path d="M 171.666142 258.122835 
+L 319.067717 258.122835 
+L 319.067717 294.973228 
+L 171.666142 294.973228 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #d5dee6"/>
+   </g>
+   <g id="patch_12">
+    <path d="M 333.240945 258.122835 
+L 480.64252 258.122835 
+L 480.64252 294.973228 
+L 333.240945 294.973228 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #d5dee6"/>
+   </g>
+   <g id="patch_13">
+    <path d="M 8.503937 8.503937 
+L 479.055118 8.503937 
+L 479.055118 43.937008 
+L 8.503937 43.937008 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #fcfeff; stroke: #000000; stroke-width: 0.66; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_14">
+    <path d="M 8.503937 59.527559 
+L 317.480315 59.527559 
+L 317.480315 97.795276 
+L 8.503937 97.795276 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #fcfeff; stroke: #000000; stroke-width: 0.66; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_15">
+    <path d="M 331.653543 59.527559 
+L 479.055118 59.527559 
+L 479.055118 97.795276 
+L 331.653543 97.795276 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #fcfeff; stroke: #000000; stroke-width: 0.66; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_16">
+    <path d="M 8.503937 120.472441 
+L 155.905512 120.472441 
+L 155.905512 189.92126 
+L 8.503937 189.92126 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #fcfeff; stroke: #000000; stroke-width: 0.66; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_17">
+    <path d="M 170.07874 120.472441 
+L 317.480315 120.472441 
+L 317.480315 189.92126 
+L 170.07874 189.92126 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #fcfeff; stroke: #000000; stroke-width: 0.66; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_18">
+    <path d="M 331.653543 120.472441 
+L 479.055118 120.472441 
+L 479.055118 189.92126 
+L 331.653543 189.92126 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #fcfeff; stroke: #000000; stroke-width: 0.66; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_19">
+    <path d="M 8.503937 206.929134 
+L 479.055118 206.929134 
+L 479.055118 242.362205 
+L 8.503937 242.362205 
+L 8.503937 206.929134 
+z
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.66; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_20">
+    <path d="M 8.503937 256.535433 
+L 155.905512 256.535433 
+L 155.905512 293.385827 
+L 8.503937 293.385827 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #fcfeff; stroke: #000000; stroke-width: 0.66; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_21">
+    <path d="M 170.07874 256.535433 
+L 317.480315 256.535433 
+L 317.480315 293.385827 
+L 170.07874 293.385827 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #fcfeff; stroke: #000000; stroke-width: 0.66; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_22">
+    <path d="M 331.653543 256.535433 
+L 479.055118 256.535433 
+L 479.055118 293.385827 
+L 331.653543 293.385827 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #fcfeff; stroke: #000000; stroke-width: 0.66; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_23">
+    <path d="M 9.212598 155.055118 
+L 155.19685 155.055118 
+L 155.19685 171.779528 
+L 9.212598 171.779528 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #f3f7fa"/>
+   </g>
+   <g id="patch_24">
+    <path d="M 170.787402 155.055118 
+L 316.771654 155.055118 
+L 316.771654 171.779528 
+L 170.787402 171.779528 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #f3f7fa"/>
+   </g>
+   <g id="patch_25">
+    <path d="M 332.362205 155.055118 
+L 478.346457 155.055118 
+L 478.346457 171.779528 
+L 332.362205 171.779528 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #f3f7fa"/>
+   </g>
+   <g id="patch_26">
+    <path d="M 8.503937 8.503937 
+L 479.055118 8.503937 
+L 479.055118 25.511811 
+L 8.503937 25.511811 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #f8cdac"/>
+   </g>
+   <g id="patch_27">
+    <path d="M 8.503937 59.527559 
+L 317.480315 59.527559 
+L 317.480315 75.968504 
+L 8.503937 75.968504 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #a4cfe2"/>
+   </g>
+   <g id="patch_28">
+    <path d="M 331.653543 59.527559 
+L 479.055118 59.527559 
+L 479.055118 75.968504 
+L 331.653543 75.968504 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #a4cfe2"/>
+   </g>
+   <g id="patch_29">
+    <path d="M 8.503937 120.472441 
+L 155.905512 120.472441 
+L 155.905512 136.913386 
+L 8.503937 136.913386 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #c5c8e8"/>
+   </g>
+   <g id="patch_30">
+    <path d="M 170.07874 120.472441 
+L 317.480315 120.472441 
+L 317.480315 136.913386 
+L 170.07874 136.913386 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #c5c8e8"/>
+   </g>
+   <g id="patch_31">
+    <path d="M 331.653543 120.472441 
+L 479.055118 120.472441 
+L 479.055118 136.913386 
+L 331.653543 136.913386 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #c5c8e8"/>
+   </g>
+   <g id="patch_32">
+    <path d="M 8.503937 256.535433 
+L 155.905512 256.535433 
+L 155.905512 272.012598 
+L 8.503937 272.012598 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #a4cfe2"/>
+   </g>
+   <g id="patch_33">
+    <path d="M 170.07874 256.535433 
+L 317.480315 256.535433 
+L 317.480315 272.012598 
+L 170.07874 272.012598 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #a4cfe2"/>
+   </g>
+   <g id="patch_34">
+    <path d="M 331.653543 256.535433 
+L 479.055118 256.535433 
+L 479.055118 272.012598 
+L 331.653543 272.012598 
+z
+" clip-path="url(#p49751ea76a)" style="fill: #a4cfe2"/>
+   </g>
+   <g id="line2d_4">
+    <path d="M 8.503937 25.511811 
+L 479.055118 25.511811 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.52"/>
+   </g>
+   <g id="line2d_5">
+    <path d="M 8.503937 75.968504 
+L 317.480315 75.968504 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.52"/>
+   </g>
+   <g id="line2d_6">
+    <path d="M 331.653543 75.968504 
+L 479.055118 75.968504 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.52"/>
+   </g>
+   <g id="patch_35">
+    <path d="M 162.992126 43.937008 
+L 162.992126 56.225197 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.98; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_36">
+    <path d="M 405.354331 43.937008 
+L 405.354331 56.225197 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.98; stroke-linejoin: miter"/>
+   </g>
+   <g id="line2d_7">
+    <path d="M 8.503937 136.913386 
+L 155.905512 136.913386 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.52"/>
+   </g>
+   <g id="line2d_8">
+    <path d="M 170.07874 136.913386 
+L 317.480315 136.913386 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.52"/>
+   </g>
+   <g id="line2d_9">
+    <path d="M 331.653543 136.913386 
+L 479.055118 136.913386 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.52"/>
+   </g>
+   <g id="patch_37">
+    <path d="M 82.204724 97.795276 
+L 82.204724 117.170079 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.98; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_38">
+    <path d="M 243.779528 97.795276 
+L 243.779528 117.170079 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.98; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_39">
+    <path d="M 289.133858 97.795276 
+L 289.133858 109.133858 
+L 368.503937 109.133858 
+L 368.503937 117.170079 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.98; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_40">
+    <path d="M 442.204724 97.795276 
+L 442.204724 117.170079 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.98; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_41">
+    <path d="M 82.204724 189.92126 
+L 82.204724 203.626772 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.98; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_42">
+    <path d="M 82.204724 242.362205 
+L 82.204724 253.233071 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.98; stroke-linejoin: miter"/>
+   </g>
+   <g id="line2d_10">
+    <path d="M 8.503937 272.012598 
+L 155.905512 272.012598 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.52"/>
+   </g>
+   <g id="patch_43">
+    <path d="M 243.779528 189.92126 
+L 243.779528 203.626772 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.98; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_44">
+    <path d="M 243.779528 242.362205 
+L 243.779528 253.233071 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.98; stroke-linejoin: miter"/>
+   </g>
+   <g id="line2d_11">
+    <path d="M 170.07874 272.012598 
+L 317.480315 272.012598 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.52"/>
+   </g>
+   <g id="patch_45">
+    <path d="M 405.354331 189.92126 
+L 405.354331 203.626772 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.98; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_46">
+    <path d="M 405.354331 242.362205 
+L 405.354331 253.233071 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.98; stroke-linejoin: miter"/>
+   </g>
+   <g id="line2d_12">
+    <path d="M 331.653543 272.012598 
+L 479.055118 272.012598 
+" clip-path="url(#p49751ea76a)" style="fill: none; stroke: #000000; stroke-width: 0.52"/>
+   </g>
+   <g id="patch_47">
+    <path d="M 162.992126 59.527559 
+L 161.404724 56.125984 
+L 164.579528 56.125984 
+z
+" clip-path="url(#p49751ea76a)"/>
+   </g>
+   <g id="patch_48">
+    <path d="M 405.354331 59.527559 
+L 403.766929 56.125984 
+L 406.941732 56.125984 
+z
+" clip-path="url(#p49751ea76a)"/>
+   </g>
+   <g id="patch_49">
+    <path d="M 82.204724 120.472441 
+L 80.617323 117.070866 
+L 83.792126 117.070866 
+z
+" clip-path="url(#p49751ea76a)"/>
+   </g>
+   <g id="patch_50">
+    <path d="M 243.779528 120.472441 
+L 242.192126 117.070866 
+L 245.366929 117.070866 
+z
+" clip-path="url(#p49751ea76a)"/>
+   </g>
+   <g id="patch_51">
+    <path d="M 368.503937 120.472441 
+L 366.916535 117.070866 
+L 370.091339 117.070866 
+z
+" clip-path="url(#p49751ea76a)"/>
+   </g>
+   <g id="patch_52">
+    <path d="M 442.204724 120.472441 
+L 440.617323 117.070866 
+L 443.792126 117.070866 
+z
+" clip-path="url(#p49751ea76a)"/>
+   </g>
+   <g id="patch_53">
+    <path d="M 82.204724 206.929134 
+L 80.617323 203.527559 
+L 83.792126 203.527559 
+z
+" clip-path="url(#p49751ea76a)"/>
+   </g>
+   <g id="patch_54">
+    <path d="M 82.204724 256.535433 
+L 80.617323 253.133858 
+L 83.792126 253.133858 
+z
+" clip-path="url(#p49751ea76a)"/>
+   </g>
+   <g id="patch_55">
+    <path d="M 243.779528 206.929134 
+L 242.192126 203.527559 
+L 245.366929 203.527559 
+z
+" clip-path="url(#p49751ea76a)"/>
+   </g>
+   <g id="patch_56">
+    <path d="M 243.779528 256.535433 
+L 242.192126 253.133858 
+L 245.366929 253.133858 
+z
+" clip-path="url(#p49751ea76a)"/>
+   </g>
+   <g id="patch_57">
+    <path d="M 405.354331 206.929134 
+L 403.766929 203.527559 
+L 406.941732 203.527559 
+z
+" clip-path="url(#p49751ea76a)"/>
+   </g>
+   <g id="patch_58">
+    <path d="M 405.354331 256.535433 
+L 403.766929 253.133858 
+L 406.941732 253.133858 
+z
+" clip-path="url(#p49751ea76a)"/>
+   </g>
+   <g id="text_1">
+    <text style="font-weight: 700; font-size: 8.2px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="19.652374" transform="rotate(-0 243.779528 19.652374)">Models.Snapshot  ·  同一次刷新读出的只读页面快照</text>
+   </g>
+   <g id="text_2">
+    <!-- 快照时间 now()  ·  包裹列表 parcels() ($P$ 条)  ·  货位列表 slots() ($S$ 个) -->
+    <g transform="translate(121.111778 37.210659)">
+     <text>
+      <tspan x="0" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">快</tspan>
+      <tspan x="7.640594" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">照</tspan>
+      <tspan x="15.281189" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">时</tspan>
+      <tspan x="22.921783" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">间</tspan>
+      <tspan x="30.562378" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="33.236588" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">n</tspan>
+      <tspan x="37.729263" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">o</tspan>
+      <tspan x="42.023285" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">w</tspan>
+      <tspan x="47.600922" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">(</tspan>
+      <tspan x="50.275131" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">)</tspan>
+      <tspan x="52.949341" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="55.62355" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="58.29776" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">·</tspan>
+      <tspan x="60.97197" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="63.646179" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="66.320389" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">包</tspan>
+      <tspan x="73.960983" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">裹</tspan>
+      <tspan x="81.601578" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">列</tspan>
+      <tspan x="89.242172" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">表</tspan>
+      <tspan x="96.882767" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="99.556976" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">p</tspan>
+      <tspan x="103.927399" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">a</tspan>
+      <tspan x="108.32074" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">r</tspan>
+      <tspan x="111.606201" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">c</tspan>
+      <tspan x="115.655716" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">e</tspan>
+      <tspan x="119.804565" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">l</tspan>
+      <tspan x="121.814041" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">s</tspan>
+      <tspan x="125.710754" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">(</tspan>
+      <tspan x="128.384964" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">)</tspan>
+      <tspan x="131.059174" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="133.733383" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">(</tspan>
+      <tspan x="141.076004" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="143.750214" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">条</tspan>
+      <tspan x="151.390808" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">)</tspan>
+      <tspan x="154.065018" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="156.739227" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="159.413437" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">·</tspan>
+      <tspan x="162.087646" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="164.761856" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="167.436066" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">货</tspan>
+      <tspan x="175.07666" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">位</tspan>
+      <tspan x="182.717255" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">列</tspan>
+      <tspan x="190.357849" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">表</tspan>
+      <tspan x="197.998444" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="200.672653" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">s</tspan>
+      <tspan x="204.569366" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">l</tspan>
+      <tspan x="206.578842" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">o</tspan>
+      <tspan x="210.872864" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">t</tspan>
+      <tspan x="213.623474" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">s</tspan>
+      <tspan x="217.520187" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">(</tspan>
+      <tspan x="220.194397" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">)</tspan>
+      <tspan x="222.868607" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="225.542816" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">(</tspan>
+      <tspan x="232.037323" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="234.711533" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">个</tspan>
+      <tspan x="242.352127" y="-0.671875" style="font-size: 7.65px; font-family: 'LXGW WenKai'">)</tspan>
+      <tspan x="136.407593" y="-0.671875" style="font-style: italic; font-size: 7.65px; font-family: 'STIXGeneral'">P</tspan>
+      <tspan x="228.217026" y="-0.671875" style="font-style: italic; font-size: 7.65px; font-family: 'STIXGeneral'">S</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="text_3">
+    <text style="font-weight: 700; font-size: 7.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="162.992126" y="70.359731" transform="rotate(-0 162.992126 70.359731)">单次遍历 parcels() 并排列待取包裹</text>
+   </g>
+   <g id="text_4">
+    <!-- 两个并列 if：累加 30 天入库数组；收集待取 waiting（$W$ 件排序）与已占货位 -->
+    <g transform="translate(37.784126 89.22189)">
+     <text>
+      <tspan x="0" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">两</tspan>
+      <tspan x="7.187607" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">个</tspan>
+      <tspan x="14.375214" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">并</tspan>
+      <tspan x="21.56282" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">列</tspan>
+      <tspan x="28.750427" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="31.266083" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">i</tspan>
+      <tspan x="33.156418" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">f</tspan>
+      <tspan x="35.815826" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">：</tspan>
+      <tspan x="43.003433" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">累</tspan>
+      <tspan x="50.19104" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">加</tspan>
+      <tspan x="57.378647" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="59.894302" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">3</tspan>
+      <tspan x="64.206863" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">0</tspan>
+      <tspan x="68.519424" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="71.03508" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">天</tspan>
+      <tspan x="78.222687" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">入</tspan>
+      <tspan x="85.410294" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">库</tspan>
+      <tspan x="92.5979" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">数</tspan>
+      <tspan x="99.785507" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">组</tspan>
+      <tspan x="106.973114" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">；</tspan>
+      <tspan x="114.160721" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">收</tspan>
+      <tspan x="121.348328" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">集</tspan>
+      <tspan x="128.535934" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">待</tspan>
+      <tspan x="135.723541" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">取</tspan>
+      <tspan x="142.911148" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="145.426804" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">w</tspan>
+      <tspan x="150.673752" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">a</tspan>
+      <tspan x="154.806625" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">i</tspan>
+      <tspan x="156.69696" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">t</tspan>
+      <tspan x="159.2845" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">i</tspan>
+      <tspan x="161.174835" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">n</tspan>
+      <tspan x="165.401154" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">g</tspan>
+      <tspan x="169.569962" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">（</tspan>
+      <tspan x="182.744843" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="185.260498" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">件</tspan>
+      <tspan x="192.448105" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">排</tspan>
+      <tspan x="199.635712" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">序</tspan>
+      <tspan x="206.823318" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">）</tspan>
+      <tspan x="214.010925" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">与</tspan>
+      <tspan x="221.198532" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">已</tspan>
+      <tspan x="228.386139" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">占</tspan>
+      <tspan x="235.573746" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">货</tspan>
+      <tspan x="242.761353" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">位</tspan>
+      <tspan x="176.757568" y="-0.046875" style="font-style: italic; font-size: 7.2px; font-family: 'STIXGeneral'">W</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="text_5">
+    <text style="font-weight: 700; font-size: 7.85px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="70.342211" transform="rotate(-0 405.354331 70.342211)">遍历 slots() 汇总各区</text>
+   </g>
+   <g id="text_6">
+    <!-- 按启用货位统计各区 $(u(z), c(z))$ -->
+    <g transform="translate(355.668331 89.27064)">
+     <text>
+      <tspan x="0" y="-0.953125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">按</tspan>
+      <tspan x="7.343765" y="-0.953125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">启</tspan>
+      <tspan x="14.687531" y="-0.953125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">用</tspan>
+      <tspan x="22.031296" y="-0.953125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">货</tspan>
+      <tspan x="29.375061" y="-0.953125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">位</tspan>
+      <tspan x="36.718826" y="-0.953125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">统</tspan>
+      <tspan x="44.062592" y="-0.953125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">计</tspan>
+      <tspan x="51.406357" y="-0.953125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">各</tspan>
+      <tspan x="58.750122" y="-0.953125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">区</tspan>
+      <tspan x="66.093887" y="-0.953125" style="font-size: 7.35px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="68.6642" y="-0.953125" style="font-size: 7.35px; font-family: 'STIXGeneral'">(</tspan>
+      <tspan x="74.78157" y="-0.953125" style="font-size: 7.35px; font-family: 'STIXGeneral'">(</tspan>
+      <tspan x="80.083771" y="-0.953125" style="font-size: 7.35px; font-family: 'STIXGeneral'">)</tspan>
+      <tspan x="82.529251" y="-0.953125" style="font-size: 7.35px; font-family: 'STIXGeneral'">,</tspan>
+      <tspan x="89.095824" y="-0.953125" style="font-size: 7.35px; font-family: 'STIXGeneral'">(</tspan>
+      <tspan x="94.398024" y="-0.953125" style="font-size: 7.35px; font-family: 'STIXGeneral'">)</tspan>
+      <tspan x="96.843505" y="-0.953125" style="font-size: 7.35px; font-family: 'STIXGeneral'">)</tspan>
+      <tspan x="71.10968" y="-0.953125" style="font-style: italic; font-size: 7.35px; font-family: 'STIXGeneral'">u</tspan>
+      <tspan x="77.227051" y="-0.953125" style="font-style: italic; font-size: 7.35px; font-family: 'STIXGeneral'">z</tspan>
+      <tspan x="85.835189" y="-0.953125" style="font-style: italic; font-size: 7.35px; font-family: 'STIXGeneral'">c</tspan>
+      <tspan x="91.541304" y="-0.953125" style="font-style: italic; font-size: 7.35px; font-family: 'STIXGeneral'">z</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="text_7">
+    <text style="font-weight: 700; font-size: 7.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="131.387839" transform="rotate(-0 82.204724 131.387839)">近 30 天入库量数组</text>
+   </g>
+   <g id="text_8">
+    <!-- 日期区间 $[\mathrm{today}-29,\ \mathrm{today}]$ -->
+    <g transform="translate(36.891974 148.824413)">
+     <text>
+      <tspan x="0" y="-0.125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">日</tspan>
+      <tspan x="7.343765" y="-0.125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">期</tspan>
+      <tspan x="14.687531" y="-0.125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">区</tspan>
+      <tspan x="22.031296" y="-0.125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">间</tspan>
+      <tspan x="29.375061" y="-0.125" style="font-size: 7.35px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="31.945374" y="-0.125" style="font-size: 7.35px; font-family: 'STIXGeneral'">[</tspan>
+      <tspan x="34.390854" y="-0.125" style="font-size: 7.35px; font-family: 'STIXGeneral'">t</tspan>
+      <tspan x="36.432419" y="-0.125" style="font-size: 7.35px; font-family: 'STIXGeneral'">o</tspan>
+      <tspan x="40.104309" y="-0.125" style="font-size: 7.35px; font-family: 'STIXGeneral'">d</tspan>
+      <tspan x="43.776199" y="-0.125" style="font-size: 7.35px; font-family: 'STIXGeneral'">a</tspan>
+      <tspan x="47.036835" y="-0.125" style="font-size: 7.35px; font-family: 'STIXGeneral'">y</tspan>
+      <tspan x="52.178725" y="-0.125" style="font-size: 7.35px; font-family: 'STIXGeneral'">−</tspan>
+      <tspan x="58.679212" y="-0.125" style="font-size: 7.35px; font-family: 'STIXGeneral'">2</tspan>
+      <tspan x="62.351102" y="-0.125" style="font-size: 7.35px; font-family: 'STIXGeneral'">9</tspan>
+      <tspan x="66.022993" y="-0.125" style="font-size: 7.35px; font-family: 'STIXGeneral'">,</tspan>
+      <tspan x="71.778906" y="-0.125" style="font-size: 7.35px; font-family: 'STIXGeneral'">t</tspan>
+      <tspan x="73.82047" y="-0.125" style="font-size: 7.35px; font-family: 'STIXGeneral'">o</tspan>
+      <tspan x="77.492361" y="-0.125" style="font-size: 7.35px; font-family: 'STIXGeneral'">d</tspan>
+      <tspan x="81.164251" y="-0.125" style="font-size: 7.35px; font-family: 'STIXGeneral'">a</tspan>
+      <tspan x="84.424886" y="-0.125" style="font-size: 7.35px; font-family: 'STIXGeneral'">y</tspan>
+      <tspan x="88.096777" y="-0.125" style="font-size: 7.35px; font-family: 'STIXGeneral'">]</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="text_9">
+    <text style="font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="166.015663" transform="rotate(-0 82.204724 166.015663)">已出库历史件也按到站日计入</text>
+   </g>
+   <g id="text_10">
+    <!-- 当天无入库则保留初始值 $0$ -->
+    <g transform="translate(38.655974 182.787732)">
+     <text>
+      <tspan x="0" y="-0.921875" style="font-size: 7.35px; font-family: 'LXGW WenKai'">当</tspan>
+      <tspan x="7.343765" y="-0.921875" style="font-size: 7.35px; font-family: 'LXGW WenKai'">天</tspan>
+      <tspan x="14.687531" y="-0.921875" style="font-size: 7.35px; font-family: 'LXGW WenKai'">无</tspan>
+      <tspan x="22.031296" y="-0.921875" style="font-size: 7.35px; font-family: 'LXGW WenKai'">入</tspan>
+      <tspan x="29.375061" y="-0.921875" style="font-size: 7.35px; font-family: 'LXGW WenKai'">库</tspan>
+      <tspan x="36.718826" y="-0.921875" style="font-size: 7.35px; font-family: 'LXGW WenKai'">则</tspan>
+      <tspan x="44.062592" y="-0.921875" style="font-size: 7.35px; font-family: 'LXGW WenKai'">保</tspan>
+      <tspan x="51.406357" y="-0.921875" style="font-size: 7.35px; font-family: 'LXGW WenKai'">留</tspan>
+      <tspan x="58.750122" y="-0.921875" style="font-size: 7.35px; font-family: 'LXGW WenKai'">初</tspan>
+      <tspan x="66.093887" y="-0.921875" style="font-size: 7.35px; font-family: 'LXGW WenKai'">始</tspan>
+      <tspan x="73.437653" y="-0.921875" style="font-size: 7.35px; font-family: 'LXGW WenKai'">值</tspan>
+      <tspan x="80.781418" y="-0.921875" style="font-size: 7.35px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="83.35173" y="-0.921875" style="font-size: 7.35px; font-family: 'STIXGeneral'">0</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="text_11">
+    <text style="font-weight: 700; font-size: 7.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="131.495288" transform="rotate(-0 243.779528 131.495288)">在库滞留时长前十</text>
+   </g>
+   <g id="text_12">
+    <text style="font-size: 7.25px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="149.059925" transform="rotate(-0 243.779528 149.059925)">仅统计当前在库列表 waiting</text>
+   </g>
+   <g id="text_13">
+    <!-- 先按 $(arrived,\ id)$ 升序排序 -->
+    <g transform="translate(200.714528 165.773573)">
+     <text>
+      <tspan x="0" y="-0" style="font-size: 7.25px; font-family: 'LXGW WenKai'">先</tspan>
+      <tspan x="7.250076" y="-0" style="font-size: 7.25px; font-family: 'LXGW WenKai'">按</tspan>
+      <tspan x="14.500153" y="-0" style="font-size: 7.25px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="54.537373" y="-0" style="font-size: 7.25px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="57.074894" y="-0" style="font-size: 7.25px; font-family: 'LXGW WenKai'">升</tspan>
+      <tspan x="64.324971" y="-0" style="font-size: 7.25px; font-family: 'LXGW WenKai'">序</tspan>
+      <tspan x="71.575047" y="-0" style="font-size: 7.25px; font-family: 'LXGW WenKai'">排</tspan>
+      <tspan x="78.825123" y="-0" style="font-size: 7.25px; font-family: 'LXGW WenKai'">序</tspan>
+      <tspan x="17.037674" y="-0" style="font-size: 7.25px; font-family: 'STIXGeneral'">(</tspan>
+      <tspan x="40.803391" y="-0" style="font-size: 7.25px; font-family: 'STIXGeneral'">,</tspan>
+      <tspan x="52.123097" y="-0" style="font-size: 7.25px; font-family: 'STIXGeneral'">)</tspan>
+      <tspan x="19.45195" y="-0" style="font-style: italic; font-size: 7.25px; font-family: 'STIXGeneral'">a</tspan>
+      <tspan x="23.084229" y="-0" style="font-style: italic; font-size: 7.25px; font-family: 'STIXGeneral'">r</tspan>
+      <tspan x="25.90451" y="-0" style="font-style: italic; font-size: 7.25px; font-family: 'STIXGeneral'">r</tspan>
+      <tspan x="28.724792" y="-0" style="font-style: italic; font-size: 7.25px; font-family: 'STIXGeneral'">i</tspan>
+      <tspan x="30.740311" y="-0" style="font-style: italic; font-size: 7.25px; font-family: 'STIXGeneral'">v</tspan>
+      <tspan x="33.959335" y="-0" style="font-style: italic; font-size: 7.25px; font-family: 'STIXGeneral'">e</tspan>
+      <tspan x="37.17836" y="-0" style="font-style: italic; font-size: 7.25px; font-family: 'STIXGeneral'">d</tspan>
+      <tspan x="46.482548" y="-0" style="font-style: italic; font-size: 7.25px; font-family: 'STIXGeneral'">i</tspan>
+      <tspan x="48.498066" y="-0" style="font-style: italic; font-size: 7.25px; font-family: 'STIXGeneral'">d</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="text_14">
+    <!-- limit(10).toList() 并存总数 $W$ -->
+    <g transform="translate(196.473278 182.534232)">
+     <text>
+      <tspan x="0" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">l</tspan>
+      <tspan x="1.906769" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">i</tspan>
+      <tspan x="3.813538" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">m</tspan>
+      <tspan x="9.729599" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">i</tspan>
+      <tspan x="11.636368" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">t</tspan>
+      <tspan x="14.246399" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">(</tspan>
+      <tspan x="16.78392" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">1</tspan>
+      <tspan x="21.133957" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">0</tspan>
+      <tspan x="25.483994" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">)</tspan>
+      <tspan x="28.021515" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">.</tspan>
+      <tspan x="30.559036" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">t</tspan>
+      <tspan x="33.169067" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">o</tspan>
+      <tspan x="37.243607" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">L</tspan>
+      <tspan x="41.209396" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">i</tspan>
+      <tspan x="43.116165" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">s</tspan>
+      <tspan x="46.813705" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">t</tspan>
+      <tspan x="49.423737" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">(</tspan>
+      <tspan x="51.961258" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">)</tspan>
+      <tspan x="54.498779" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="57.036301" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">并</tspan>
+      <tspan x="64.286377" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">存</tspan>
+      <tspan x="71.536453" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">总</tspan>
+      <tspan x="78.78653" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'">数</tspan>
+      <tspan x="86.036606" y="-0.0625" style="font-size: 7.25px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="88.574127" y="-0.0625" style="font-style: italic; font-size: 7.25px; font-family: 'STIXGeneral'">W</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="text_15">
+    <text style="font-weight: 700; font-size: 7.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="131.510816" transform="rotate(-0 405.354331 131.510816)">各区货位占用比例</text>
+   </g>
+   <g id="text_16">
+    <!-- 统计各区在库已占数 $u(z)$ -->
+    <g transform="translate(365.260081 149.044913)">
+     <text>
+      <tspan x="0" y="-0" style="font-size: 7.35px; font-family: 'LXGW WenKai'">统</tspan>
+      <tspan x="7.343765" y="-0" style="font-size: 7.35px; font-family: 'LXGW WenKai'">计</tspan>
+      <tspan x="14.687531" y="-0" style="font-size: 7.35px; font-family: 'LXGW WenKai'">各</tspan>
+      <tspan x="22.031296" y="-0" style="font-size: 7.35px; font-family: 'LXGW WenKai'">区</tspan>
+      <tspan x="29.375061" y="-0" style="font-size: 7.35px; font-family: 'LXGW WenKai'">在</tspan>
+      <tspan x="36.718826" y="-0" style="font-size: 7.35px; font-family: 'LXGW WenKai'">库</tspan>
+      <tspan x="44.062592" y="-0" style="font-size: 7.35px; font-family: 'LXGW WenKai'">已</tspan>
+      <tspan x="51.406357" y="-0" style="font-size: 7.35px; font-family: 'LXGW WenKai'">占</tspan>
+      <tspan x="58.750122" y="-0" style="font-size: 7.35px; font-family: 'LXGW WenKai'">数</tspan>
+      <tspan x="66.093887" y="-0" style="font-size: 7.35px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="68.6642" y="-0" style="font-style: italic; font-size: 7.35px; font-family: 'STIXGeneral'">u</tspan>
+      <tspan x="74.78157" y="-0" style="font-style: italic; font-size: 7.35px; font-family: 'STIXGeneral'">z</tspan>
+      <tspan x="72.33609" y="-0" style="font-size: 7.35px; font-family: 'STIXGeneral'">(</tspan>
+      <tspan x="77.63829" y="-0" style="font-size: 7.35px; font-family: 'STIXGeneral'">)</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="text_17">
+    <!-- 停用货位不计入容量 $c(z)$ -->
+    <g transform="translate(365.480581 165.769323)">
+     <text>
+      <tspan x="0" y="-0.03125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">停</tspan>
+      <tspan x="7.343765" y="-0.03125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">用</tspan>
+      <tspan x="14.687531" y="-0.03125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">货</tspan>
+      <tspan x="22.031296" y="-0.03125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">位</tspan>
+      <tspan x="29.375061" y="-0.03125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">不</tspan>
+      <tspan x="36.718826" y="-0.03125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">计</tspan>
+      <tspan x="44.062592" y="-0.03125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">入</tspan>
+      <tspan x="51.406357" y="-0.03125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">容</tspan>
+      <tspan x="58.750122" y="-0.03125" style="font-size: 7.35px; font-family: 'LXGW WenKai'">量</tspan>
+      <tspan x="66.093887" y="-0.03125" style="font-size: 7.35px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="68.6642" y="-0.03125" style="font-style: italic; font-size: 7.35px; font-family: 'STIXGeneral'">c</tspan>
+      <tspan x="74.370316" y="-0.03125" style="font-style: italic; font-size: 7.35px; font-family: 'STIXGeneral'">z</tspan>
+      <tspan x="71.924835" y="-0.03125" style="font-size: 7.35px; font-family: 'STIXGeneral'">(</tspan>
+      <tspan x="77.227036" y="-0.03125" style="font-size: 7.35px; font-family: 'STIXGeneral'">)</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="text_18">
+    <!-- 计算各区占用率 $\rho(z) = u(z) / c(z)$ -->
+    <g transform="translate(356.366581 182.456982)">
+     <text>
+      <tspan x="0" y="-0.875" style="font-size: 7.35px; font-family: 'LXGW WenKai'">计</tspan>
+      <tspan x="7.343765" y="-0.875" style="font-size: 7.35px; font-family: 'LXGW WenKai'">算</tspan>
+      <tspan x="14.687531" y="-0.875" style="font-size: 7.35px; font-family: 'LXGW WenKai'">各</tspan>
+      <tspan x="22.031296" y="-0.875" style="font-size: 7.35px; font-family: 'LXGW WenKai'">区</tspan>
+      <tspan x="29.375061" y="-0.875" style="font-size: 7.35px; font-family: 'LXGW WenKai'">占</tspan>
+      <tspan x="36.718826" y="-0.875" style="font-size: 7.35px; font-family: 'LXGW WenKai'">用</tspan>
+      <tspan x="44.062592" y="-0.875" style="font-size: 7.35px; font-family: 'LXGW WenKai'">率</tspan>
+      <tspan x="51.406357" y="-0.875" style="font-size: 7.35px; font-family: 'LXGW WenKai'"> </tspan>
+      <tspan x="53.976669" y="-0.875" style="font-style: italic; font-size: 7.35px; font-family: 'STIXGeneral'">ρ</tspan>
+      <tspan x="60.123413" y="-0.875" style="font-style: italic; font-size: 7.35px; font-family: 'STIXGeneral'">z</tspan>
+      <tspan x="73.3961" y="-0.875" style="font-style: italic; font-size: 7.35px; font-family: 'STIXGeneral'">u</tspan>
+      <tspan x="79.513471" y="-0.875" style="font-style: italic; font-size: 7.35px; font-family: 'STIXGeneral'">z</tspan>
+      <tspan x="86.857236" y="-0.875" style="font-style: italic; font-size: 7.35px; font-family: 'STIXGeneral'">c</tspan>
+      <tspan x="92.563352" y="-0.875" style="font-style: italic; font-size: 7.35px; font-family: 'STIXGeneral'">z</tspan>
+      <tspan x="57.677933" y="-0.875" style="font-size: 7.35px; font-family: 'STIXGeneral'">(</tspan>
+      <tspan x="62.980133" y="-0.875" style="font-size: 7.35px; font-family: 'STIXGeneral'">)</tspan>
+      <tspan x="66.895613" y="-0.875" style="font-size: 7.35px; font-family: 'STIXGeneral'">=</tspan>
+      <tspan x="77.067991" y="-0.875" style="font-size: 7.35px; font-family: 'STIXGeneral'">(</tspan>
+      <tspan x="82.370191" y="-0.875" style="font-size: 7.35px; font-family: 'STIXGeneral'">)</tspan>
+      <tspan x="84.815671" y="-0.875" style="font-size: 7.35px; font-family: 'STIXGeneral'">/</tspan>
+      <tspan x="90.117872" y="-0.875" style="font-size: 7.35px; font-family: 'STIXGeneral'">(</tspan>
+      <tspan x="95.420072" y="-0.875" style="font-size: 7.35px; font-family: 'STIXGeneral'">)</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="text_19">
+    <text style="font-weight: 700; font-size: 8.15px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="218.320715" transform="rotate(-0 243.779528 218.320715)">AnalyticsPanel.Report.from(snapshot)  ·  内存统计记录 Report</text>
+   </g>
+   <g id="text_20">
+    <text style="font-size: 7.9px; font-family: 'Times New Roman'; text-anchor: middle" x="82.204724" y="235.465248" transform="rotate(-0 82.204724 235.465248)">first, days[30]</text>
+   </g>
+   <g id="text_21">
+    <text style="font-weight: 700; font-size: 8px; font-family: 'Times New Roman'; text-anchor: middle" x="82.204724" y="266.922141" transform="rotate(-0 82.204724 266.922141)">Trend extends Chart</text>
+   </g>
+   <g id="text_22">
+    <text style="font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="285.368256" transform="rotate(-0 82.204724 285.368256)">近 30 天入库量折线图</text>
+   </g>
+   <g id="text_23">
+    <text style="font-size: 7.9px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="236.15403" transform="rotate(-0 243.779528 236.15403)">top 前十列表 · waiting 总数</text>
+   </g>
+   <g id="text_24">
+    <text style="font-weight: 700; font-size: 8px; font-family: 'Times New Roman'; text-anchor: middle" x="243.779528" y="266.122141" transform="rotate(-0 243.779528 266.122141)">Ranking extends Chart</text>
+   </g>
+   <g id="text_25">
+    <text style="font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="285.401877" transform="rotate(-0 243.779528 285.401877)">在库滞留时长前十条形图</text>
+   </g>
+   <g id="text_26">
+    <text style="font-size: 7.9px; font-family: 'Times New Roman'; text-anchor: middle" x="405.354331" y="235.465248" transform="rotate(-0 405.354331 235.465248)">zones (List.copyOf)</text>
+   </g>
+   <g id="text_27">
+    <text style="font-weight: 700; font-size: 8px; font-family: 'Times New Roman'; text-anchor: middle" x="405.354331" y="266.119641" transform="rotate(-0 405.354331 266.119641)">Usage extends Chart</text>
+   </g>
+   <g id="text_28">
+    <text style="font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="285.409545" transform="rotate(-0 405.354331 285.409545)">各区货架利用率柱状图</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p49751ea76a">
+   <rect x="0" y="0" width="487.559055" height="300.472441"/>
+  </clipPath>
+ </defs>
+</svg>
