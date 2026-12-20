@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>校园快递驿站包裹管理与代取系统</title>
+  <link rel="icon" href="favicon.svg?v=7" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css?v=7">
+</head>
+<body>
+  <div id="app" class="app-root" aria-live="polite"></div>
+
+  <!-- 原生模态弹窗：双栏防错核验窗 (Modal-3) / 详情 / 表单 -->
+  <dialog id="modalDialog" class="modal-dialog" aria-labelledby="modalTitle">
+    <form id="modalForm" method="dialog" class="modal-card" novalidate>
+      <header class="modal-head">
+        <h2 id="modalTitle" class="modal-title"></h2>
+        <button id="modalCloseBtn" type="button" class="icon-close" aria-label="关闭窗口">&times;</button>
+      </header>
+      <div id="modalBody" class="modal-body"></div>
+      <div id="modalError" class="modal-error" role="alert" aria-live="assertive"></div>
+      <footer id="modalFoot" class="modal-foot"></footer>
+    </form>
+  </dialog>
+
+  <!-- 窄屏导航抽屉弹窗 -->
+  <dialog id="navDrawer" class="nav-drawer" aria-label="页面导航">
+    <div id="navDrawerContent" class="nav-drawer-inner"></div>
+  </dialog>
+
+  <!-- 全局异步加载遮罩 -->
+  <div id="busyOverlay" class="busy-overlay" hidden aria-busy="true">
+    <div class="busy-toast">
+      <div id="busyText" class="busy-text">正在读取驿站数据…</div>
+      <div class="busy-bar"></div>
+    </div>
+  </div>
+
+  <script src="app.js?v=7" defer></script>
+</body>
+</html>

@@ -1,0 +1,1134 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="487.559055pt" height="209.76378pt" viewBox="0 0 487.559055 209.76378" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-19T14:34:55.972349</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 209.76378 
+L 487.559055 209.76378 
+L 487.559055 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 33.154016 154.176378 
+L 233.401485 154.176378 
+L 233.401485 11.537008 
+L 33.154016 11.537008 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_1">
+    <g id="xtick_1">
+     <g id="line2d_1">
+      <defs>
+       <path id="m4b3d9f9a98" d="M 0 0 
+L 0 -3.6 
+" style="stroke: #000000; stroke-width: 0.68"/>
+      </defs>
+      <g>
+       <use xlink:href="#m4b3d9f9a98" x="50.026308" y="154.176378" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_2">
+      <defs>
+       <path id="md0926ecce9" d="M 0 0 
+L 0 3.6 
+" style="stroke: #000000; stroke-width: 0.68"/>
+      </defs>
+      <g>
+       <use xlink:href="#md0926ecce9" x="50.026308" y="11.537008" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_1">
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(40.126308 163.484378)">空建连</text>
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(42.551808 170.084378)">open</text>
+     </g>
+    </g>
+    <g id="xtick_2">
+     <g id="line2d_3">
+      <g>
+       <use xlink:href="#m4b3d9f9a98" x="77.776789" y="154.176378" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_4">
+      <g>
+       <use xlink:href="#md0926ecce9" x="77.776789" y="11.537008" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_2">
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(71.176789 163.484378)">登录</text>
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(70.332195 170.084378)">login</text>
+     </g>
+    </g>
+    <g id="xtick_3">
+     <g id="line2d_5">
+      <g>
+       <use xlink:href="#m4b3d9f9a98" x="105.52727" y="154.176378" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_6">
+      <g>
+       <use xlink:href="#md0926ecce9" x="105.52727" y="11.537008" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_3">
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(95.62727 163.484378)">学生读</text>
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(99.09227 170.084378)">4 表</text>
+     </g>
+    </g>
+    <g id="xtick_4">
+     <g id="line2d_7">
+      <g>
+       <use xlink:href="#m4b3d9f9a98" x="133.27775" y="154.176378" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_8">
+      <g>
+       <use xlink:href="#md0926ecce9" x="133.27775" y="11.537008" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_4">
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(123.37775 163.484378)">站务读</text>
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(126.84275 170.084378)">6 表</text>
+     </g>
+    </g>
+    <g id="xtick_5">
+     <g id="line2d_9">
+      <g>
+       <use xlink:href="#m4b3d9f9a98" x="161.028231" y="154.176378" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_10">
+      <g>
+       <use xlink:href="#md0926ecce9" x="161.028231" y="11.537008" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_5">
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(154.428231 163.484378)">委托</text>
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(147.888044 170.084378)">delegate</text>
+     </g>
+    </g>
+    <g id="xtick_6">
+     <g id="line2d_11">
+      <g>
+       <use xlink:href="#m4b3d9f9a98" x="188.778712" y="154.176378" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_12">
+      <g>
+       <use xlink:href="#md0926ecce9" x="188.778712" y="11.537008" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_6">
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(182.178712 163.484378)">出库</text>
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(174.875915 170.103972)">checkout</text>
+     </g>
+    </g>
+    <g id="xtick_7">
+     <g id="line2d_13">
+      <g>
+       <use xlink:href="#m4b3d9f9a98" x="216.529193" y="154.176378" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_14">
+      <g>
+       <use xlink:href="#md0926ecce9" x="216.529193" y="11.537008" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_7">
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(209.929193 163.484378)">入库</text>
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(205.501005 170.103972)">receive</text>
+     </g>
+    </g>
+   </g>
+   <g id="matplotlib.axis_2">
+    <g id="ytick_1">
+     <g id="line2d_15">
+      <path d="M 33.154016 154.176378 
+L 233.401485 154.176378 
+" clip-path="url(#pb9c5c9ec44)" style="fill: none; stroke-dasharray: 0.58,0.957; stroke-dashoffset: 0; stroke: #c8c8c8; stroke-width: 0.58"/>
+     </g>
+     <g id="line2d_16">
+      <defs>
+       <path id="mbf47dbe536" d="M 0 0 
+L 3.6 0 
+" style="stroke: #000000; stroke-width: 0.68"/>
+      </defs>
+      <g>
+       <use xlink:href="#mbf47dbe536" x="33.154016" y="154.176378" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_17">
+      <defs>
+       <path id="mdb23e64dae" d="M 0 0 
+L -3.6 0 
+" style="stroke: #000000; stroke-width: 0.68"/>
+      </defs>
+      <g>
+       <use xlink:href="#mdb23e64dae" x="233.401485" y="154.176378" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_8">
+      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="29.654016" y="157.542378" transform="rotate(-0 29.654016 157.542378)">0</text>
+     </g>
+    </g>
+    <g id="ytick_2">
+     <g id="line2d_18">
+      <path d="M 33.154016 128.241947 
+L 233.401485 128.241947 
+" clip-path="url(#pb9c5c9ec44)" style="fill: none; stroke-dasharray: 0.58,0.957; stroke-dashoffset: 0; stroke: #c8c8c8; stroke-width: 0.58"/>
+     </g>
+     <g id="line2d_19">
+      <g>
+       <use xlink:href="#mbf47dbe536" x="33.154016" y="128.241947" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_20">
+      <g>
+       <use xlink:href="#mdb23e64dae" x="233.401485" y="128.241947" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_9">
+      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="29.654016" y="131.607947" transform="rotate(-0 29.654016 131.607947)">5</text>
+     </g>
+    </g>
+    <g id="ytick_3">
+     <g id="line2d_21">
+      <path d="M 33.154016 102.307516 
+L 233.401485 102.307516 
+" clip-path="url(#pb9c5c9ec44)" style="fill: none; stroke-dasharray: 0.58,0.957; stroke-dashoffset: 0; stroke: #c8c8c8; stroke-width: 0.58"/>
+     </g>
+     <g id="line2d_22">
+      <g>
+       <use xlink:href="#mbf47dbe536" x="33.154016" y="102.307516" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_23">
+      <g>
+       <use xlink:href="#mdb23e64dae" x="233.401485" y="102.307516" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_10">
+      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="29.654016" y="105.673516" transform="rotate(-0 29.654016 105.673516)">10</text>
+     </g>
+    </g>
+    <g id="ytick_4">
+     <g id="line2d_24">
+      <path d="M 33.154016 76.373085 
+L 233.401485 76.373085 
+" clip-path="url(#pb9c5c9ec44)" style="fill: none; stroke-dasharray: 0.58,0.957; stroke-dashoffset: 0; stroke: #c8c8c8; stroke-width: 0.58"/>
+     </g>
+     <g id="line2d_25">
+      <g>
+       <use xlink:href="#mbf47dbe536" x="33.154016" y="76.373085" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_26">
+      <g>
+       <use xlink:href="#mdb23e64dae" x="233.401485" y="76.373085" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_11">
+      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="29.654016" y="79.739085" transform="rotate(-0 29.654016 79.739085)">15</text>
+     </g>
+    </g>
+    <g id="ytick_5">
+     <g id="line2d_27">
+      <path d="M 33.154016 50.438654 
+L 233.401485 50.438654 
+" clip-path="url(#pb9c5c9ec44)" style="fill: none; stroke-dasharray: 0.58,0.957; stroke-dashoffset: 0; stroke: #c8c8c8; stroke-width: 0.58"/>
+     </g>
+     <g id="line2d_28">
+      <g>
+       <use xlink:href="#mbf47dbe536" x="33.154016" y="50.438654" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_29">
+      <g>
+       <use xlink:href="#mdb23e64dae" x="233.401485" y="50.438654" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_12">
+      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="29.654016" y="53.804654" transform="rotate(-0 29.654016 53.804654)">20</text>
+     </g>
+    </g>
+    <g id="ytick_6">
+     <g id="line2d_30">
+      <path d="M 33.154016 24.504223 
+L 233.401485 24.504223 
+" clip-path="url(#pb9c5c9ec44)" style="fill: none; stroke-dasharray: 0.58,0.957; stroke-dashoffset: 0; stroke: #c8c8c8; stroke-width: 0.58"/>
+     </g>
+     <g id="line2d_31">
+      <g>
+       <use xlink:href="#mbf47dbe536" x="33.154016" y="24.504223" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_32">
+      <g>
+       <use xlink:href="#mdb23e64dae" x="233.401485" y="24.504223" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_13">
+      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="29.654016" y="27.870223" transform="rotate(-0 29.654016 27.870223)">25</text>
+     </g>
+    </g>
+    <g id="ytick_7">
+     <g id="line2d_33">
+      <defs>
+       <path id="m0d7dbe34b4" d="M 0 0 
+L 1.9 0 
+" style="stroke: #000000; stroke-width: 0.48"/>
+      </defs>
+      <g>
+       <use xlink:href="#m0d7dbe34b4" x="33.154016" y="141.209162" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+     <g id="line2d_34">
+      <defs>
+       <path id="mbdb0ad2b2d" d="M 0 0 
+L -1.9 0 
+" style="stroke: #000000; stroke-width: 0.48"/>
+      </defs>
+      <g>
+       <use xlink:href="#mbdb0ad2b2d" x="233.401485" y="141.209162" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+    </g>
+    <g id="ytick_8">
+     <g id="line2d_35">
+      <g>
+       <use xlink:href="#m0d7dbe34b4" x="33.154016" y="115.274732" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+     <g id="line2d_36">
+      <g>
+       <use xlink:href="#mbdb0ad2b2d" x="233.401485" y="115.274732" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+    </g>
+    <g id="ytick_9">
+     <g id="line2d_37">
+      <g>
+       <use xlink:href="#m0d7dbe34b4" x="33.154016" y="89.340301" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+     <g id="line2d_38">
+      <g>
+       <use xlink:href="#mbdb0ad2b2d" x="233.401485" y="89.340301" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+    </g>
+    <g id="ytick_10">
+     <g id="line2d_39">
+      <g>
+       <use xlink:href="#m0d7dbe34b4" x="33.154016" y="63.40587" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+     <g id="line2d_40">
+      <g>
+       <use xlink:href="#mbdb0ad2b2d" x="233.401485" y="63.40587" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+    </g>
+    <g id="ytick_11">
+     <g id="line2d_41">
+      <g>
+       <use xlink:href="#m0d7dbe34b4" x="33.154016" y="37.471439" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+     <g id="line2d_42">
+      <g>
+       <use xlink:href="#mbdb0ad2b2d" x="233.401485" y="37.471439" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+    </g>
+    <g id="ytick_12">
+     <g id="line2d_43">
+      <g>
+       <use xlink:href="#m0d7dbe34b4" x="33.154016" y="11.537008" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+     <g id="line2d_44">
+      <g>
+       <use xlink:href="#mbdb0ad2b2d" x="233.401485" y="11.537008" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+    </g>
+    <g id="text_14">
+     <text style="font-size: 8px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="16.201516" y="82.856693" transform="rotate(-90 16.201516 82.856693)">跨网报文往返次数 (RTT)</text>
+    </g>
+   </g>
+   <g id="patch_3">
+    <path d="M 33.154016 154.176378 
+L 33.154016 11.537008 
+" style="fill: none; stroke: #000000; stroke-width: 0.72; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 233.401485 154.176378 
+L 233.401485 11.537008 
+" style="fill: none; stroke: #000000; stroke-width: 0.72; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 33.154016 154.176378 
+L 233.401485 154.176378 
+" style="fill: none; stroke: #000000; stroke-width: 0.72; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 33.154016 11.537008 
+L 233.401485 11.537008 
+" style="fill: none; stroke: #000000; stroke-width: 0.72; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 42.256173 154.176378 
+L 57.796443 154.176378 
+L 57.796443 128.241947 
+L 42.256173 128.241947 
+z
+" clip-path="url(#pb9c5c9ec44)" style="fill: url(#hf6b1690e3c); stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 70.006654 154.176378 
+L 85.546923 154.176378 
+L 85.546923 123.055061 
+L 70.006654 123.055061 
+z
+" clip-path="url(#pb9c5c9ec44)" style="fill: url(#hf6b1690e3c); stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 97.757135 154.176378 
+L 113.297404 154.176378 
+L 113.297404 123.055061 
+L 97.757135 123.055061 
+z
+" clip-path="url(#pb9c5c9ec44)" style="fill: url(#hf6b1690e3c); stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 125.507616 154.176378 
+L 141.047885 154.176378 
+L 141.047885 123.055061 
+L 125.507616 123.055061 
+z
+" clip-path="url(#pb9c5c9ec44)" style="fill: url(#hf6b1690e3c); stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_11">
+    <path d="M 153.258096 154.176378 
+L 168.798366 154.176378 
+L 168.798366 123.055061 
+L 153.258096 123.055061 
+z
+" clip-path="url(#pb9c5c9ec44)" style="fill: url(#hf6b1690e3c); stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_12">
+    <path d="M 181.008577 154.176378 
+L 196.548846 154.176378 
+L 196.548846 123.055061 
+L 181.008577 123.055061 
+z
+" clip-path="url(#pb9c5c9ec44)" style="fill: url(#hf6b1690e3c); stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_13">
+    <path d="M 208.759058 154.176378 
+L 224.299327 154.176378 
+L 224.299327 123.055061 
+L 208.759058 123.055061 
+z
+" clip-path="url(#pb9c5c9ec44)" style="fill: url(#hf6b1690e3c); stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_14">
+    <path d="M 42.256173 128.241947 
+L 57.796443 128.241947 
+L 57.796443 128.241947 
+L 42.256173 128.241947 
+z
+" clip-path="url(#pb9c5c9ec44)" style="fill: #245b91; stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_15">
+    <path d="M 70.006654 123.055061 
+L 85.546923 123.055061 
+L 85.546923 102.307516 
+L 70.006654 102.307516 
+z
+" clip-path="url(#pb9c5c9ec44)" style="fill: #245b91; stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_16">
+    <path d="M 97.757135 123.055061 
+L 113.297404 123.055061 
+L 113.297404 81.559971 
+L 97.757135 81.559971 
+z
+" clip-path="url(#pb9c5c9ec44)" style="fill: #245b91; stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_17">
+    <path d="M 125.507616 123.055061 
+L 141.047885 123.055061 
+L 141.047885 71.186199 
+L 125.507616 71.186199 
+z
+" clip-path="url(#pb9c5c9ec44)" style="fill: #245b91; stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_18">
+    <path d="M 153.258096 123.055061 
+L 168.798366 123.055061 
+L 168.798366 65.999313 
+L 153.258096 65.999313 
+z
+" clip-path="url(#pb9c5c9ec44)" style="fill: #245b91; stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_19">
+    <path d="M 181.008577 123.055061 
+L 196.548846 123.055061 
+L 196.548846 65.999313 
+L 181.008577 65.999313 
+z
+" clip-path="url(#pb9c5c9ec44)" style="fill: #245b91; stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_20">
+    <path d="M 208.759058 123.055061 
+L 224.299327 123.055061 
+L 224.299327 45.251768 
+L 208.759058 45.251768 
+z
+" clip-path="url(#pb9c5c9ec44)" style="fill: #245b91; stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_15">
+    <text style="font-weight: 700; font-size: 7px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="50.026308" y="124.54916" transform="rotate(-0 50.026308 124.54916)">5</text>
+   </g>
+   <g id="text_16">
+    <text style="font-weight: 700; font-size: 7px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="77.776789" y="98.614729" transform="rotate(-0 77.776789 98.614729)">10</text>
+   </g>
+   <g id="text_17">
+    <text style="font-weight: 700; font-size: 7px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="105.52727" y="77.867184" transform="rotate(-0 105.52727 77.867184)">14</text>
+   </g>
+   <g id="text_18">
+    <text style="font-weight: 700; font-size: 7px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="133.27775" y="67.493412" transform="rotate(-0 133.27775 67.493412)">16</text>
+   </g>
+   <g id="text_19">
+    <text style="font-weight: 700; font-size: 7px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="161.028231" y="62.306525" transform="rotate(-0 161.028231 62.306525)">17</text>
+   </g>
+   <g id="text_20">
+    <text style="font-weight: 700; font-size: 7px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="188.778712" y="62.306525" transform="rotate(-0 188.778712 62.306525)">17</text>
+   </g>
+   <g id="text_21">
+    <text style="font-weight: 700; font-size: 7px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="216.529193" y="41.558981" transform="rotate(-0 216.529193 41.558981)">21</text>
+   </g>
+   <g id="text_22">
+    <text style="font-size: 7.8px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="133.27775" y="201.692598" transform="rotate(-0 133.27775 201.692598)">(a) 七类云端操作实测抓包往返次数拆解</text>
+   </g>
+   <g id="legend_1">
+    <g id="patch_21">
+     <path d="M 36.429016 34.462008 
+L 168.411516 34.462008 
+L 168.411516 14.812008 
+L 36.429016 14.812008 
+z
+" style="fill: #ffffff; stroke: #000000; stroke-width: 0.48; stroke-linejoin: miter"/>
+    </g>
+    <g id="patch_22">
+     <path d="M 38.721516 22.868508 
+L 50.511516 22.868508 
+L 50.511516 18.283508 
+L 38.721516 18.283508 
+z
+" style="fill: url(#hf6b1690e3c); stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_23">
+     <text style="font-size: 6.55px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: start" x="53.459016" y="22.868508" transform="rotate(-0 53.459016 22.868508)">协议固定开销（建连 5 + 隐式回滚 1）</text>
+    </g>
+    <g id="patch_23">
+     <path d="M 38.721516 31.383508 
+L 50.511516 31.383508 
+L 50.511516 26.798508 
+L 38.721516 26.798508 
+z
+" style="fill: #245b91; stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_24">
+     <text style="font-size: 6.55px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: start" x="53.459016" y="31.383508" transform="rotate(-0 53.459016 31.383508)">事务隔离、行锁及业务 SQL 往返</text>
+    </g>
+   </g>
+  </g>
+  <g id="axes_2">
+   <g id="patch_24">
+    <path d="M 281.460877 154.176378 
+L 481.708346 154.176378 
+L 481.708346 11.537008 
+L 281.460877 11.537008 
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="matplotlib.axis_3">
+    <g id="xtick_8">
+     <g id="line2d_45">
+      <g>
+       <use xlink:href="#m4b3d9f9a98" x="298.33317" y="154.176378" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_46">
+      <g>
+       <use xlink:href="#md0926ecce9" x="298.33317" y="11.537008" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_25">
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(288.43317 163.484378)">空建连</text>
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(290.85867 170.084378)">open</text>
+     </g>
+    </g>
+    <g id="xtick_9">
+     <g id="line2d_47">
+      <g>
+       <use xlink:href="#m4b3d9f9a98" x="326.08365" y="154.176378" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_48">
+      <g>
+       <use xlink:href="#md0926ecce9" x="326.08365" y="11.537008" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_26">
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(319.48365 163.484378)">登录</text>
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(318.639057 170.084378)">login</text>
+     </g>
+    </g>
+    <g id="xtick_10">
+     <g id="line2d_49">
+      <g>
+       <use xlink:href="#m4b3d9f9a98" x="353.834131" y="154.176378" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_50">
+      <g>
+       <use xlink:href="#md0926ecce9" x="353.834131" y="11.537008" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_27">
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(343.934131 163.484378)">学生读</text>
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(347.399131 170.084378)">4 表</text>
+     </g>
+    </g>
+    <g id="xtick_11">
+     <g id="line2d_51">
+      <g>
+       <use xlink:href="#m4b3d9f9a98" x="381.584612" y="154.176378" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_52">
+      <g>
+       <use xlink:href="#md0926ecce9" x="381.584612" y="11.537008" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_28">
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(371.684612 163.484378)">站务读</text>
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(375.149612 170.084378)">6 表</text>
+     </g>
+    </g>
+    <g id="xtick_12">
+     <g id="line2d_53">
+      <g>
+       <use xlink:href="#m4b3d9f9a98" x="409.335093" y="154.176378" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_54">
+      <g>
+       <use xlink:href="#md0926ecce9" x="409.335093" y="11.537008" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_29">
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(402.735093 163.484378)">委托</text>
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(396.194905 170.084378)">delegate</text>
+     </g>
+    </g>
+    <g id="xtick_13">
+     <g id="line2d_55">
+      <g>
+       <use xlink:href="#m4b3d9f9a98" x="437.085573" y="154.176378" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_56">
+      <g>
+       <use xlink:href="#md0926ecce9" x="437.085573" y="11.537008" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_30">
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(430.485573 163.484378)">出库</text>
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(423.182777 170.103972)">checkout</text>
+     </g>
+    </g>
+    <g id="xtick_14">
+     <g id="line2d_57">
+      <g>
+       <use xlink:href="#m4b3d9f9a98" x="464.836054" y="154.176378" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_58">
+      <g>
+       <use xlink:href="#md0926ecce9" x="464.836054" y="11.537008" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_31">
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(458.236054 163.484378)">入库</text>
+      <text style="font-size: 6.6px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif" transform="translate(453.807867 170.103972)">receive</text>
+     </g>
+    </g>
+   </g>
+   <g id="matplotlib.axis_4">
+    <g id="ytick_13">
+     <g id="line2d_59">
+      <path d="M 281.460877 154.176378 
+L 481.708346 154.176378 
+" clip-path="url(#p7439a7fd81)" style="fill: none; stroke-dasharray: 0.58,0.957; stroke-dashoffset: 0; stroke: #c8c8c8; stroke-width: 0.58"/>
+     </g>
+     <g id="line2d_60">
+      <g>
+       <use xlink:href="#mbf47dbe536" x="281.460877" y="154.176378" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_61">
+      <g>
+       <use xlink:href="#mdb23e64dae" x="481.708346" y="154.176378" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_32">
+      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="277.960877" y="157.542378" transform="rotate(-0 277.960877 157.542378)">0</text>
+     </g>
+    </g>
+    <g id="ytick_14">
+     <g id="line2d_62">
+      <path d="M 281.460877 120.214623 
+L 481.708346 120.214623 
+" clip-path="url(#p7439a7fd81)" style="fill: none; stroke-dasharray: 0.58,0.957; stroke-dashoffset: 0; stroke: #c8c8c8; stroke-width: 0.58"/>
+     </g>
+     <g id="line2d_63">
+      <g>
+       <use xlink:href="#mbf47dbe536" x="281.460877" y="120.214623" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_64">
+      <g>
+       <use xlink:href="#mdb23e64dae" x="481.708346" y="120.214623" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_33">
+      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="277.960877" y="123.580623" transform="rotate(-0 277.960877 123.580623)">10</text>
+     </g>
+    </g>
+    <g id="ytick_15">
+     <g id="line2d_65">
+      <path d="M 281.460877 86.252868 
+L 481.708346 86.252868 
+" clip-path="url(#p7439a7fd81)" style="fill: none; stroke-dasharray: 0.58,0.957; stroke-dashoffset: 0; stroke: #c8c8c8; stroke-width: 0.58"/>
+     </g>
+     <g id="line2d_66">
+      <g>
+       <use xlink:href="#mbf47dbe536" x="281.460877" y="86.252868" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_67">
+      <g>
+       <use xlink:href="#mdb23e64dae" x="481.708346" y="86.252868" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_34">
+      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="277.960877" y="89.618868" transform="rotate(-0 277.960877 89.618868)">20</text>
+     </g>
+    </g>
+    <g id="ytick_16">
+     <g id="line2d_68">
+      <path d="M 281.460877 52.291114 
+L 481.708346 52.291114 
+" clip-path="url(#p7439a7fd81)" style="fill: none; stroke-dasharray: 0.58,0.957; stroke-dashoffset: 0; stroke: #c8c8c8; stroke-width: 0.58"/>
+     </g>
+     <g id="line2d_69">
+      <g>
+       <use xlink:href="#mbf47dbe536" x="281.460877" y="52.291114" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_70">
+      <g>
+       <use xlink:href="#mdb23e64dae" x="481.708346" y="52.291114" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_35">
+      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="277.960877" y="55.657114" transform="rotate(-0 277.960877 55.657114)">30</text>
+     </g>
+    </g>
+    <g id="ytick_17">
+     <g id="line2d_71">
+      <path d="M 281.460877 18.329359 
+L 481.708346 18.329359 
+" clip-path="url(#p7439a7fd81)" style="fill: none; stroke-dasharray: 0.58,0.957; stroke-dashoffset: 0; stroke: #c8c8c8; stroke-width: 0.58"/>
+     </g>
+     <g id="line2d_72">
+      <g>
+       <use xlink:href="#mbf47dbe536" x="281.460877" y="18.329359" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="line2d_73">
+      <g>
+       <use xlink:href="#mdb23e64dae" x="481.708346" y="18.329359" style="stroke: #000000; stroke-width: 0.68"/>
+      </g>
+     </g>
+     <g id="text_36">
+      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="277.960877" y="21.695359" transform="rotate(-0 277.960877 21.695359)">40</text>
+     </g>
+    </g>
+    <g id="ytick_18">
+     <g id="line2d_74">
+      <g>
+       <use xlink:href="#m0d7dbe34b4" x="281.460877" y="137.195501" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+     <g id="line2d_75">
+      <g>
+       <use xlink:href="#mbdb0ad2b2d" x="481.708346" y="137.195501" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+    </g>
+    <g id="ytick_19">
+     <g id="line2d_76">
+      <g>
+       <use xlink:href="#m0d7dbe34b4" x="281.460877" y="103.233746" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+     <g id="line2d_77">
+      <g>
+       <use xlink:href="#mbdb0ad2b2d" x="481.708346" y="103.233746" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+    </g>
+    <g id="ytick_20">
+     <g id="line2d_78">
+      <g>
+       <use xlink:href="#m0d7dbe34b4" x="281.460877" y="69.271991" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+     <g id="line2d_79">
+      <g>
+       <use xlink:href="#mbdb0ad2b2d" x="481.708346" y="69.271991" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+    </g>
+    <g id="ytick_21">
+     <g id="line2d_80">
+      <g>
+       <use xlink:href="#m0d7dbe34b4" x="281.460877" y="35.310236" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+     <g id="line2d_81">
+      <g>
+       <use xlink:href="#mbdb0ad2b2d" x="481.708346" y="35.310236" style="stroke: #000000; stroke-width: 0.48"/>
+      </g>
+     </g>
+    </g>
+    <g id="text_37">
+     <text style="font-size: 8px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="264.508377" y="82.856693" transform="rotate(-90 264.508377 82.856693)">跨网报文有效总字节数 (KiB)</text>
+    </g>
+   </g>
+   <g id="patch_25">
+    <path d="M 281.460877 154.176378 
+L 281.460877 11.537008 
+" style="fill: none; stroke: #000000; stroke-width: 0.72; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_26">
+    <path d="M 481.708346 154.176378 
+L 481.708346 11.537008 
+" style="fill: none; stroke: #000000; stroke-width: 0.72; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_27">
+    <path d="M 281.460877 154.176378 
+L 481.708346 154.176378 
+" style="fill: none; stroke: #000000; stroke-width: 0.72; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_28">
+    <path d="M 281.460877 11.537008 
+L 481.708346 11.537008 
+" style="fill: none; stroke: #000000; stroke-width: 0.72; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_29">
+    <path d="M 290.563035 154.176378 
+L 306.103304 154.176378 
+L 306.103304 150.156686 
+L 290.563035 150.156686 
+z
+" clip-path="url(#p7439a7fd81)" style="fill: #245b91; stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_30">
+    <path d="M 318.313516 154.176378 
+L 333.853785 154.176378 
+L 333.853785 149.500004 
+L 318.313516 149.500004 
+z
+" clip-path="url(#p7439a7fd81)" style="fill: #245b91; stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_31">
+    <path d="M 346.063997 154.176378 
+L 361.604266 154.176378 
+L 361.604266 148.223121 
+L 346.063997 148.223121 
+z
+" clip-path="url(#p7439a7fd81)" style="fill: #245b91; stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_32">
+    <path d="M 373.814477 154.176378 
+L 389.354747 154.176378 
+L 389.354747 148.465231 
+L 373.814477 148.465231 
+z
+" clip-path="url(#p7439a7fd81)" style="fill: #245b91; stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_33">
+    <path d="M 401.564958 154.176378 
+L 417.105227 154.176378 
+L 417.105227 146.740611 
+L 401.564958 146.740611 
+z
+" clip-path="url(#p7439a7fd81)" style="fill: #245b91; stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_34">
+    <path d="M 429.315439 154.176378 
+L 444.855708 154.176378 
+L 444.855708 146.704129 
+L 429.315439 146.704129 
+z
+" clip-path="url(#p7439a7fd81)" style="fill: #245b91; stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_35">
+    <path d="M 457.06592 154.176378 
+L 472.606189 154.176378 
+L 472.606189 145.891567 
+L 457.06592 145.891567 
+z
+" clip-path="url(#p7439a7fd81)" style="fill: #245b91; stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_36">
+    <path d="M 290.563035 150.156686 
+L 306.103304 150.156686 
+L 306.103304 146.127044 
+L 290.563035 146.127044 
+z
+" clip-path="url(#p7439a7fd81)" style="fill: url(#h8206a34b3e); stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_37">
+    <path d="M 318.313516 149.500004 
+L 333.853785 149.500004 
+L 333.853785 143.520214 
+L 318.313516 143.520214 
+z
+" clip-path="url(#p7439a7fd81)" style="fill: url(#h8206a34b3e); stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_38">
+    <path d="M 346.063997 148.223121 
+L 361.604266 148.223121 
+L 361.604266 127.116421 
+L 346.063997 127.116421 
+z
+" clip-path="url(#p7439a7fd81)" style="fill: url(#h8206a34b3e); stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_39">
+    <path d="M 373.814477 148.465231 
+L 389.354747 148.465231 
+L 389.354747 44.7459 
+L 373.814477 44.7459 
+z
+" clip-path="url(#p7439a7fd81)" style="fill: url(#h8206a34b3e); stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_40">
+    <path d="M 401.564958 146.740611 
+L 417.105227 146.740611 
+L 417.105227 135.013192 
+L 401.564958 135.013192 
+z
+" clip-path="url(#p7439a7fd81)" style="fill: url(#h8206a34b3e); stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_41">
+    <path d="M 429.315439 146.704129 
+L 444.855708 146.704129 
+L 444.855708 134.96676 
+L 429.315439 134.96676 
+z
+" clip-path="url(#p7439a7fd81)" style="fill: url(#h8206a34b3e); stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_42">
+    <path d="M 457.06592 145.891567 
+L 472.606189 145.891567 
+L 472.606189 129.16275 
+L 457.06592 129.16275 
+z
+" clip-path="url(#p7439a7fd81)" style="fill: url(#h8206a34b3e); stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_38">
+    <text style="font-size: 6.9px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="298.33317" y="142.412295" transform="rotate(-0 298.33317 142.412295)">2.4</text>
+   </g>
+   <g id="text_39">
+    <text style="font-size: 6.9px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="326.08365" y="139.805465" transform="rotate(-0 326.08365 139.805465)">3.1</text>
+   </g>
+   <g id="text_40">
+    <text style="font-weight: 700; font-size: 6.9px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="353.834131" y="123.401672" transform="rotate(-0 353.834131 123.401672)">8.0</text>
+   </g>
+   <g id="text_41">
+    <text style="font-weight: 700; font-size: 6.9px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle; fill: #c6362c" x="381.584612" y="41.03115" transform="rotate(-0 381.584612 41.03115)">32.2</text>
+   </g>
+   <g id="text_42">
+    <text style="font-size: 6.9px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="409.335093" y="131.298443" transform="rotate(-0 409.335093 131.298443)">5.6</text>
+   </g>
+   <g id="text_43">
+    <text style="font-size: 6.9px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="437.085573" y="131.252011" transform="rotate(-0 437.085573 131.252011)">5.7</text>
+   </g>
+   <g id="text_44">
+    <text style="font-size: 6.9px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="464.836054" y="125.448" transform="rotate(-0 464.836054 125.448)">7.4</text>
+   </g>
+   <g id="text_45">
+    <text style="font-weight: 700; font-size: 6.55px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; fill: #245b91" transform="translate(321.976831 93.171636)">学生端 SQL 过滤</text>
+    <text style="font-weight: 700; font-size: 6.55px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; fill: #245b91" transform="translate(322.989011 100.978929)">总流量降 75.3%</text>
+   </g>
+   <g id="text_46">
+    <text style="font-size: 7.8px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="381.584612" y="201.692598" transform="rotate(-0 381.584612 201.692598)">(b) 上下行有效传输载荷规模对比</text>
+   </g>
+   <g id="legend_2">
+    <g id="patch_43">
+     <path d="M 284.735877 34.973727 
+L 385.081877 34.973727 
+L 385.081877 14.812008 
+L 284.735877 14.812008 
+z
+" style="fill: #ffffff; stroke: #000000; stroke-width: 0.48; stroke-linejoin: miter"/>
+    </g>
+    <g id="patch_44">
+     <path d="M 287.028377 22.868508 
+L 298.818377 22.868508 
+L 298.818377 18.283508 
+L 287.028377 18.283508 
+z
+" style="fill: #245b91; stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_47">
+     <text style="font-size: 6.55px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: start" x="301.765877" y="22.868508" transform="rotate(-0 301.765877 22.868508)">客户端上行请求载荷 (C→S)</text>
+    </g>
+    <g id="patch_45">
+     <path d="M 287.028377 31.639367 
+L 298.818377 31.639367 
+L 298.818377 27.054367 
+L 287.028377 27.054367 
+z
+" style="fill: url(#h8206a34b3e); stroke: #000000; stroke-width: 0.68; stroke-linejoin: miter"/>
+    </g>
+    <g id="text_48">
+     <text style="font-size: 6.55px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: start" x="301.765877" y="31.639367" transform="rotate(-0 301.765877 31.639367)">云端下行响应载荷 (S→C)</text>
+    </g>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="pb9c5c9ec44">
+   <rect x="33.154016" y="11.537008" width="200.247469" height="142.63937"/>
+  </clipPath>
+  <clipPath id="p7439a7fd81">
+   <rect x="281.460877" y="11.537008" width="200.247469" height="142.63937"/>
+  </clipPath>
+ </defs>
+ <defs>
+  <pattern id="hf6b1690e3c" patternUnits="userSpaceOnUse" x="0" y="0" width="72" height="72">
+   <rect x="0" y="0" width="73" height="73" fill="#d4e0ea"/>
+   <path d="M -36 36 
+L 36 -36 
+M -32 40 
+L 40 -32 
+M -28 44 
+L 44 -28 
+M -24 48 
+L 48 -24 
+M -20 52 
+L 52 -20 
+M -16 56 
+L 56 -16 
+M -12 60 
+L 60 -12 
+M -8 64 
+L 64 -8 
+M -4 68 
+L 68 -4 
+M 0 72 
+L 72 0 
+M 4 76 
+L 76 4 
+M 8 80 
+L 80 8 
+M 12 84 
+L 84 12 
+M 16 88 
+L 88 16 
+M 20 92 
+L 92 20 
+M 24 96 
+L 96 24 
+M 28 100 
+L 100 28 
+M 32 104 
+L 104 32 
+M 36 108 
+L 108 36 
+" style="fill: #000000; stroke: #000000; stroke-width: 0.52; stroke-linecap: butt; stroke-linejoin: miter"/>
+  </pattern>
+  <pattern id="h8206a34b3e" patternUnits="userSpaceOnUse" x="0" y="0" width="72" height="72">
+   <rect x="0" y="0" width="73" height="73" fill="#c6362c"/>
+   <path d="M -36 36 
+L 36 108 
+M -32 32 
+L 40 104 
+M -28 28 
+L 44 100 
+M -24 24 
+L 48 96 
+M -20 20 
+L 52 92 
+M -16 16 
+L 56 88 
+M -12 12 
+L 60 84 
+M -8 8 
+L 64 80 
+M -4 4 
+L 68 76 
+M 0 0 
+L 72 72 
+M 4 -4 
+L 76 68 
+M 8 -8 
+L 80 64 
+M 12 -12 
+L 84 60 
+M 16 -16 
+L 88 56 
+M 20 -20 
+L 92 52 
+M 24 -24 
+L 96 48 
+M 28 -28 
+L 100 44 
+M 32 -32 
+L 104 40 
+M 36 -36 
+L 108 36 
+" style="fill: #000000; stroke: #000000; stroke-width: 0.52; stroke-linecap: butt; stroke-linejoin: miter"/>
+  </pattern>
+ </defs>
+</svg>

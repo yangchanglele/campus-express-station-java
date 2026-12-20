@@ -1,0 +1,2363 @@
+(() => {
+  'use strict';
+
+  const STORAGE_TOKEN_KEY = 'campus_station_token';
+
+  const PAGES = {
+    PARCEL: { key: 'PARCEL', label: '包裹台账', short: '台账', glyph: 'parcel' },
+    DELEGATED: { key: 'DELEGATED', label: '代取任务', short: '代取', glyph: 'delegation' },
+    OVERDUE: { key: 'OVERDUE', label: '超时预警', short: '预警', glyph: 'warning' },
+    CHART: { key: 'CHART', label: '数据统计', short: '统计', glyph: 'chart' },
+    NOTICE: { key: 'NOTICE', label: '站内通知', short: '通知', glyph: 'notice' },
+    LOG: { key: 'LOG', label: '操作日志', short: '日志', glyph: 'log' },
+    STUDENT: { key: 'STUDENT', label: '学生管理', short: '学生', glyph: 'student' },
+    SLOT: { key: 'SLOT', label: '货架管理', short: '货架', glyph: 'shelf' },
+    TYPE: { key: 'TYPE', label: '类型费率', short: '费率', glyph: 'type' },
+  };
+
+  // SVG paths matching StationStyle.icon() 1:1 (24x24 viewBox)
+  const ICONS = {
+    logo: '<rect x="3" y="3" width="18" height="18" rx="4"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="3" x2="9" y2="9"/><line x1="15" y1="3" x2="15" y2="9"/><polyline points="8 15 11 18 16 12"/>',
+    menu: '<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>',
+    log: '<rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="17" x2="13" y2="17"/>',
+    parcel: '<polyline points="2 7 12 2 22 7 22 17 12 22 2 17 2 7 12 12 22 7"/><line x1="12" y1="12" x2="12" y2="22"/><line x1="7" y1="4.5" x2="17" y2="9.5"/>',
+    delegation: '<polyline points="3 8 21 8 16 3"/><polyline points="21 16 3 16 8 21"/>',
+    notice: '<rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="2 6 12 13 22 6"/>',
+    chart: '<polyline points="3 3 3 21 22 21"/><line x1="8" y1="17" x2="8" y2="11"/><line x1="14" y1="17" x2="14" y2="5"/><line x1="20" y1="17" x2="20" y2="8"/>',
+    student: '<circle cx="12" cy="7" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/>',
+    shelf: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    type: '<polygon points="3 3 13 3 21 11 11 21 3 13 3 3"/><circle cx="8.5" cy="8.5" r="1.5"/>',
+    warning: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    plus: '<line x1="4" y1="12" x2="20" y2="12"/><line x1="12" y1="4" x2="12" y2="20"/>',
+    pickup: '<rect x="3" y="3" width="18" height="18" rx="2"/><polyline points="7 12 10.5 15.5 17 9"/>',
+    edit: '<polygon points="3 21 4 15 17 2 22 7 9 20 3 21"/><line x1="14" y1="5" x2="19" y2="10"/>',
+    search: '<circle cx="10.5" cy="10.5" r="6.5"/><line x1="15.5" y1="15.5" x2="21" y2="21"/>',
+    export: '<polyline points="4 15 4 20 20 20 20 15"/><line x1="12" y1="3" x2="12" y2="15"/><polyline points="7 10 12 15 17 10"/>',
+    refresh: '<path d="M20.5 12a8.5 8.5 0 1 1-2.5-6.05"/><polyline points="20 2 20 7 14 7"/>',
+    eye: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.8"/>',
+    clear: '<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>',
+    reset: '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>',
+  };
+
+  const state = {
+    token: sessionStorage.getItem(STORAGE_TOKEN_KEY) || '',
+    snapshot: null,
+    page: 'PARCEL',
+    busy: false,
+    names: new Map(),
+    kinds: new Map(),
+    occupied: new Map(),
+    tableUi: {}, // page -> { q, filterIdx, sortCol, sortDir, selectedKey }
+    activeTableCtx: null,
+    dbHealth: { status: 'checking', mode: '数据库连接', latencyMs: null, canResetDemo: false },
+  };
+
+  function railLabel(key) {
+    if (isStudent() && key === 'PARCEL') return '我的';
+    return PAGES[key]?.short || PAGES[key]?.label || key;
+  }
+
+  function updateHealthBadges() {
+    const h = state.dbHealth;
+    document.querySelectorAll('[data-db-health]').forEach((btn) => {
+      const sq = btn.querySelector('.db-health-square');
+      const txt = btn.querySelector('.db-health-text');
+      const meta = btn.querySelector('.db-health-meta');
+      if (sq) {
+        sq.className = 'db-health-square ' + (h.status === 'online' ? 'is-online' : h.status === 'offline' ? 'is-offline' : 'is-checking');
+      }
+      if (txt) {
+        const stateText = h.status === 'online' ? '在线' : h.status === 'offline' ? '连接断开' : '检测中…';
+        txt.textContent = `${h.mode} · ${stateText}`;
+      }
+      if (meta) {
+        meta.textContent = (h.status === 'online' && h.latencyMs != null) ? `${h.latencyMs} ms` : '';
+        meta.hidden = !(h.status === 'online' && h.latencyMs != null);
+      }
+      btn.title = h.status === 'online'
+        ? `数据库连接正常（往返 ${h.latencyMs ?? '—'} ms），点击立即重测`
+        : h.status === 'offline'
+          ? '数据库连接不可达，点击重试连通性检测'
+          : '正在检测数据库连接状态…';
+    });
+    document.querySelectorAll('[data-reset-demo-btn]').forEach((btn) => {
+      btn.hidden = !h.canResetDemo;
+    });
+  }
+
+  let healthReqSeq = 0;
+  let healthPollTimer = null;
+
+  function ensureHealthPolling() {
+    if (healthPollTimer != null) return;
+    healthPollTimer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        probeDbHealth(true);
+      }
+    }, 30000);
+  }
+
+  async function probeDbHealth(silent = false) {
+    const seq = ++healthReqSeq;
+    if (!silent) {
+      state.dbHealth = { ...state.dbHealth, status: 'checking' };
+      updateHealthBadges();
+    }
+    const t0 = performance.now();
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
+    try {
+      const res = await fetch('api/health', { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+      const data = await res.json().catch(() => null);
+      if (seq !== healthReqSeq) return;
+      const rtt = Math.max(1, Math.round(performance.now() - t0));
+      if (res.ok && data && data.ok) {
+        state.dbHealth = {
+          status: 'online',
+          mode: data.mode || state.dbHealth.mode || '数据库连接',
+          latencyMs: typeof data.latencyMs === 'number' ? data.latencyMs : rtt,
+          canResetDemo: Boolean(data.canResetDemo),
+        };
+      } else {
+        state.dbHealth = {
+          status: 'offline',
+          mode: (data && data.mode) || state.dbHealth.mode || '数据库连接',
+          latencyMs: null,
+          canResetDemo: data && typeof data.canResetDemo === 'boolean' ? data.canResetDemo : state.dbHealth.canResetDemo,
+        };
+      }
+    } catch {
+      if (seq !== healthReqSeq) return;
+      state.dbHealth = {
+        status: 'offline',
+        mode: state.dbHealth.mode || '数据库连接',
+        latencyMs: null,
+        canResetDemo: state.dbHealth.canResetDemo,
+      };
+    } finally {
+      if (timer != null) clearTimeout(timer);
+    }
+    updateHealthBadges();
+  }
+
+  function buildDbHealthBadge() {
+    const h = state.dbHealth;
+    const sqClass = h.status === 'online' ? 'is-online' : h.status === 'offline' ? 'is-offline' : 'is-checking';
+    const stateText = h.status === 'online' ? '在线' : h.status === 'offline' ? '连接断开' : '检测中…';
+    return el('button', {
+      type: 'button',
+      className: 'db-health-pill',
+      'data-db-health': '1',
+      title: '点击重新检测数据库连通状态',
+      onClick: () => probeDbHealth(),
+    },
+      el('span', { className: `db-health-square ${sqClass}`, 'aria-hidden': 'true' }),
+      el('span', { className: 'db-health-text', text: `${h.mode} · ${stateText}` }),
+      el('span', {
+        className: 'db-health-meta',
+        hidden: !(h.status === 'online' && h.latencyMs != null),
+        text: h.latencyMs != null ? `${h.latencyMs} ms` : '',
+      })
+    );
+  }
+
+  const appRoot = document.getElementById('app');
+  const modalDialog = document.getElementById('modalDialog');
+  const modalForm = document.getElementById('modalForm');
+  const modalTitle = document.getElementById('modalTitle');
+  const modalBody = document.getElementById('modalBody');
+  const modalError = document.getElementById('modalError');
+  const modalFoot = document.getElementById('modalFoot');
+  const modalCloseBtn = document.getElementById('modalCloseBtn');
+  const navDrawer = document.getElementById('navDrawer');
+  const navDrawerContent = document.getElementById('navDrawerContent');
+  const busyOverlay = document.getElementById('busyOverlay');
+  const busyText = document.getElementById('busyText');
+
+  // ==================== DOM & Icon Helpers ====================
+  function icon(name, size = 16, color = 'currentColor') {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'svg-icon');
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', color);
+    svg.setAttribute('stroke-width', '1.75');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.innerHTML = ICONS[name] || ICONS.parcel;
+    return svg;
+  }
+
+  function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v == null || v === false) continue;
+        if (k === 'className') node.className = v;
+        else if (k === 'text') node.textContent = v;
+        else if (k === 'style' && typeof v === 'object') Object.assign(node.style, v);
+        else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2).toLowerCase(), v);
+        else if (v === true) node.setAttribute(k, '');
+        else node.setAttribute(k, String(v));
+      }
+    }
+    for (const child of children) {
+      if (child == null || child === false) continue;
+      if (typeof child === 'string' || typeof child === 'number') {
+        node.appendChild(document.createTextNode(String(child)));
+      } else if (Array.isArray(child)) {
+        child.forEach((c) => { if (c != null) node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+      } else {
+        node.appendChild(child);
+      }
+    }
+    return node;
+  }
+
+  function setBusy(flag, message = '正在处理…') {
+    state.busy = flag;
+    busyText.textContent = message;
+    busyOverlay.hidden = !flag;
+  }
+
+  function yuan(cents) {
+    const num = Number(cents || 0);
+    return '¥' + (num / 100).toFixed(2);
+  }
+
+  function yuanPlain(cents) {
+    return (Number(cents || 0) / 100).toFixed(2);
+  }
+
+  function shortDate(ts) {
+    if (!ts) return '—';
+    return ts.length === 19 ? ts.slice(5, 16) : ts;
+  }
+
+  function fullDate(ts) {
+    return ts || '—';
+  }
+
+  function nameOf(id) {
+    if (!id) return '—';
+    return state.names.get(id) || id;
+  }
+
+  function kindOf(id) {
+    return state.kinds.get(id) || id;
+  }
+
+  function whoOf(id) {
+    if (!id) return '—';
+    return state.names.has(id) ? `${state.names.get(id)}  ${id}` : id;
+  }
+
+  function isStudent() {
+    return state.snapshot?.actor?.role === 'STUDENT';
+  }
+
+  function isAdmin() {
+    return state.snapshot?.actor?.role === 'ADMIN';
+  }
+
+  function pageTitle(key) {
+    if (isStudent() && key === 'PARCEL') return '我的包裹';
+    if (isStudent() && key === 'NOTICE') return '我的通知';
+    return PAGES[key].label;
+  }
+
+  function availablePages() {
+    return isStudent()
+      ? ['PARCEL', 'DELEGATED', 'NOTICE']
+      : ['PARCEL', 'OVERDUE', 'CHART', 'NOTICE', 'LOG', 'STUDENT', 'SLOT', 'TYPE'];
+  }
+
+  function indexSnapshot(snap) {
+    state.snapshot = snap;
+    state.names.clear();
+    state.kinds.clear();
+    state.occupied.clear();
+    for (const u of snap.users) state.names.set(u.id, u.name);
+    for (const k of snap.kinds) state.kinds.set(k.id, k.name);
+    for (const p of snap.parcels) {
+      if (p.waiting) state.occupied.set(p.slotId, p);
+    }
+    if (!availablePages().includes(state.page)) state.page = 'PARCEL';
+  }
+
+  // ==================== API Client ====================
+  async function api(path, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
+    if (options.body !== undefined) headers['Content-Type'] = 'application/json; charset=utf-8';
+    const res = await fetch(path, {
+      method: options.method || 'GET',
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      cache: 'no-store',
+    });
+    let payload = null;
+    try {
+      payload = await res.json();
+    } catch {
+      payload = null;
+    }
+    if (!res.ok) {
+      const msg = (payload && payload.error) ? payload.error : `请求失败（HTTP ${res.status}）`;
+      const err = new Error(msg);
+      err.status = res.status;
+      throw err;
+    }
+    return payload;
+  }
+
+  function clearSession(noticeMsg) {
+    state.token = '';
+    state.snapshot = null;
+    state.tableUi = {};
+    state.activeTableCtx = null;
+    sessionStorage.removeItem(STORAGE_TOKEN_KEY);
+    renderLogin(noticeMsg || '');
+  }
+
+  async function doLogout() {
+    const tok = state.token;
+    clearSession('');
+    if (tok) {
+      try {
+        await fetch('api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + tok } });
+      } catch {
+        // ignore network error on logout
+      }
+    }
+  }
+
+  async function refreshSnapshot(silent = false) {
+    if (!state.token || state.busy) return;
+    if (!silent) setBusy(true, '正在刷新数据…');
+    try {
+      const snap = await api('api/snapshot');
+      indexSnapshot(snap);
+      renderShell();
+    } catch (err) {
+      if (err.status === 401) {
+        clearSession(err.message || '会话已失效，请重新登录');
+      } else {
+        showMessage('操作提示', '刷新失败，仍显示上次读取的数据。请按 F5 重试。\n' + err.message);
+      }
+    } finally {
+      if (!silent) setBusy(false);
+    }
+  }
+
+  async function runMutation(busyLabel, requestFn) {
+    setBusy(true, busyLabel || '正在提交…');
+    try {
+      const data = await requestFn();
+      if (data && data.relogin) {
+        setBusy(false);
+        clearSession('');
+        showMessage('操作成功', data.message || '已完成重置，请重新登录。');
+        return;
+      }
+      if (data && data.snapshot) {
+        indexSnapshot(data.snapshot);
+        renderShell();
+      }
+      setBusy(false);
+      if (data && data.message) {
+        showMessage('操作成功', data.message);
+      }
+    } catch (err) {
+      setBusy(false);
+      if (err.status === 401) {
+        clearSession(err.message || '请重新登录');
+      } else {
+        showMessage('操作提示', err.message || '操作失败，请稍后重试');
+      }
+    }
+  }
+
+  // ==================== Modal System (<dialog>) ====================
+  let currentModalCancel = null;
+  let currentModalSubmit = null;
+
+  modalCloseBtn.addEventListener('click', () => {
+    if (modalDialog.open) modalDialog.close('cancel');
+  });
+
+  modalDialog.addEventListener('cancel', () => {
+    if (currentModalCancel) currentModalCancel();
+  });
+
+  modalForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (currentModalSubmit) currentModalSubmit();
+  });
+
+  function openModal({ title, bodyNodes, primaryText, cancelText = null, onSubmit, wide = false, primaryAccent = false }) {
+    modalTitle.textContent = title;
+    modalBody.innerHTML = '';
+    modalError.textContent = '';
+    modalFoot.innerHTML = '';
+    modalDialog.classList.toggle('is-wide', !!wide);
+
+    bodyNodes.forEach((n) => { if (n) modalBody.appendChild(n); });
+
+    const closeResolve = () => {
+      currentModalSubmit = null;
+      currentModalCancel = null;
+      if (modalDialog.open) modalDialog.close();
+    };
+
+    if (cancelText) {
+      modalFoot.appendChild(el('button', {
+        type: 'button',
+        className: 'btn',
+        text: cancelText,
+        onClick: () => closeResolve(),
+      }));
+    }
+
+    const submitBtn = el('button', {
+      type: 'submit',
+      className: primaryAccent ? 'btn btn-crimson' : 'btn btn-primary',
+      text: primaryText || '关闭',
+    });
+    modalFoot.appendChild(submitBtn);
+
+    currentModalCancel = () => {
+      currentModalSubmit = null;
+      currentModalCancel = null;
+    };
+
+    currentModalSubmit = () => {
+      if (!onSubmit) {
+        closeResolve();
+        return;
+      }
+      const res = onSubmit({
+        setError(msg, fieldEl) {
+          modalBody.querySelectorAll('.is-error').forEach((x) => x.classList.remove('is-error'));
+          modalError.textContent = msg || '';
+          if (msg && fieldEl) {
+            fieldEl.classList.add('is-error');
+            fieldEl.focus();
+            if (typeof fieldEl.select === 'function') fieldEl.select();
+          }
+        },
+        close: closeResolve,
+      });
+      if (res === true) closeResolve();
+    };
+
+    if (modalDialog.open) modalDialog.close();
+    modalDialog.showModal();
+
+    const firstInput = modalBody.querySelector('input:not([readonly]):not([type="checkbox"]), select');
+    if (firstInput) firstInput.focus();
+    else submitBtn.focus();
+  }
+
+  function showMessage(title, message) {
+    openModal({
+      title,
+      primaryText: '确定',
+      bodyNodes: [el('div', { className: 'modal-message', text: message })],
+    });
+  }
+
+  function detailRow(key, val) {
+    return el('div', { className: 'detail-row' },
+      el('div', { className: 'detail-row-key', text: key }),
+      el('div', { className: 'detail-row-val', text: val == null || val === '' ? '—' : String(val) })
+    );
+  }
+
+  function highlightRow(title, val, isText = false) {
+    return el('div', { className: 'highlight-row' },
+      el('div', { className: 'highlight-row-key', text: title }),
+      el('div', { className: 'highlight-row-val' + (isText ? ' is-text' : ''), text: String(val) })
+    );
+  }
+
+  function formField({ label, input, required = false }) {
+    const lbl = el('label', null, label, required ? el('span', { className: 'req', text: '*' }) : null);
+    if (input.id) lbl.setAttribute('for', input.id);
+    return el('div', { className: 'form-field' }, lbl, input);
+  }
+
+  function showInfoDialog(title, pairs) {
+    const nodes = [];
+    for (let i = 0; i < pairs.length; i += 2) {
+      nodes.push(detailRow(pairs[i], pairs[i + 1]));
+    }
+    openModal({ title, primaryText: '关闭', bodyNodes: nodes });
+  }
+
+  // ==================== Login Screen (Login-1A 构图 A · 零遮挡钟楼 + 实时 MySQL 在线方块) ====================
+  function renderLogin(initialError = '') {
+    appRoot.innerHTML = '';
+
+    const accountInput = el('input', {
+      id: 'loginAccount',
+      type: 'text',
+      className: 'login-box-input',
+      placeholder: '请输入学号或工作账号',
+      autocomplete: 'username',
+    });
+    const clearAccBtn = el('button', {
+      type: 'button',
+      className: 'input-action-btn',
+      title: '清空账号',
+      'aria-label': '清空账号',
+      hidden: true,
+      onClick: () => {
+        accountInput.value = '';
+        clearAccBtn.hidden = true;
+        hintEl.textContent = '';
+        accountInput.focus();
+      },
+    }, icon('clear', 14, '#000000'));
+
+    const pwdInput = el('input', {
+      id: 'loginPassword',
+      type: 'password',
+      className: 'login-box-input',
+      placeholder: '请输入登录口令',
+      autocomplete: 'current-password',
+    });
+    const togglePwdBtn = el('button', {
+      type: 'button',
+      className: 'input-action-btn',
+      title: '显示或隐藏密码',
+      'aria-label': '显示或隐藏密码',
+      onClick: () => {
+        pwdInput.type = pwdInput.type === 'password' ? 'text' : 'password';
+        pwdInput.focus();
+      },
+    }, icon('eye', 15, '#000000'));
+
+    const hintEl = el('div', { className: 'login-hint', role: 'alert', text: initialError });
+    const submitBtn = el('button', {
+      type: 'submit',
+      className: 'btn-login-submit',
+    }, el('span', { text: '登录系统' }), el('span', { style: { letterSpacing: '0' }, text: '→' }));
+
+    const resetErr = () => {
+      hintEl.textContent = '';
+      accountInput.classList.remove('is-error');
+      pwdInput.classList.remove('is-error');
+      clearAccBtn.hidden = accountInput.value.length === 0;
+    };
+    accountInput.addEventListener('input', resetErr);
+    pwdInput.addEventListener('input', resetErr);
+
+    const presets = [
+      { label: '学生 01', id: '20250001', secret: 'Student123' },
+      { label: '学生 02', id: '20250002', secret: 'Student123' },
+      { label: '站员', id: 'staff', secret: 'Staff123' },
+      { label: '管理员', id: 'admin', secret: 'Admin123' },
+    ];
+    const presetButtons = presets.map((p) => el('button', {
+      type: 'button',
+      className: 'preset-link btn-preset',
+      title: `填入账号 ${p.id}`,
+      text: p.label,
+      onClick: () => {
+        accountInput.value = p.id;
+        pwdInput.value = p.secret;
+        resetErr();
+        pwdInput.focus();
+        pwdInput.select();
+      },
+    }));
+
+    const setLoginBusy = (flag) => {
+      submitBtn.disabled = flag;
+      submitBtn.innerHTML = flag ? '正在验证…' : '<span>登录系统</span><span style="letter-spacing:0">→</span>';
+      accountInput.readOnly = flag;
+      pwdInput.readOnly = flag;
+      presetButtons.forEach((b) => { b.disabled = flag; });
+    };
+
+    const form = el('form', {
+      className: 'login-form',
+      novalidate: true,
+      onSubmit: async (e) => {
+        e.preventDefault();
+        const id = accountInput.value.trim();
+        const password = pwdInput.value;
+        if (!id) {
+          hintEl.textContent = '请输入学号或工作账号';
+          accountInput.classList.add('is-error');
+          accountInput.focus();
+          return;
+        }
+        if (!password) {
+          hintEl.textContent = '请输入登录口令';
+          pwdInput.classList.add('is-error');
+          pwdInput.focus();
+          return;
+        }
+        setLoginBusy(true);
+        setBusy(true, '正在读取驿站数据…');
+        try {
+          const data = await api('api/login', { method: 'POST', body: { id, password } });
+          state.token = data.token;
+          sessionStorage.setItem(STORAGE_TOKEN_KEY, data.token);
+          state.page = 'PARCEL';
+          state.tableUi = {};
+          indexSnapshot(data.snapshot);
+          setBusy(false);
+          renderShell();
+        } catch (err) {
+          setBusy(false);
+          setLoginBusy(false);
+          hintEl.textContent = err.message || '账号或密码不正确';
+          pwdInput.classList.add('is-error');
+          pwdInput.focus();
+          pwdInput.select();
+        }
+      },
+    },
+      el('div', { className: 'login-field' },
+        el('label', { for: 'loginAccount', text: '学号 / 工作账号' }),
+        el('div', { className: 'login-input-wrap' }, accountInput, clearAccBtn)
+      ),
+      el('div', { className: 'login-field' },
+        el('label', { for: 'loginPassword', text: '登录口令' }),
+        el('div', { className: 'login-input-wrap' }, pwdInput, togglePwdBtn)
+      ),
+      hintEl,
+      submitBtn,
+      el('div', { className: 'login-presets-row' },
+        el('span', { text: '快捷填入：' }),
+        ...presetButtons
+      )
+    );
+
+    const topBar = el('header', { className: 'login-topbar' },
+      el('div', { className: 'login-inst' },
+        el('img', { className: 'login-emblem', src: 'assets/zzu-emblem.png', alt: '郑州大学校徽' }),
+        el('img', { className: 'login-emblem', src: 'assets/csai-emblem.png', alt: '计算机与人工智能学院院徽' }),
+        el('span', { className: 'login-inst-name', text: '郑州大学 · 计算机与人工智能学院' })
+      ),
+      buildDbHealthBadge()
+    );
+
+    const stage = el('div', { className: 'login-stage' },
+      el('img', { className: 'login-skyline-bg', src: 'assets/zzu-skyline.png', alt: '郑州大学校园天际线' }),
+      el('section', { className: 'login-card' },
+        el('h1', { className: 'login-card-title', text: '校园快递驿站系统' }),
+        el('div', { className: 'login-card-sub', text: '面向对象原理与语言 · 统一身份核验' }),
+        form
+      )
+    );
+
+    // Strictly ZERO bottom-left PBKDF2 corner tag!
+    const footer = el('footer', { className: 'login-footer' },
+      el('span', { text: '202515040128 杨常乐 · 软件工程（卓越工程师）1班' })
+    );
+
+    appRoot.appendChild(el('div', { className: 'vi-top-ribbon', 'aria-hidden': 'true' }));
+    appRoot.appendChild(el('main', { className: 'login-screen' }, topBar, stage, footer));
+    probeDbHealth();
+    ensureHealthPolling();
+    accountInput.focus();
+  }
+
+  // ==================== Navigation Drawer (Narrow Viewports) ====================
+  function computeLiveCounts() {
+    const snap = state.snapshot;
+    const actor = snap.actor;
+    const student = isStudent();
+    const todayPrefix = (snap.now || '').slice(0, 10);
+    let today = 0, pending = 0, late = 0, warning = 0;
+    for (const p of snap.parcels) {
+      if (student && p.studentId !== actor.id && p.delegateId !== actor.id) continue;
+      if ((p.arrived || '').startsWith(todayPrefix)) today++;
+      if (p.waiting) {
+        pending++;
+        if (p.overdue) late++;
+        if (p.statusLabel === '已超时' || p.statusLabel === '即将超时') warning++;
+      }
+    }
+    const zoneMap = new Map();
+    for (const s of snap.slots) {
+      if (!s.active) continue;
+      const cur = zoneMap.get(s.zone) || { zone: s.zone, occ: 0, cap: 0 };
+      cur.cap++;
+      if (state.occupied.has(s.id)) cur.occ++;
+      zoneMap.set(s.zone, cur);
+    }
+    const zones = Array.from(zoneMap.values()).sort((a, b) => a.zone.localeCompare(b.zone, 'zh-CN'));
+    return { today, pending, late, warning, zones };
+  }
+
+  function buildDrawerContent(counts) {
+    const actor = state.snapshot.actor;
+    const pages = availablePages();
+
+    const list = el('div', { className: 'drawer-list', role: 'navigation', 'aria-label': '页面导航' });
+    for (const key of pages) {
+      const active = state.page === key;
+      const suffix = key === 'OVERDUE' && counts.warning > 0 ? `(${counts.warning})` : '';
+      list.appendChild(el('button', {
+        type: 'button',
+        className: 'drawer-item' + (active ? ' is-active' : ''),
+        'aria-current': active ? 'page' : null,
+        onClick: () => {
+          if (navDrawer.open) navDrawer.close();
+          if (state.page !== key) {
+            state.page = key;
+            renderShell();
+          }
+        },
+      }, el('span', { text: pageTitle(key) }), suffix ? el('span', { className: 'tab-count is-alert', text: suffix }) : null));
+    }
+
+    const top = el('div', null,
+      el('div', { className: 'drawer-brand' },
+        el('img', { src: 'assets/zzu-emblem.png', alt: '' }),
+        el('span', { text: '校园快递驿站' })
+      ),
+      list
+    );
+
+    const foot = el('div', { className: 'drawer-foot' },
+      el('div', { text: `${nameOf(actor.id)}（${isStudent() ? actor.roleLabel : actor.id}）` }),
+      el('div', { className: 'drawer-foot-btns' },
+        el('button', {
+          type: 'button',
+          className: 'btn',
+          text: '修改密码',
+          onClick: () => {
+            if (navDrawer.open) navDrawer.close();
+            openPasswordDialog();
+          },
+        }),
+        el('button', {
+          type: 'button',
+          className: 'btn',
+          text: '退出登录',
+          onClick: () => {
+            if (navDrawer.open) navDrawer.close();
+            doLogout();
+          },
+        })
+      )
+    );
+
+    return [top, foot];
+  }
+
+  navDrawer.addEventListener('click', (e) => {
+    if (e.target === navDrawer) navDrawer.close();
+  });
+
+  // ==================== Main Workspace Shell (UI-3 Pure White + Nav-3 Slim Left Rail) ====================
+  function renderShell() {
+    appRoot.innerHTML = '';
+    state.activeTableCtx = null;
+
+    const snap = state.snapshot;
+    const actor = snap.actor;
+    const counts = computeLiveCounts();
+
+    const menuBtn = el('button', {
+      type: 'button',
+      className: 'btn menu-btn',
+      title: '打开页面导航',
+      onClick: () => {
+        navDrawerContent.innerHTML = '';
+        buildDrawerContent(counts).forEach((n) => navDrawerContent.appendChild(n));
+        navDrawer.showModal();
+      },
+    }, icon('menu', 15, '#000000'), '导航');
+
+    // Nav-3: Ultra-slim 68px ZZU Deep-Teal Vertical Left Rail
+    const railItems = availablePages().map((key) => {
+      const active = state.page === key;
+      const badge = key === 'OVERDUE' && counts.warning > 0 ? `(${counts.warning})` : '';
+      return el('button', {
+        type: 'button',
+        className: 'rail-item' + (active ? ' is-active' : ''),
+        title: pageTitle(key),
+        'aria-current': active ? 'page' : null,
+        onClick: () => {
+          if (state.page !== key) {
+            state.page = key;
+            renderShell();
+          }
+        },
+      },
+        el('span', { text: railLabel(key) }),
+        badge ? el('span', { className: 'rail-badge', text: badge }) : null
+      );
+    });
+
+    const navRail = el('aside', { className: 'nav-rail', 'aria-label': '主功能导航栏' },
+      el('div', { className: 'rail-top' },
+        el('div', { className: 'rail-emblem-stack' },
+          el('div', { className: 'rail-emblem-wrap', title: '郑州大学' },
+            el('img', { src: 'assets/zzu-emblem.png', alt: '郑州大学校徽' })
+          ),
+          el('div', { className: 'rail-emblem-wrap', title: '计算机与人工智能学院' },
+            el('img', { src: 'assets/csai-emblem.png', alt: '计算机与人工智能学院院徽' })
+          )
+        ),
+        el('nav', { className: 'rail-nav-list' }, ...railItems)
+      ),
+      el('div', { className: 'rail-motto-wrap', title: '院训：计往开来 智行合一' },
+        el('img', { className: 'rail-motto-img', src: 'assets/csai-motto-vertical-white.png', alt: '计往开来 智行合一' })
+      )
+    );
+
+    // Top Breadcrumb + Inline KPI Header
+    const rightBtns = [
+      isStudent()
+        ? el('span', { className: 'header-actor', title: whoOf(actor.id) },
+            `${nameOf(actor.id)}（`, el('span', { className: 'cell-num', text: actor.id }), '）')
+        : el('span', { className: 'header-actor', title: whoOf(actor.id), text: `值班：${nameOf(actor.id)}` }),
+      el('button', { type: 'button', className: 'header-link-btn', text: '刷新', title: '刷新当前数据 (F5)', onClick: () => refreshSnapshot(false) }),
+      el('button', { type: 'button', className: 'header-link-btn', text: '改密', title: '修改当前账号密码', onClick: openPasswordDialog }),
+    ];
+    if (!isStudent()) {
+      rightBtns.push(el('button', {
+        type: 'button',
+        className: 'header-link-btn',
+        'data-reset-demo-btn': '1',
+        hidden: !state.dbHealth.canResetDemo,
+        text: '重置演示',
+        title: '恢复初始 196 条演示台账',
+        onClick: openResetDemoDialog,
+      }));
+    }
+    rightBtns.push(el('button', { type: 'button', className: 'header-link-btn', text: '退出', title: '退出当前登录会话', onClick: doLogout }));
+
+    const topHeader = el('header', { className: 'top-header' },
+      el('div', { className: 'top-header-left' },
+        menuBtn,
+        el('h1', { className: 'breadcrumb-title', text: `校园快递驿站 / ${pageTitle(state.page)}` }),
+        el('div', { className: 'kpi-inline' },
+          el('span', null, '今日入库 ', el('span', { className: 'kpi-num', text: String(counts.today) })),
+          el('span', { text: '|' }),
+          el('span', null, '在库 ', el('span', { className: 'kpi-num', text: String(counts.pending) })),
+          el('span', { text: '|' }),
+          el('span', null, '已超时 ', el('span', { className: 'kpi-num' + (counts.late > 0 ? ' is-alert' : ''), text: String(counts.late) }))
+        )
+      ),
+      el('div', { className: 'top-header-right' }, ...rightBtns)
+    );
+
+    const content = el('section', { className: 'page-content' });
+    switch (state.page) {
+      case 'PARCEL':
+      case 'DELEGATED':
+      case 'OVERDUE':
+        renderParcelsPage(content);
+        break;
+      case 'CHART':
+        renderAnalyticsPage(content);
+        break;
+      case 'STUDENT':
+        renderStudentsPage(content);
+        break;
+      case 'SLOT':
+        renderSlotsPage(content);
+        break;
+      case 'TYPE':
+        renderKindsPage(content);
+        break;
+      case 'NOTICE':
+        renderNoticesPage(content);
+        break;
+      case 'LOG':
+        renderEventsPage(content);
+        break;
+    }
+
+    // Bottom Status Bar: Zone Utilization + Live MySQL Square Badge
+    const zoneEls = [];
+    if (!isStudent() && counts.zones.length > 0) {
+      let totOcc = 0, totCap = 0;
+      counts.zones.forEach((z, idx) => {
+        totOcc += z.occ;
+        totCap += z.cap;
+        if (idx > 0) zoneEls.push(el('span', { className: 'zone-sep', text: '|' }));
+        zoneEls.push(el('span', { className: 'zone-chip' }, z.zone, el('b', { text: `${z.occ}/${z.cap}` })));
+      });
+      const pct = totCap > 0 ? ((totOcc * 100) / totCap).toFixed(1) : '0.0';
+      zoneEls.push(el('span', { text: `（容量加权总利用率 ${pct}%）` }));
+    } else {
+      zoneEls.push(el('span', { text: '郑州大学校园快递驿站' }));
+    }
+
+    const syncShort = snap.now && snap.now.length === 19 ? snap.now.slice(5) : (snap.now || '');
+    const statusFooter = el('footer', { className: 'status-footer' },
+      el('div', { className: 'zone-strip' }, ...zoneEls),
+      el('div', { className: 'footer-right-group' },
+        syncShort ? el('span', null, '同步于 ', el('span', { className: 'cell-num', text: syncShort })) : null,
+        buildDbHealthBadge()
+      )
+    );
+
+    const workspaceMain = el('div', { className: 'workspace-main' }, topHeader, content, statusFooter);
+    appRoot.appendChild(el('div', { className: 'vi-top-ribbon', 'aria-hidden': 'true' }));
+    appRoot.appendChild(el('div', { className: 'shell-root' }, navRail, workspaceMain));
+    ensureHealthPolling();
+    if (state.dbHealth.status === 'checking') probeDbHealth();
+  }
+
+  // ==================== Generic Data Table ====================
+  function getUiState(pageKey) {
+    if (!state.tableUi[pageKey]) {
+      state.tableUi[pageKey] = { q: '', filterIdx: 0, sortCol: -1, sortDir: 1, selectedKey: null };
+    }
+    return state.tableUi[pageKey];
+  }
+
+  function isNumericCol(label) {
+    return ['运单号', '取件码', '学号', '费用', '应收费用', '货位', '联系电话', '发送时间', '操作时间', '入库时间', '免费截止'].includes(label);
+  }
+
+  function isRightAlignedCol(label) {
+    return label.includes('费用') || label.includes('单价') || label.includes('时长');
+  }
+
+  function numericValue(str) {
+    const cleaned = String(str || '').replace(/[^0-9.]/g, '');
+    return cleaned ? parseFloat(cleaned) : 0;
+  }
+
+  function parseTsMs(ts) {
+    if (!ts) return NaN;
+    return Date.parse(String(ts).replace(' ', 'T'));
+  }
+
+  function renderParcelRetentionCell(p, nowMs) {
+    if (!p.waiting) {
+      return el('span', { className: 'status-text-plain', text: '已出库' });
+    }
+    const arrMs = parseTsMs(p.arrived);
+    const deadMs = parseTsMs(p.deadline);
+    const totalFreeMs = Math.max(1, deadMs - arrMs);
+    const elapsedMs = Math.max(0, nowMs - arrMs);
+
+    let barClass = 'is-ok';
+    let lblClass = '';
+    const rawPct = Math.min(100, Math.max(0, Math.round((elapsedMs * 100) / totalFreeMs)));
+    let barPct = Math.max(3, rawPct);
+    let text = `免费期 ${rawPct}%`;
+
+    if (p.overdue || p.statusLabel === '已超时') {
+      barClass = 'is-overdue';
+      lblClass = 'is-overdue';
+      const overMs = Math.max(0, nowMs - deadMs);
+      barPct = 100;
+      if (overMs < 3600000) {
+        const mins = Math.max(1, Math.floor(overMs / 60000));
+        text = `超期 ${mins}分钟`;
+      } else {
+        const totalHours = Math.floor(overMs / 3600000);
+        const d = Math.floor(totalHours / 24);
+        const h = totalHours % 24;
+        text = d > 0 ? `超期 ${d}天${String(h).padStart(2, '0')}时` : `超期 ${h}小时`;
+      }
+    } else if (p.statusLabel === '即将超时') {
+      barClass = 'is-warn';
+      lblClass = 'is-warn';
+      barPct = Math.max(85, Math.min(99, rawPct));
+      text = `即将超时 ${rawPct}%`;
+    }
+
+    const wrap = el('span', { className: 'retention-cell' },
+      el('span', { className: 'ret-track', 'aria-hidden': 'true' },
+        el('span', { className: `ret-fill ${barClass}`, style: { width: `${barPct}%` } })
+      ),
+      el('span', { className: `ret-label ${lblClass}`, text })
+    );
+    if (p.delegated) {
+      wrap.appendChild(el('span', { className: 'delegate-tag', text: '已委托' }));
+    }
+    return wrap;
+  }
+
+  function renderStatusCell(raw) {
+    if (raw === '已超时' || raw === '已停用') {
+      return el('span', { className: 'status-seal is-red', text: raw });
+    }
+    if (raw === '即将超时' || raw === '已委托') {
+      return el('span', { className: 'status-seal is-amber', text: raw });
+    }
+    if (raw === '待取件' || raw === '使用中' || raw === '已启用') {
+      return el('span', { className: 'status-seal is-ok', text: raw });
+    }
+    return el('span', { className: 'status-text-plain', text: raw });
+  }
+
+  function buildDataTable(container, cfg) {
+    const ui = getUiState(cfg.pageKey);
+    if (ui.filterIdx >= (cfg.options?.length || 0)) ui.filterIdx = 0;
+
+    // Toolbar
+    const searchInput = el('input', {
+      type: 'text',
+      className: 'text-input search-input',
+      placeholder: cfg.hint,
+      value: ui.q,
+      title: cfg.hint + ' (Ctrl+F)',
+      'aria-label': cfg.hint,
+    });
+    const clearSearchBtn = el('button', {
+      type: 'button',
+      className: 'input-action-btn',
+      title: '清空搜索',
+      'aria-label': '清空搜索',
+      hidden: !ui.q,
+      onClick: () => {
+        searchInput.value = '';
+        ui.q = '';
+        clearSearchBtn.hidden = true;
+        refreshTable();
+        searchInput.focus();
+      },
+    }, icon('clear', 13, '#000000'));
+
+    const searchBox = el('div', { className: 'search-box' },
+      el('span', { className: 'search-leading' }, icon('search', 15, '#000000')),
+      searchInput,
+      clearSearchBtn
+    );
+
+    const leftControls = el('div', { className: 'toolbar-left' }, searchBox);
+    let filterSelect = null;
+    if (cfg.options && cfg.options.length > 0) {
+      filterSelect = el('select', { className: 'select-input filter-select', 'aria-label': '按状态筛选' },
+        cfg.options.map((opt, idx) => el('option', { value: String(idx), text: opt, selected: idx === ui.filterIdx }))
+      );
+      filterSelect.addEventListener('change', () => {
+        ui.filterIdx = Number(filterSelect.value);
+        refreshTable();
+      });
+      leftControls.appendChild(filterSelect);
+    }
+
+    const recordButtons = [];
+    const actionsEl = el('div', { className: 'toolbar-actions' });
+    for (const act of cfg.actions) {
+      const btn = el('button', {
+        type: 'button',
+        className: 'btn' + (act.primary ? ' btn-primary' : ''),
+        disabled: !!act.requiresRecord,
+        onClick: () => {
+          if (act.requiresRecord) {
+            const rec = getSelectedRecord();
+            if (!rec) {
+              showMessage('选择记录', '请先选择一条记录。');
+              return;
+            }
+            act.run(rec);
+          } else {
+            act.run(getVisibleRows);
+          }
+        },
+      }, act.glyph ? icon(act.glyph, 15, act.primary ? '#FFFFFF' : '#000000') : null, el('span', { text: act.label }));
+      if (act.requiresRecord) recordButtons.push(btn);
+      actionsEl.appendChild(btn);
+    }
+
+    const toolbar = el('div', { className: 'table-toolbar' }, leftControls, actionsEl);
+    container.appendChild(toolbar);
+
+    // Table frame
+    const thead = el('thead');
+    const tbody = el('tbody');
+    const tableEl = el('table', { className: 'data-table', tabindex: '0', 'aria-label': pageTitle(cfg.pageKey) }, thead, tbody);
+    const scrollBox = el('div', { className: 'table-scroll' }, tableEl);
+    const emptyBox = el('div', { className: 'table-empty', hidden: true });
+    const totalSpan = el('span');
+    const hintSpan = el('span', { className: 'footer-hint', text: '双击或按回车查看详情，点击列名排序' });
+    const footer = el('div', { className: 'table-footer' }, totalSpan, hintSpan);
+    const frame = el('div', { className: 'table-frame' }, scrollBox, emptyBox, footer);
+    container.appendChild(frame);
+
+    let visibleRows = [];
+
+    function getVisibleRows() {
+      return visibleRows;
+    }
+
+    function getSelectedRecord() {
+      const hit = visibleRows.find((r) => r.key === ui.selectedKey);
+      return hit ? hit.item : null;
+    }
+
+    function updateActionButtons() {
+      const hasSel = visibleRows.some((r) => r.key === ui.selectedKey);
+      recordButtons.forEach((b) => { b.disabled = !hasSel; });
+    }
+
+    function renderHeader() {
+      thead.innerHTML = '';
+      const tr = el('tr');
+      cfg.columns.forEach((colName, cIdx) => {
+        const right = isRightAlignedCol(colName);
+        const sorted = ui.sortCol === cIdx;
+        const th = el('th', {
+          className: (right ? 'is-right' : '') + (sorted ? ' is-sorted' : ''),
+          title: colName.includes('费用')
+            ? '在库包裹显示按刷新时间估算的费用，已出库包裹显示实收金额'
+            : '点击列名按升序或降序排列',
+          onClick: () => {
+            if (ui.sortCol === cIdx) {
+              if (ui.sortDir === 1) ui.sortDir = -1;
+              else { ui.sortCol = -1; ui.sortDir = 1; }
+            } else {
+              ui.sortCol = cIdx;
+              ui.sortDir = 1;
+            }
+            refreshTable();
+          },
+        }, colName, sorted ? el('span', { className: 'sort-caret', text: ui.sortDir === 1 ? '▲' : '▼' }) : null);
+        tr.appendChild(th);
+      });
+      if (cfg.rowActions) {
+        tr.appendChild(el('th', { className: 'col-actions-head', text: '快捷操作' }));
+      }
+      thead.appendChild(tr);
+    }
+
+    function refreshTable() {
+      renderHeader();
+      const q = ui.q.trim().toLowerCase();
+      const opt = cfg.options && ui.filterIdx > 0 ? cfg.options[ui.filterIdx] : null;
+
+      visibleRows = cfg.rows.filter((r) => {
+        const stateOk = !opt || (cfg.filterRule
+          ? cfg.filterRule(r.item, opt)
+          : r.cells[cfg.statusCol] === opt);
+        return stateOk && (!q || r.searchText.includes(q));
+      });
+
+      if (ui.sortCol >= 0) {
+        const c = ui.sortCol;
+        const dir = ui.sortDir;
+        const byNum = isRightAlignedCol(cfg.columns[c]);
+        visibleRows = [...visibleRows].sort((a, b) => {
+          const va = a.cells[c] || '';
+          const vb = b.cells[c] || '';
+          const cmp = byNum
+            ? numericValue(va) - numericValue(vb)
+            : va.localeCompare(vb, 'zh-CN', { numeric: true });
+          return cmp * dir;
+        });
+      }
+
+      if (!visibleRows.some((r) => r.key === ui.selectedKey)) {
+        ui.selectedKey = null;
+      }
+
+      tbody.innerHTML = '';
+      if (visibleRows.length === 0) {
+        scrollBox.hidden = true;
+        emptyBox.hidden = false;
+        emptyBox.innerHTML = '';
+        emptyBox.appendChild(el('div', {
+          className: 'table-empty-title',
+          text: cfg.rows.length === 0 ? '暂无记录' : '没有匹配的记录',
+        }));
+        emptyBox.appendChild(el('div', {
+          className: 'table-empty-help',
+          text: cfg.rows.length === 0
+            ? cfg.emptyMessage
+            : (ui.filterIdx > 0 ? '可选择首项取消状态筛选，或更换搜索内容。' : '请更换关键词，或清空搜索框查看全部记录。'),
+        }));
+      } else {
+        scrollBox.hidden = false;
+        emptyBox.hidden = true;
+        const frag = document.createDocumentFragment();
+        for (const r of visibleRows) {
+          const extraRowCls = cfg.rowClass ? cfg.rowClass(r.item) : '';
+          const tr = el('tr', {
+            className: [extraRowCls, r.key === ui.selectedKey ? 'is-selected' : ''].filter(Boolean).join(' '),
+            'data-key': r.key,
+            onClick: () => {
+              ui.selectedKey = r.key;
+              tbody.querySelectorAll('tr.is-selected').forEach((x) => x.classList.remove('is-selected'));
+              tr.classList.add('is-selected');
+              updateActionButtons();
+            },
+            onDblclick: () => {
+              ui.selectedKey = r.key;
+              if (cfg.onDetail) cfg.onDetail(r.item);
+            },
+          });
+
+          r.cells.forEach((rawVal, cIdx) => {
+            const colName = cfg.columns[cIdx];
+            const raw = rawVal == null ? '' : String(rawVal);
+            const isStatus = cIdx === cfg.statusCol && raw !== '';
+            const td = document.createElement('td');
+            td.title = raw;
+            const classes = [];
+            if (isRightAlignedCol(colName)) classes.push('is-right');
+            if (isNumericCol(colName)) classes.push('cell-num');
+            if (cIdx === 0) classes.push('cell-strong');
+            if (colName === '通知内容' || colName === '详细内容') classes.push('col-wrap');
+            if (colName.includes('费用') && raw !== '¥0.00' && raw !== '—') classes.push('cell-fee-alert');
+            if (classes.length) td.className = classes.join(' ');
+
+            const customNode = cfg.renderCell ? cfg.renderCell(cIdx, r.item, raw) : null;
+            if (customNode) {
+              td.appendChild(customNode);
+            } else if (colName === '取件码' && raw !== '已失效' && raw !== '—') {
+              td.appendChild(el('span', { className: 'cell-code', text: raw }));
+            } else if (isStatus) {
+              td.appendChild(renderStatusCell(raw));
+            } else if (colName === '入库时间' || colName === '免费截止') {
+              td.textContent = shortDate(raw);
+            } else {
+              td.textContent = raw;
+            }
+            tr.appendChild(td);
+          });
+
+          if (cfg.rowActions) {
+            const actTd = el('td', { className: 'row-actions-cell' });
+            for (const btnSpec of cfg.rowActions(r.item)) {
+              actTd.appendChild(el('button', {
+                type: 'button',
+                className: 'row-btn' + (btnSpec.kind ? ` is-${btnSpec.kind}` : ''),
+                text: btnSpec.label,
+                onClick: (ev) => {
+                  ev.stopPropagation();
+                  ui.selectedKey = r.key;
+                  btnSpec.run(r.item);
+                },
+              }));
+            }
+            tr.appendChild(actTd);
+          }
+
+          frag.appendChild(tr);
+        }
+        tbody.appendChild(frag);
+      }
+
+      const syncShort = state.snapshot.now && state.snapshot.now.length === 19
+        ? state.snapshot.now.slice(5) : (state.snapshot.now || '');
+      totalSpan.textContent = (visibleRows.length === cfg.rows.length
+        ? `共 ${visibleRows.length} 条记录`
+        : `已筛选 ${visibleRows.length} 条，共 ${cfg.rows.length} 条`)
+        + (syncShort ? ` · 同步于 ${syncShort}` : '');
+      hintSpan.hidden = visibleRows.length === 0;
+      updateActionButtons();
+    }
+
+    searchInput.addEventListener('input', () => {
+      ui.q = searchInput.value;
+      clearSearchBtn.hidden = !ui.q;
+      refreshTable();
+    });
+
+    tableEl.addEventListener('keydown', (e) => {
+      if (visibleRows.length === 0) return;
+      const idx = visibleRows.findIndex((r) => r.key === ui.selectedKey);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const next = idx < 0 ? 0 : Math.min(visibleRows.length - 1, idx + 1);
+        ui.selectedKey = visibleRows[next].key;
+        refreshTable();
+        const rowEl = tbody.children[next];
+        if (rowEl) rowEl.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const next = idx < 0 ? 0 : Math.max(0, idx - 1);
+        ui.selectedKey = visibleRows[next].key;
+        refreshTable();
+        const rowEl = tbody.children[next];
+        if (rowEl) rowEl.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter' && idx >= 0 && cfg.onDetail) {
+        e.preventDefault();
+        cfg.onDetail(visibleRows[idx].item);
+      }
+    });
+
+    refreshTable();
+    state.activeTableCtx = {
+      focusSearch: () => { searchInput.focus(); searchInput.select(); },
+    };
+  }
+
+  // ==================== CSV Export (RFC-4180 + UTF-8 BOM) ====================
+  function csvCell(val) {
+    const s = val == null ? '' : String(val);
+    if (!/[",\r\n]/.test(s)) return s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+
+  function exportTableCsv(prefix, columns, rows) {
+    const lines = [columns.map(csvCell).join(',')];
+    for (const r of rows) {
+      lines.push(r.cells.map(csvCell).join(','));
+    }
+    const content = '\uFEFF' + lines.join('\r\n') + '\r\n';
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
+    const stamp = (state.snapshot.now || '').replace(/[-:\s]/g, '').slice(0, 12);
+    const filename = `${prefix}-${stamp || 'export'}.csv`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showMessage('导出成功', `已导出 ${rows.length} 条可见记录至 ${filename}（UTF-8 CSV）。`);
+  }
+
+  // ==================== 9 Workspace Pages ====================
+  function renderParcelsPage(container) {
+    const snap = state.snapshot;
+    const actor = snap.actor;
+    const student = isStudent();
+    const delegatedPage = state.page === 'DELEGATED';
+    const warningPage = state.page === 'OVERDUE';
+    const todayPrefix = (snap.now || '').slice(0, 10);
+
+    const all = snap.parcels.filter((p) => {
+      if (!student) return true;
+      return delegatedPage ? p.delegateId === actor.id : p.studentId === actor.id;
+    });
+
+    const columns = [
+      '运单号',
+      student ? '取件码' : '收件人',
+      '类型',
+      '货位',
+      '免费截止',
+      '滞留进度',
+      delegatedPage ? '委托人' : '代取人',
+      '应收费用',
+    ];
+
+    const nowMs = parseTsMs(snap.now) || Date.now();
+    const rows = [];
+    for (const p of all) {
+      if (warningPage && p.statusLabel !== '已超时' && p.statusLabel !== '即将超时') continue;
+      const cells = [
+        p.tracking,
+        student ? (p.waiting ? (p.code || '—') : '已失效') : nameOf(p.studentId),
+        kindOf(p.kindId),
+        p.slotId,
+        fullDate(p.deadline),
+        p.statusLabel,
+        nameOf(delegatedPage ? p.studentId : p.delegateId),
+        yuan(p.feeCents),
+      ];
+      const extra = `${whoOf(p.studentId)} ${whoOf(p.delegateId)} ${whoOf(p.pickerId)} ${p.kindId} ${fullDate(p.arrived)} ${fullDate(p.picked)}`;
+      rows.push({
+        key: String(p.id),
+        item: p,
+        cells,
+        searchText: (cells.join(' ') + ' ' + extra).toLowerCase(),
+      });
+    }
+
+    const actions = [];
+    if (!student) {
+      if (warningPage) {
+        actions.push({ label: '导出 CSV', glyph: 'export', requiresRecord: false, run: (getVis) => exportTableCsv('超时预警', columns, getVis()) });
+      }
+      if (!warningPage) {
+        actions.push({ label: '新件入库上架', glyph: 'plus', primary: true, requiresRecord: false, run: openReceiveDialog });
+      }
+    }
+
+    buildDataTable(container, {
+      pageKey: state.page,
+      hint: student ? '搜索运单号、取件码或姓名' : '搜索运单号、姓名、学号或货位',
+      columns,
+      statusCol: 5,
+      options: warningPage
+        ? ['所有预警', '已超时', '即将超时']
+        : ['全部状态', '全部在库', '待取件', '即将超时', '已超时', '委托中', '已出库'],
+      filterRule: (p, opt) => (opt === '全部在库' ? p.waiting : opt === '委托中' ? p.delegated : opt === p.statusLabel),
+      rows,
+      actions,
+      rowClass: (p) => (!p.waiting ? '' : (p.overdue || p.statusLabel === '已超时') ? 'row-is-overdue' : p.statusLabel === '即将超时' ? 'row-is-warn' : ''),
+      renderCell: (cIdx, p) => (cIdx === 5 ? renderParcelRetentionCell(p, nowMs) : null),
+      rowActions: (p) => {
+        const list = [];
+        if (student && state.page === 'PARCEL' && p.waiting) {
+          list.push({ label: p.delegated ? '改派代取' : '委托代取', kind: 'primary', run: openDelegateDialog });
+          if (p.delegated) list.push({ label: '撤销委托', run: openRevokeDialog });
+        } else if (!student && p.waiting) {
+          list.push({ label: '核验出库', kind: 'primary', run: openCheckoutDialog });
+        }
+        list.push({ label: '详情', run: openParcelDetail });
+        return list;
+      },
+      onDetail: openParcelDetail,
+      emptyMessage: state.page === 'DELEGATED'
+        ? '收到同学的委托后，可在这里查看取件码。'
+        : warningPage
+          ? '没有已超时或两小时内到期的在库包裹。'
+          : student
+            ? '包裹到站后，这里会显示货位和取件码。'
+            : '使用“新件入库上架”登记第一件包裹。',
+    });
+
+    if (warningPage) {
+      container.appendChild(el('div', {
+        className: 'page-footnote',
+        text: '列出已超时或 2 小时内到期的包裹。费用按刷新时间估算，出库时重新核算。',
+      }));
+    }
+  }
+
+  function renderStudentsPage(container) {
+    const columns = ['学号', '学生姓名', '联系电话', '账号状态'];
+    const rows = state.snapshot.users
+      .filter((u) => u.role === 'STUDENT')
+      .map((u) => {
+        const st = u.active ? '已启用' : '已停用';
+        const cells = [u.id, u.name, u.phone || '', st];
+        return { key: u.id, item: u, cells, searchText: cells.join(' ').toLowerCase() };
+      });
+    const detail = (u) => showInfoDialog('学生信息', ['学号', u.id, '姓名', u.name, '手机', u.phone || '—', '状态', u.active ? '已启用' : '已停用']);
+    const actions = [{ label: '详情', requiresRecord: true, run: detail }];
+    if (isAdmin()) {
+      actions.push({ label: '编辑', glyph: 'edit', requiresRecord: true, run: (u) => openStudentDialog(u) });
+      actions.push({ label: '新增', glyph: 'plus', primary: true, requiresRecord: false, run: () => openStudentDialog(null) });
+    }
+    buildDataTable(container, {
+      pageKey: 'STUDENT',
+      hint: '搜学号、姓名或手机号',
+      columns,
+      statusCol: 3,
+      options: ['全部状态', '已启用', '已停用'],
+      rows,
+      actions,
+      onDetail: detail,
+      emptyMessage: isAdmin() ? '点击“新增”登记第一条记录。' : '请联系管理员录入基础数据。',
+    });
+  }
+
+  function renderSlotsPage(container) {
+    const columns = ['货位编号', '分区', '适用类型', '状态', '当前运单号'];
+    const rows = state.snapshot.slots.map((s) => {
+      const p = state.occupied.get(s.id);
+      const st = !s.active ? '已停用' : p ? '使用中' : '空闲';
+      const cells = [s.id, s.zone, kindOf(s.kindId), st, p ? p.tracking : '—'];
+      return { key: s.id, item: s, cells, searchText: (cells.join(' ') + ' ' + s.kindId).toLowerCase() };
+    });
+    const detail = (s) => {
+      const p = state.occupied.get(s.id);
+      showInfoDialog('货位详情', ['货位编号', s.id, '分区', s.zone, '适用类型', kindOf(s.kindId), '状态', s.active ? '已启用' : '已停用', '运单', p ? p.tracking : '—']);
+    };
+    const actions = [{ label: '详情', requiresRecord: true, run: detail }];
+    if (isAdmin()) {
+      actions.push({ label: '编辑', glyph: 'edit', requiresRecord: true, run: (s) => openSlotDialog(s) });
+      actions.push({ label: '新增', glyph: 'plus', primary: true, requiresRecord: false, run: () => openSlotDialog(null) });
+    }
+    buildDataTable(container, {
+      pageKey: 'SLOT',
+      hint: '搜货位、分区、类型或运单',
+      columns,
+      statusCol: 3,
+      options: ['全部状态', '空闲', '使用中', '已停用'],
+      rows,
+      actions,
+      onDetail: detail,
+      emptyMessage: isAdmin() ? '点击“新增”登记第一条记录。' : '请联系管理员录入基础数据。',
+    });
+  }
+
+  function renderKindsPage(container) {
+    const columns = ['类型编号', '类型名称', '免费时长', '超期单价', '状态'];
+    const rows = state.snapshot.kinds.map((k) => {
+      const st = k.active ? '已启用' : '已停用';
+      const cells = [k.id, k.name, `${k.freeHours} 小时`, `${yuan(k.dailyCents)} / 天`, st];
+      return { key: k.id, item: k, cells, searchText: cells.join(' ').toLowerCase() };
+    });
+    const detail = (k) => showInfoDialog('收费标准', [
+      '类型编号', k.id,
+      '类型名称', k.name,
+      '免费时长', `${k.freeHours} 小时`,
+      '超期单价', `${yuan(k.dailyCents)} / 天`,
+      '计费规则', '超时每满或不足 24 小时均计 1 天。',
+      '状态', k.active ? '已启用' : '已停用',
+    ]);
+    const actions = [{ label: '详情', requiresRecord: true, run: detail }];
+    if (isAdmin()) {
+      actions.push({ label: '编辑', glyph: 'edit', requiresRecord: true, run: (k) => openKindDialog(k) });
+      actions.push({ label: '新增', glyph: 'plus', primary: true, requiresRecord: false, run: () => openKindDialog(null) });
+    }
+    buildDataTable(container, {
+      pageKey: 'TYPE',
+      hint: '搜类型编号、名称或单价',
+      columns,
+      statusCol: 4,
+      options: ['全部状态', '已启用', '已停用'],
+      rows,
+      actions,
+      onDetail: detail,
+      emptyMessage: isAdmin() ? '点击“新增”登记第一条记录。' : '请联系管理员录入基础数据。',
+    });
+  }
+
+  function renderNoticesPage(container) {
+    const columns = ['发送时间', '收件人', '通知内容'];
+    const rows = state.snapshot.notices.map((n) => {
+      const cells = [fullDate(n.created), whoOf(n.studentId), n.body];
+      return { key: String(n.id), item: n, cells, searchText: cells.join(' ').toLowerCase() };
+    });
+    const detail = (n) => showInfoDialog('站内通知', ['时间', fullDate(n.created), '收件人', whoOf(n.studentId), '内容', n.body]);
+    buildDataTable(container, {
+      pageKey: 'NOTICE',
+      hint: '搜通知内容、收件人或日期',
+      columns,
+      statusCol: -1,
+      options: [],
+      rows,
+      actions: [{ label: '查看通知', glyph: 'notice', requiresRecord: true, run: detail }],
+      onDetail: detail,
+      emptyMessage: '入库、委托和取件后，站内通知会显示在这里。',
+    });
+  }
+
+  function renderEventsPage(container) {
+    const columns = ['操作时间', '操作人', '操作类型', '详细内容'];
+    const rows = state.snapshot.events.map((e) => {
+      const cells = [fullDate(e.created), whoOf(e.actorId), e.action, e.detail];
+      return { key: String(e.id), item: e, cells, searchText: cells.join(' ').toLowerCase() };
+    });
+    const detail = (e) => showInfoDialog('操作详情', ['操作时间', fullDate(e.created), '操作人', whoOf(e.actorId), '操作', e.action, '内容', e.detail]);
+    buildDataTable(container, {
+      pageKey: 'LOG',
+      hint: '搜操作人、操作类型或内容',
+      columns,
+      statusCol: -1,
+      options: [],
+      rows,
+      actions: [{ label: '导出 CSV', glyph: 'export', requiresRecord: false, run: (getVis) => exportTableCsv('操作日志', columns, getVis()) }],
+      onDetail: detail,
+      emptyMessage: '完成业务操作后，可在这里查看记录。',
+    });
+  }
+
+  // ==================== Analytics Page (3 Interactive Charts) ====================
+  function svgEl(tag, attrs, textContent) {
+    const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v != null) n.setAttribute(k === 'className' ? 'class' : k, String(v));
+      }
+    }
+    if (textContent != null) n.textContent = String(textContent);
+    return n;
+  }
+
+  function formatDuration(ageMin) {
+    if (ageMin < 60) return `${ageMin} 分钟`;
+    if (ageMin < 1440) return `${Math.floor(ageMin / 60)} 小时 ${ageMin % 60} 分`;
+    return `${Math.floor(ageMin / 1440)} 天 ${Math.floor((ageMin % 1440) / 60)} 小时`;
+  }
+
+  function addDaysIso(isoDate, delta) {
+    const [y, m, d] = isoDate.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + delta));
+    const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getUTCDate()).padStart(2, '0');
+    return { full: `${dt.getUTCFullYear()}-${mm}-${dd}`, short: `${mm}/${dd}` };
+  }
+
+  // ==================== Analytics Page (Stat-2 · Pure LXGW WenKai MATLAB 4-Side Box, ZERO Overlap) ====================
+  function renderAnalyticsPage(container) {
+    const report = state.snapshot.analytics;
+    if (!report) return;
+
+    const counts = computeLiveCounts();
+    let totOcc = 0, totCap = 0;
+    for (const z of (report.zones || [])) {
+      totOcc += z.occupied;
+      totCap += z.capacity;
+    }
+    const weightedPct = totCap > 0 ? ((totOcc * 100) / totCap).toFixed(1) : '0.0';
+
+    const kpiBar = el('div', { className: 'analytics-kpi-bar' },
+      el('div', { className: 'analytics-kpi-title', text: '数据统计分析' }),
+      el('div', { className: 'analytics-kpi-metrics' },
+        el('span', null, '近 30 天入库 ', el('b', { text: String(report.total30Days) }), ' 件'),
+        el('span', null, '今日入库 ', el('b', { text: String(report.todayCount) }), ' 件'),
+        el('span', null, '在库待取 ', el('b', { text: String(report.waitingCount) }), ' 件'),
+        el('span', null, '已超时 ', el('b', { className: counts.late > 0 ? 'is-alert' : '', text: String(counts.late) }), ' 件'),
+        el('span', null, '加权总利用率 ', el('b', { text: `${weightedPct}%` }))
+      )
+    );
+
+    const wrap = el('div', { className: 'analytics-wrap' },
+      kpiBar,
+      buildTrendChart(report),
+      el('div', { className: 'stat2-grid-lower' },
+        buildRankingChart(report),
+        buildUsageChart(report, totCap > 0 ? totOcc / totCap : 0)
+      )
+    );
+    container.appendChild(wrap);
+  }
+
+  function buildTrendChart(report) {
+    const defaultSummary = `累计 ${report.total30Days} 件 · 今日 ${report.todayCount} 件`;
+    const summaryEl = el('span', { className: 'stat2-panel-sub', text: defaultSummary });
+
+    const W = 1080, H = 180, L = 58, R = W - 20, T = 12, B = H - 28;
+    const days = report.days;
+    const peak = Math.max(1, ...days);
+    // Guarantee clean headroom above max data point so upper-left boxed legend NEVER overlaps line/dots!
+    const step = peak <= 12 ? 3 : Math.ceil(peak / 4);
+    const maxY = Math.max(15, Math.ceil((peak * 1.25) / step) * step);
+    const tickCount = Math.round(maxY / step);
+    const stride = (R - L) / Math.max(1, days.length - 1);
+
+    const xs = [], ys = [];
+    for (let i = 0; i < days.length; i++) {
+      xs.push(L + stride * i);
+      ys.push(B - (days[i] * (B - T)) / maxY);
+    }
+
+    let selected = -1;
+    const svg = svgEl('svg', { className: 'chart-svg', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '近 30 天入库量趋势图' });
+
+    // Horizontal dotted grid + inward major ticks on left & right spines
+    for (let i = 0; i <= tickCount; i++) {
+      const val = i * step;
+      const y = B - ((B - T) * val) / maxY;
+      svg.appendChild(svgEl('line', { x1: L, y1: y, x2: R, y2: y, stroke: '#C8CDD3', 'stroke-width': 0.85, 'stroke-dasharray': '2.5 2.5' }));
+      svg.appendChild(svgEl('line', { x1: L, y1: y, x2: L + 6, y2: y, stroke: '#000000', 'stroke-width': 1.15 }));
+      svg.appendChild(svgEl('line', { x1: R - 6, y1: y, x2: R, y2: y, stroke: '#000000', 'stroke-width': 1.15 }));
+      svg.appendChild(svgEl('text', { x: L - 9, y: y + 4.2, 'text-anchor': 'end', fill: '#000000', 'font-family': 'Times New Roman, serif', 'font-size': 12.5, 'font-weight': 700 }, val));
+    }
+
+    // Vertical dotted grid + inward major ticks on bottom & top spines
+    for (let i = 0; i < days.length; i++) {
+      if (i % 5 === 0 || i === days.length - 1) {
+        const d = addDaysIso(report.firstDate, i);
+        svg.appendChild(svgEl('line', { x1: xs[i], y1: T, x2: xs[i], y2: B, stroke: '#C8CDD3', 'stroke-width': 0.85, 'stroke-dasharray': '2.5 2.5' }));
+        svg.appendChild(svgEl('line', { x1: xs[i], y1: B, x2: xs[i], y2: B - 6, stroke: '#000000', 'stroke-width': 1.15 }));
+        svg.appendChild(svgEl('line', { x1: xs[i], y1: T, x2: xs[i], y2: T + 6, stroke: '#000000', 'stroke-width': 1.15 }));
+        svg.appendChild(svgEl('text', { x: xs[i], y: B + 19, 'text-anchor': 'middle', fill: '#000000', 'font-family': 'Times New Roman, serif', 'font-size': 12.5, 'font-weight': 700 }, d.short));
+      }
+    }
+
+    // Pure-black MATLAB polyline + hollow white-fill black-stroke markers
+    const cursorLine = svgEl('line', { x1: xs[days.length - 1], y1: T, x2: xs[days.length - 1], y2: B, stroke: '#9B1C1C', 'stroke-width': 1.1, 'stroke-dasharray': '3 3', opacity: 0 });
+    svg.appendChild(cursorLine);
+    const linePts = xs.map((x, i) => `${x.toFixed(1)},${ys[i].toFixed(1)}`).join(' ');
+    svg.appendChild(svgEl('polyline', { points: linePts, fill: 'none', stroke: '#000000', 'stroke-width': 1.85, 'stroke-linejoin': 'miter' }));
+    for (let i = 0; i < days.length; i++) {
+      svg.appendChild(svgEl('circle', { cx: xs[i], cy: ys[i], r: 3.4, fill: '#FFFFFF', stroke: '#000000', 'stroke-width': 1.55 }));
+    }
+
+    // Active hover marker (hidden by default until hovered, clean static print look!)
+    const activeRing = svgEl('circle', { cx: xs[days.length - 1], cy: ys[days.length - 1], r: 5.8, fill: 'none', stroke: '#9B1C1C', 'stroke-width': 1.6, opacity: 0 });
+    const activeDot = svgEl('circle', { cx: xs[days.length - 1], cy: ys[days.length - 1], r: 2.8, fill: '#9B1C1C', opacity: 0 });
+    svg.appendChild(activeRing);
+    svg.appendChild(activeDot);
+
+    // 4-side pure-black MATLAB bounding box
+    svg.appendChild(svgEl('rect', { x: L, y: T, width: R - L, height: B - T, fill: 'none', stroke: '#000000', 'stroke-width': 1.35 }));
+
+    // Rotated Y-axis label in LXGW WenKai
+    const midY = (T + B) / 2;
+    svg.appendChild(svgEl('text', {
+      x: 17, y: midY, 'text-anchor': 'middle',
+      transform: `rotate(-90 17 ${midY})`,
+      fill: '#000000', 'font-family': 'LXGW WenKai, serif', 'font-size': 13, 'font-weight': 700,
+    }, '日入库量（件）'));
+
+    // Sharp white-fill black-bordered upper-left MATLAB legend (strictly above data points)
+    svg.appendChild(svgEl('rect', { x: L + 10, y: T + 7, width: 224, height: 24, fill: '#FFFFFF', stroke: '#000000', 'stroke-width': 1.0 }));
+    svg.appendChild(svgEl('line', { x1: L + 18, y1: T + 19, x2: L + 44, y2: T + 19, stroke: '#000000', 'stroke-width': 1.8 }));
+    svg.appendChild(svgEl('circle', { cx: L + 31, cy: T + 19, r: 3.2, fill: '#FFFFFF', stroke: '#000000', 'stroke-width': 1.5 }));
+    svg.appendChild(svgEl('text', { x: L + 52, y: T + 23.5, fill: '#000000', 'font-family': 'LXGW WenKai, serif', 'font-size': 12.5, 'font-weight': 700 }, `近 30 日入库（累计 ${report.total30Days} 件）`));
+
+    function updateCursor(idx) {
+      selected = idx;
+      if (idx >= 0) {
+        activeRing.setAttribute('cx', xs[idx]);
+        activeRing.setAttribute('cy', ys[idx]);
+        activeRing.setAttribute('opacity', 1);
+        activeDot.setAttribute('cx', xs[idx]);
+        activeDot.setAttribute('cy', ys[idx]);
+        activeDot.setAttribute('opacity', 1);
+        cursorLine.setAttribute('x1', xs[idx]);
+        cursorLine.setAttribute('x2', xs[idx]);
+        cursorLine.setAttribute('opacity', 1);
+        const d = addDaysIso(report.firstDate, idx);
+        summaryEl.textContent = `${d.full} 入库 ${days[idx]} 件`;
+        summaryEl.className = 'stat2-panel-sub is-active';
+      } else {
+        activeRing.setAttribute('opacity', 0);
+        activeDot.setAttribute('opacity', 0);
+        cursorLine.setAttribute('opacity', 0);
+        summaryEl.textContent = defaultSummary;
+        summaryEl.className = 'stat2-panel-sub';
+      }
+    }
+
+    for (let i = 0; i < days.length; i++) {
+      const hit = svgEl('rect', {
+        x: Math.max(L - 6, L + (i - 0.5) * stride), y: T, width: stride, height: B - T, fill: 'transparent', style: 'cursor:pointer',
+      });
+      const d = addDaysIso(report.firstDate, i);
+      hit.appendChild(svgEl('title', null, `${d.full} 入库 ${days[i]} 件`));
+      hit.addEventListener('mouseenter', () => updateCursor(i));
+      hit.addEventListener('click', () => updateCursor(i));
+      svg.appendChild(hit);
+    }
+    svg.addEventListener('mouseleave', () => updateCursor(-1));
+
+    const panel = el('div', { className: 'stat2-grid-top', tabindex: '0' },
+      el('div', { className: 'stat2-panel-head' },
+        el('span', { className: 'stat2-panel-title', text: '近 30 天包裹入库趋势' }),
+        summaryEl
+      ),
+      svg
+    );
+    panel.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); updateCursor(selected < 0 ? 28 : Math.max(0, selected - 1)); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); updateCursor(selected < 0 ? 0 : Math.min(29, selected + 1)); }
+      else if (e.key === 'Escape') { updateCursor(-1); }
+    });
+    return panel;
+  }
+
+  function buildRankingChart(report) {
+    const defaultSummary = `共 ${report.waitingCount} 件待取`;
+    const summaryEl = el('span', { className: 'stat2-panel-sub', text: defaultSummary });
+    const panel = el('div', { className: 'stat2-panel' },
+      el('div', { className: 'stat2-panel-head' },
+        el('span', { className: 'stat2-panel-title', text: '在库滞留时长前十' }),
+        summaryEl
+      )
+    );
+
+    const items = (report.top || []).slice(0, 10);
+    if (items.length === 0) {
+      panel.appendChild(el('div', { className: 'table-empty' },
+        el('div', { className: 'table-empty-title', text: '暂无待取包裹' })
+      ));
+      return panel;
+    }
+
+    const rowH = 18.5;
+    const W = 540, L = 98, R = 444, T = 8, B = T + items.length * rowH + 6, H = B + 23;
+    const maxMin = Math.max(1, items[0].ageMinutes);
+    const svg = svgEl('svg', { className: 'chart-svg', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '在库滞留时长前十排行' });
+
+    for (const frac of [0.25, 0.5, 0.75]) {
+      const xx = L + (R - L) * frac;
+      svg.appendChild(svgEl('line', { x1: xx, y1: T, x2: xx, y2: B, stroke: '#CBD5E1', 'stroke-width': 0.85, 'stroke-dasharray': '2.5 2.5' }));
+    }
+
+    items.forEach((p, i) => {
+      const yy = T + 4 + i * rowH;
+      const bw = Math.max(4, ((R - L - 8) * p.ageMinutes) / maxMin);
+      const col = p.overdue ? '#9B1C1C' : '#1A1A1A';
+      const durTxt = p.ageMinutes >= 1440
+        ? `${Math.floor(p.ageMinutes / 1440)}天${String(Math.floor((p.ageMinutes % 1440) / 60)).padStart(2, '0')}时`
+        : `${Math.max(1, Math.floor(p.ageMinutes / 60))}小时`;
+
+      const g = svgEl('g', { style: 'cursor:pointer' });
+      g.appendChild(svgEl('title', null, `${p.tracking}（货位 ${p.slotId}）滞留 ${formatDuration(p.ageMinutes)}`));
+      g.appendChild(svgEl('text', { x: L - 8, y: yy + 10.2, 'text-anchor': 'end', fill: '#000000', 'font-family': 'Times New Roman, Georgia, serif', 'font-size': 12, 'font-weight': 700 }, p.tracking));
+      g.appendChild(svgEl('rect', { x: L, y: yy, width: bw, height: 12, fill: col, stroke: '#000000', 'stroke-width': 0.9 }));
+      g.appendChild(svgEl('text', { x: R + 8, y: yy + 10.2, fill: p.overdue ? '#9B1C1C' : '#000000', 'font-family': 'LXGW WenKai, serif', 'font-size': 11.5, 'font-weight': 700 }, durTxt));
+      g.addEventListener('mouseenter', () => {
+        summaryEl.textContent = `货位 ${p.slotId} · ${p.overdue ? '已超时' : '免费期内'}`;
+        summaryEl.className = 'stat2-panel-sub is-active';
+      });
+      g.addEventListener('mouseleave', () => {
+        summaryEl.textContent = defaultSummary;
+        summaryEl.className = 'stat2-panel-sub';
+      });
+      svg.appendChild(g);
+    });
+
+    svg.appendChild(svgEl('rect', { x: L, y: T, width: R - L, height: B - T, fill: 'none', stroke: '#000000', 'stroke-width': 1.3 }));
+    svg.appendChild(svgEl('text', { x: (L + R) / 2, y: B + 17.5, 'text-anchor': 'middle', fill: '#000000', 'font-family': 'LXGW WenKai, serif', 'font-size': 12, 'font-weight': 700 }, '滞留时长（深红=已超时，纯黑=免费期内）'));
+    panel.appendChild(svg);
+    return panel;
+  }
+
+  function buildUsageChart(report, weightedRatio) {
+    const defaultSummary = `全站加权利用率 ${(weightedRatio * 100).toFixed(1)}%`;
+    const summaryEl = el('span', { className: 'stat2-panel-sub', text: defaultSummary });
+    const panel = el('div', { className: 'stat2-panel' },
+      el('div', { className: 'stat2-panel-head' },
+        el('span', { className: 'stat2-panel-title', text: '各货区货架利用率（已占 / 启用）' }),
+        summaryEl
+      )
+    );
+
+    const zones = report.zones || [];
+    if (zones.length === 0) {
+      panel.appendChild(el('div', { className: 'table-empty' },
+        el('div', { className: 'table-empty-title', text: '暂无已启用货位' })
+      ));
+      return panel;
+    }
+
+    const W = 490, H = 224, L = 54, R = W - 18, T = 10, B = H - 32;
+    const svg = svgEl('svg', { className: 'chart-svg', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '各区货架利用率柱状图' });
+
+    for (let i = 0; i <= 4; i++) {
+      const y = B - ((B - T) * i) / 4;
+      svg.appendChild(svgEl('line', { x1: L, y1: y, x2: R, y2: y, stroke: '#CBD5E1', 'stroke-width': 0.85, 'stroke-dasharray': '2.5 2.5' }));
+      svg.appendChild(svgEl('line', { x1: L, y1: y, x2: L + 5, y2: y, stroke: '#000000', 'stroke-width': 1.15 }));
+      svg.appendChild(svgEl('line', { x1: R - 5, y1: y, x2: R, y2: y, stroke: '#000000', 'stroke-width': 1.15 }));
+      svg.appendChild(svgEl('text', { x: L - 8, y: y + 4.2, 'text-anchor': 'end', fill: '#000000', 'font-family': 'Times New Roman, serif', 'font-size': 12.5, 'font-weight': 700 }, `${i * 25}%`));
+    }
+
+    // Weighted-average red dashed reference line drawn BEFORE bars or behind white inside-bar labels — ZERO text collision!
+    const avgY = B - (B - T) * Math.min(1, Math.max(0, weightedRatio));
+    svg.appendChild(svgEl('line', { x1: L, y1: avgY, x2: R, y2: avgY, stroke: '#9B1C1C', 'stroke-width': 1.45, 'stroke-dasharray': '5 3' }));
+
+    const stride = (R - L) / zones.length;
+    const barW = Math.min(54, Math.round(stride * 0.52));
+
+    zones.forEach((z, idx) => {
+      const cx = L + (idx + 0.5) * stride;
+      const barH = Math.round((B - T) * z.ratio);
+      const pctText = (z.ratio * 100).toFixed(1) + '%';
+      const g = svgEl('g', { style: 'cursor:pointer' });
+      g.appendChild(svgEl('title', null, `${z.name}：占用 ${z.occupied} / 启用 ${z.capacity}（${pctText}）`));
+
+      let barRect = null;
+      if (z.occupied > 0) {
+        const drawH = Math.max(6, barH);
+        barRect = svgEl('rect', { x: cx - barW / 2, y: B - drawH, width: barW, height: drawH, fill: '#1A1A1A', stroke: '#000000', 'stroke-width': 1.15 });
+        g.appendChild(barRect);
+      }
+
+      // Put bold white percentage cleanly centered INSIDE the dark bar (avoiding 50% dashed line completely!)
+      if (barH >= 30) {
+        const insideY = B - barH / 2 + 4.5;
+        g.appendChild(svgEl('text', { x: cx, y: insideY, 'text-anchor': 'middle', fill: '#FFFFFF', 'font-family': 'Times New Roman, serif', 'font-size': 13, 'font-weight': 700 }, pctText));
+      } else {
+        const aboveY = Math.min(B - barH - 8, avgY - 8);
+        g.appendChild(svgEl('rect', { x: cx - 22, y: aboveY - 12, width: 44, height: 15, fill: '#FFFFFF' }));
+        g.appendChild(svgEl('text', { x: cx, y: aboveY, 'text-anchor': 'middle', fill: '#000000', 'font-family': 'Times New Roman, serif', 'font-size': 12.5, 'font-weight': 700 }, pctText));
+      }
+
+      g.appendChild(svgEl('text', { x: cx, y: B + 20, 'text-anchor': 'middle', fill: '#000000', 'font-family': 'LXGW WenKai, serif', 'font-size': 12.5, 'font-weight': 700 }, `${z.name} ${z.occupied}/${z.capacity}`));
+
+      g.addEventListener('mouseenter', () => {
+        if (barRect) barRect.setAttribute('fill', '#880000');
+        summaryEl.textContent = `${z.name}  ${z.occupied}/${z.capacity}（${pctText}）`;
+        summaryEl.className = 'stat2-panel-sub is-active';
+      });
+      g.addEventListener('mouseleave', () => {
+        if (barRect) barRect.setAttribute('fill', '#1A1A1A');
+        summaryEl.textContent = defaultSummary;
+        summaryEl.className = 'stat2-panel-sub';
+      });
+      svg.appendChild(g);
+    });
+
+    // Crisp upper-right white-fill black-bordered MATLAB legend
+    const legW = 166;
+    svg.appendChild(svgEl('rect', { x: R - legW - 8, y: T + 7, width: legW, height: 24, fill: '#FFFFFF', stroke: '#000000', 'stroke-width': 1.0 }));
+    svg.appendChild(svgEl('line', { x1: R - legW, y1: T + 19, x2: R - legW + 24, y2: T + 19, stroke: '#9B1C1C', 'stroke-width': 1.5, 'stroke-dasharray': '4 2.5' }));
+    svg.appendChild(svgEl('text', { x: R - legW + 30, y: T + 23.5, fill: '#000000', 'font-family': 'LXGW WenKai, serif', 'font-size': 12, 'font-weight': 700 }, `加权总利用 ${(weightedRatio * 100).toFixed(1)}%`));
+
+    svg.appendChild(svgEl('rect', { x: L, y: T, width: R - L, height: B - T, fill: 'none', stroke: '#000000', 'stroke-width': 1.35 }));
+    panel.appendChild(svg);
+    return panel;
+  }
+
+  // ==================== All Action Dialogs ====================
+  function activeStudentById(id) {
+    const clean = (id || '').trim().toLowerCase();
+    return state.snapshot.users.find((u) => u.active && u.role === 'STUDENT' && u.id.toLowerCase() === clean) || null;
+  }
+
+  function openParcelDetail(p) {
+    const nodes = [
+      detailRow('运单号', p.tracking),
+      detailRow('收件人', whoOf(p.studentId)),
+      detailRow('类型及货位', `${kindOf(p.kindId)}   /   ${p.slotId}`),
+    ];
+    if (isStudent() && p.waiting && p.code) {
+      nodes.push(highlightRow('有效取件码', p.code));
+    }
+    nodes.push(
+      detailRow('代取人', whoOf(p.delegateId)),
+      detailRow('入库时间', fullDate(p.arrived)),
+      detailRow('免费截止', fullDate(p.deadline)),
+      detailRow('入库时标准', `免费 ${p.freeHours} 小时，超时 ${yuan(p.dailyCents)} / 天`)
+    );
+    if (!p.waiting) {
+      nodes.push(
+        detailRow('实际取件人', whoOf(p.pickerId)),
+        detailRow('出库时间', fullDate(p.picked))
+      );
+    }
+    nodes.push(highlightRow(p.waiting ? '预估费用' : '实收费用', yuan(p.feeCents)));
+    if (p.waiting) {
+      nodes.push(el('div', { className: 'form-tip', text: '从免费截止时间起，每满或不足 24 小时计 1 天。金额以实际出库时核算为准。' }));
+    }
+    openModal({ title: '包裹详情', primaryText: '关闭', bodyNodes: nodes });
+  }
+
+  function openPasswordDialog() {
+    const oldIn = el('input', { id: 'pwdOld', type: 'password', className: 'text-input', autocomplete: 'current-password' });
+    const newIn = el('input', { id: 'pwdNew', type: 'password', className: 'text-input', placeholder: '6 至 64 位', autocomplete: 'new-password' });
+    const cfmIn = el('input', { id: 'pwdCfm', type: 'password', className: 'text-input', autocomplete: 'new-password' });
+
+    openModal({
+      title: '修改密码',
+      primaryText: '保存密码',
+      cancelText: '取消',
+      bodyNodes: [
+        detailRow('当前账号', state.snapshot.actor.id),
+        formField({ label: '原密码', input: oldIn, required: true }),
+        formField({ label: '新密码', input: newIn, required: true }),
+        formField({ label: '确认新密码', input: cfmIn, required: true }),
+      ],
+      onSubmit({ setError, close }) {
+        const oldPassword = oldIn.value;
+        const newPassword = newIn.value;
+        const confirmPassword = cfmIn.value;
+        if (!oldPassword) { setError('请填写原密码', oldIn); return false; }
+        if (newPassword === oldPassword) { setError('新密码不能与原密码相同', newIn); return false; }
+        if (!newPassword.trim() || newPassword.length < 6 || newPassword.length > 64) {
+          setError('密码须为 6 至 64 位，不能全为空格', newIn); return false;
+        }
+        if (newPassword !== confirmPassword) { setError('两次输入的新密码不一致，请重新确认', cfmIn); return false; }
+        close();
+        runMutation('正在提交…', () => api('api/password', { method: 'POST', body: { oldPassword, newPassword } }));
+        return false;
+      },
+    });
+  }
+
+  function openReceiveDialog() {
+    const activeKinds = state.snapshot.kinds.filter((k) => k.active);
+    if (activeKinds.length === 0) {
+      showMessage('操作提示', '请先启用至少一种快递类型');
+      return;
+    }
+    const trackingIn = el('input', { id: 'rcvTracking', type: 'text', className: 'text-input', placeholder: '例如 SF123456789 或 XY20261218' });
+    const studentIn = el('input', { id: 'rcvStudent', type: 'text', className: 'text-input', placeholder: '例如 20250001' });
+    const studentMatch = el('div', { className: 'form-tip', style: { marginTop: '-6px', marginBottom: '4px' } });
+    const kindSel = el('select', { id: 'rcvKind', className: 'select-input' },
+      activeKinds.map((k) => el('option', { value: k.id, text: `${k.name}   /   ${k.id}`, selected: k.id === 'NORMAL' }))
+    );
+    const ratePreview = el('div', { className: 'rate-preview' });
+
+    const refreshRate = () => {
+      const k = activeKinds.find((x) => x.id === kindSel.value);
+      if (k) ratePreview.textContent = `免费 ${k.freeHours} 小时，超时每天 ${yuan(k.dailyCents)}`;
+    };
+    kindSel.addEventListener('change', refreshRate);
+    refreshRate();
+
+    studentIn.addEventListener('input', () => {
+      const stu = activeStudentById(studentIn.value);
+      studentMatch.textContent = stu ? `匹配收件人：${stu.name}（${stu.id}）` : '';
+    });
+
+    openModal({
+      title: '入库上架',
+      primaryText: '确认入库',
+      cancelText: '取消',
+      bodyNodes: [
+        formField({ label: '运单号', input: trackingIn, required: true }),
+        formField({ label: '收件学号', input: studentIn, required: true }),
+        studentMatch,
+        formField({ label: '快递类型', input: kindSel }),
+        ratePreview,
+        el('div', { className: 'form-tip', text: '系统将优先选择当前较空闲货区的可用货位，入库后自动向收件人发送取件通知。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const tracking = trackingIn.value.trim();
+        const studentId = studentIn.value.trim();
+        const kindId = kindSel.value;
+        if (!tracking) { setError('请填写运单号', trackingIn); return false; }
+        if (tracking.length > 40 || !/^[A-Za-z0-9_-]+$/.test(tracking)) {
+          setError('运单号仅支持字母、数字、下划线和短横线（最多 40 位）', trackingIn); return false;
+        }
+        if (state.snapshot.parcels.some((p) => p.tracking.toLowerCase() === tracking.toLowerCase())) {
+          setError('此运单号已登记，请核对包裹', trackingIn); return false;
+        }
+        if (!activeStudentById(studentId)) {
+          setError('请填写已启用的收件学生学号', studentIn); return false;
+        }
+        close();
+        runMutation('正在提交…', () => api('api/parcels/receive', { method: 'POST', body: { tracking, studentId, kindId } }));
+        return false;
+      },
+    });
+  }
+
+  function openCheckoutDialog(p) {
+    if (!p.waiting) {
+      showMessage('操作提示', '该包裹已出库。');
+      return;
+    }
+    const pickerIn = el('input', { id: 'chkPicker', type: 'text', className: 'text-input', placeholder: '核验学生证上的学号' });
+    const codeIn = el('input', { id: 'chkCode', type: 'text', className: 'text-input', placeholder: '输入 6 位数字取件码', inputmode: 'numeric', maxlength: '6' });
+    const amount = p.feeCents;
+
+    // Modal-3: Two-Column Checkout Window (Plain human-friendly counter copy)
+    const leftVoucher = el('div', { className: 'modal3-left' },
+      el('div', { className: 'modal3-col-tag', text: '包裹核对信息' }),
+      detailRow('运单号', p.tracking),
+      detailRow('货位 / 类型', `${p.slotId} · ${kindOf(p.kindId)}`),
+      detailRow('收件人', whoOf(p.studentId)),
+      detailRow('代取人', whoOf(p.delegateId)),
+      detailRow('免费截止', fullDate(p.deadline)),
+      detailRow('收费标准', `免费 ${p.freeHours} 小时 · 超期 ${yuan(p.dailyCents)}/天`),
+      highlightRow('本次应收金额', yuan(amount))
+    );
+
+    const rightInput = el('div', { className: 'modal3-right' },
+      el('div', { className: 'modal3-col-tag', text: '取件人信息核验' }),
+      formField({ label: '实际取件人学号', input: pickerIn, required: true }),
+      formField({ label: '6 位有效取件码', input: codeIn, required: true }),
+      el('div', {
+        className: 'form-tip',
+        text: '请当面核对取件人学生证学号及应收费用。确认出库后，系统将自动完成核销、登记实收金额并释放对应货位（费用由现场收取，暂不支持线上支付）。',
+      })
+    );
+
+    openModal({
+      title: '核验出库',
+      primaryText: amount > 0 ? '确认收款并出库' : '确认出库',
+      cancelText: '取消',
+      wide: true,
+      primaryAccent: true,
+      bodyNodes: [el('div', { className: 'modal3-split' }, leftVoucher, rightInput)],
+      onSubmit({ setError, close }) {
+        const pickerId = pickerIn.value.trim();
+        const code = codeIn.value.trim();
+        const canPick = pickerId.toLowerCase() === p.studentId.toLowerCase()
+          || (p.delegateId && pickerId.toLowerCase() === p.delegateId.toLowerCase());
+        if (!canPick) {
+          setError('请核对学生证，取件人须为收件人或有效代取人', pickerIn); return false;
+        }
+        if (!/^[0-9]{6}$/.test(code)) {
+          setError('请填写 6 位数字取件码', codeIn); return false;
+        }
+        close();
+        runMutation('正在提交…', () => api('api/parcels/checkout', {
+          method: 'POST',
+          body: { tracking: p.tracking, code, pickerId, expectedCents: amount },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openDelegateDialog(p) {
+    if (!p.waiting) {
+      showMessage('操作提示', '该包裹已出库。');
+      return;
+    }
+    const studentIn = el('input', { id: 'dlgStudent', type: 'text', className: 'text-input', placeholder: '例如 20250002' });
+    const nodes = [detailRow('运单号', p.tracking)];
+    if (p.delegateId) nodes.push(detailRow('原代取人', whoOf(p.delegateId)));
+    nodes.push(
+      formField({ label: '代取人学号', input: studentIn, required: true }),
+      el('div', { className: 'form-tip', text: '请在下一步核对姓名。代取人将收到包含取件码的站内通知，变更委托时原取件码失效。' })
+    );
+
+    openModal({
+      title: '委托代取',
+      primaryText: '核对姓名',
+      cancelText: '取消',
+      bodyNodes: nodes,
+      onSubmit({ setError, close }) {
+        const target = activeStudentById(studentIn.value);
+        if (!target || target.id.toLowerCase() === state.snapshot.actor.id.toLowerCase()) {
+          setError('请填写另一名已启用学生的学号', studentIn); return false;
+        }
+        if (p.delegateId && target.id.toLowerCase() === p.delegateId.toLowerCase()) {
+          setError('该同学已是当前代取人，请核对学号', studentIn); return false;
+        }
+        close();
+        // Step 2: confirm target student's name (matches StationDialogs.java:364)
+        openModal({
+          title: '核对代取人',
+          primaryText: '确认委托',
+          cancelText: '取消',
+          bodyNodes: [
+            detailRow('运单号', p.tracking),
+            highlightRow('授权给', whoOf(target.id), true),
+            el('div', {
+              className: 'form-tip',
+              text: p.delegateId
+                ? '确认后，原取件码失效。新代取人将收到新的取件码。'
+                : '确认后，代取人将收到取件码。',
+            }),
+          ],
+          onSubmit({ close: closeReview }) {
+            closeReview();
+            runMutation('正在提交…', () => api('api/parcels/delegate', {
+              method: 'POST',
+              body: { parcelId: p.id, delegateId: target.id },
+            }));
+            return false;
+          },
+        });
+        return false;
+      },
+    });
+  }
+
+  function openRevokeDialog(p) {
+    if (!p.waiting) { showMessage('操作提示', '该包裹已出库。'); return; }
+    if (!p.delegateId) { showMessage('操作提示', '当前包裹没有委托。'); return; }
+    openModal({
+      title: '撤销委托',
+      primaryText: '确认撤销',
+      cancelText: '取消',
+      bodyNodes: [
+        detailRow('运单号', p.tracking),
+        detailRow('代取人', whoOf(p.delegateId)),
+        el('div', { className: 'form-tip', text: '撤销将使原取件码失效。新码可在“我的包裹”中查看。' }),
+      ],
+      onSubmit({ close }) {
+        close();
+        runMutation('正在提交…', () => api('api/parcels/delegate', {
+          method: 'POST',
+          body: { parcelId: p.id, delegateId: null },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openStudentDialog(current) {
+    const create = !current;
+    const idIn = el('input', { id: 'stuId', type: 'text', className: 'text-input', value: create ? '' : current.id, readonly: !create, placeholder: '例如 20250016' });
+    const nameIn = el('input', { id: 'stuName', type: 'text', className: 'text-input', value: create ? '' : current.name });
+    const phoneIn = el('input', { id: 'stuPhone', type: 'text', className: 'text-input', value: create ? '' : (current.phone || ''), placeholder: '11 位手机号' });
+    const passIn = el('input', { id: 'stuPass', type: 'password', className: 'text-input', placeholder: create ? '6 至 64 位' : '留空保留原密码' });
+    const activeChk = el('input', { type: 'checkbox', checked: create || current.active });
+
+    openModal({
+      title: create ? '新增学生' : '编辑学生',
+      primaryText: '保存',
+      cancelText: '取消',
+      bodyNodes: [
+        formField({ label: '学号', input: idIn, required: create }),
+        formField({ label: '姓名', input: nameIn, required: true }),
+        formField({ label: '联系电话（选填）', input: phoneIn }),
+        formField({ label: create ? '初始密码' : '重置密码（选填）', input: passIn, required: create }),
+        el('label', { className: 'checkbox-row' }, activeChk, el('span', { text: '启用学生账号' })),
+      ],
+      onSubmit({ setError, close }) {
+        const id = idIn.value.trim();
+        const name = nameIn.value.trim();
+        const phone = phoneIn.value.trim();
+        const password = passIn.value;
+        if (create) {
+          if (!id || id.length > 32 || !/^[A-Za-z0-9_-]+$/.test(id)) {
+            setError('学号仅支持字母、数字、下划线和短横线（最多 32 位）', idIn); return false;
+          }
+          if (state.snapshot.users.some((u) => u.id.toLowerCase() === id.toLowerCase())) {
+            setError('该学号或账号已存在，请核对学号', idIn); return false;
+          }
+        }
+        if (!name || name.length > 40) { setError('姓名应为 1 至 40 个字符', nameIn); return false; }
+        if (phone && !/^[0-9]{11}$/.test(phone)) { setError('请输入 11 位手机号或留空', phoneIn); return false; }
+        if ((create || password.length > 0) && (!password.trim() || password.length < 6 || password.length > 64)) {
+          setError('密码须为 6 至 64 位，不能全为空格', passIn); return false;
+        }
+        close();
+        runMutation('正在提交…', () => api('api/students', {
+          method: 'POST',
+          body: { id, name, phone, password, active: activeChk.checked, create },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openSlotDialog(current) {
+    const create = !current;
+    if (state.snapshot.kinds.length === 0) {
+      showMessage('操作提示', '请先添加快递类型'); return;
+    }
+    const idIn = el('input', { id: 'slotId', type: 'text', className: 'text-input', value: create ? '' : current.id, readonly: !create, placeholder: '例如 A-13' });
+    const zoneIn = el('input', { id: 'slotZone', type: 'text', className: 'text-input', value: create ? '' : current.zone, placeholder: '例如 A 区' });
+    const kindSel = el('select', { id: 'slotKind', className: 'select-input' },
+      state.snapshot.kinds.map((k) => el('option', {
+        value: k.id,
+        text: `${k.name}   /   ${k.id}${k.active ? '' : '（已停用）'}`,
+        selected: k.id === (create ? 'NORMAL' : current.kindId),
+      }))
+    );
+    const activeChk = el('input', { type: 'checkbox', checked: create || current.active });
+
+    openModal({
+      title: create ? '新增货位' : '编辑货位',
+      primaryText: '保存',
+      cancelText: '取消',
+      bodyNodes: [
+        formField({ label: '货位编号', input: idIn, required: create }),
+        formField({ label: '分区', input: zoneIn, required: true }),
+        formField({ label: '适用类型', input: kindSel }),
+        el('label', { className: 'checkbox-row' }, activeChk, el('span', { text: '启用货位' })),
+      ],
+      onSubmit({ setError, close }) {
+        const id = idIn.value.trim();
+        const zone = zoneIn.value.trim();
+        const kindId = kindSel.value;
+        if (create) {
+          if (!/^[\u4e00-\u9fffA-Za-z0-9_-]{1,24}$/.test(id)) {
+            setError('货位编号须为 1 至 24 位汉字、字母、数字或短横线、下划线', idIn); return false;
+          }
+          if (state.snapshot.slots.some((s) => s.id.toLowerCase() === id.toLowerCase())) {
+            setError('该货位编号已存在', idIn); return false;
+          }
+        }
+        if (!zone || zone.length > 20) { setError('分区应为 1 至 20 个字符', zoneIn); return false; }
+        const selectedKind = state.snapshot.kinds.find((k) => k.id === kindId);
+        if (activeChk.checked && selectedKind && !selectedKind.active) {
+          setError('请选择已启用的快递类型', kindSel); return false;
+        }
+        close();
+        runMutation('正在提交…', () => api('api/slots', {
+          method: 'POST',
+          body: { id, zone, kindId, active: activeChk.checked, create },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function parseYuanToCents(str) {
+    const s = str.trim();
+    if (!/^[0-9]{1,4}(\.[0-9]{1,2})?$/.test(s)) return null;
+    const [intPart, decPart = ''] = s.split('.');
+    const cents = parseInt(intPart, 10) * 100 + parseInt(decPart.padEnd(2, '0'), 10);
+    return cents <= 100000 ? cents : null;
+  }
+
+  function openKindDialog(current) {
+    const create = !current;
+    const idIn = el('input', { id: 'kindId', type: 'text', className: 'text-input', value: create ? '' : current.id, readonly: !create, placeholder: '字母、数字、下划线或短横线' });
+    const nameIn = el('input', { id: 'kindName', type: 'text', className: 'text-input', value: create ? '' : current.name, placeholder: '类型名称' });
+    const hoursIn = el('input', { id: 'kindHours', type: 'text', className: 'text-input', value: create ? '48' : String(current.freeHours), placeholder: '0 至 8760 小时' });
+    const feeIn = el('input', { id: 'kindFee', type: 'text', className: 'text-input', value: create ? '1.00' : yuanPlain(current.dailyCents), placeholder: '0 至 1000 元' });
+    const activeChk = el('input', { type: 'checkbox', checked: create || current.active });
+
+    openModal({
+      title: create ? '新增类型与收费' : '编辑类型与收费',
+      primaryText: '保存',
+      cancelText: '取消',
+      bodyNodes: [
+        formField({ label: '类型编号', input: idIn, required: create }),
+        formField({ label: '类型名称', input: nameIn, required: true }),
+        formField({ label: '免费时长（小时）', input: hoursIn, required: true }),
+        formField({ label: '日费用（元）', input: feeIn, required: true }),
+        el('label', { className: 'checkbox-row' }, activeChk, el('span', { text: '启用快递类型' })),
+        el('div', { className: 'form-tip', text: '超时每满或不足 24 小时计 1 天。新标准仅适用于之后入库的包裹。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const id = idIn.value.trim();
+        const name = nameIn.value.trim();
+        const hoursStr = hoursIn.value.trim();
+        const cents = parseYuanToCents(feeIn.value);
+        if (create) {
+          if (!id || id.length > 20 || !/^[A-Za-z0-9_-]+$/.test(id)) {
+            setError('类型编号仅支持字母、数字、下划线和短横线（最多 20 位）', idIn); return false;
+          }
+          if (state.snapshot.kinds.some((k) => k.id.toLowerCase() === id.toLowerCase())) {
+            setError('该类型编号已存在，请核对编号', idIn); return false;
+          }
+        }
+        if (!name || name.length > 30) { setError('类型名称应为 1 至 30 个字符', nameIn); return false; }
+        if (state.snapshot.kinds.some((k) => k.name.toLowerCase() === name.toLowerCase() && k.id.toLowerCase() !== id.toLowerCase())) {
+          setError('该类型名称已存在', nameIn); return false;
+        }
+        if (!/^[0-9]{1,4}$/.test(hoursStr) || parseInt(hoursStr, 10) > 8760) {
+          setError('免费时长须为 0 至 8760 之间的整数', hoursIn); return false;
+        }
+        if (cents === null) {
+          setError('日费用应为 0 至 1000 元，最多保留两位小数', feeIn); return false;
+        }
+        close();
+        runMutation('正在提交…', () => api('api/kinds', {
+          method: 'POST',
+          body: { id, name, freeHours: parseInt(hoursStr, 10), dailyCents: cents, active: activeChk.checked, create },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openResetDemoDialog() {
+    openModal({
+      title: '重置演示数据库',
+      primaryText: '确认重置',
+      cancelText: '取消',
+      bodyNodes: [
+        el('div', {
+          className: 'modal-message',
+          text: '将清空本次演示期间新增或修改的所有记录，恢复初始 196 条包裹台账与全部默认账号密码。\n\n重置耗时约 8～12 秒，完成后需重新登录。',
+        }),
+      ],
+      onSubmit({ close }) {
+        close();
+        runMutation('正在重置 196 条演示台账…', () => api('api/reset-demo', { method: 'POST', body: {} }));
+        return false;
+      },
+    });
+  }
+
+  // ==================== Global Keyboard Shortcuts ====================
+  document.addEventListener('keydown', (e) => {
+    if (!state.snapshot || modalDialog.open || navDrawer.open) return;
+    if (e.key === 'F5') {
+      e.preventDefault();
+      refreshSnapshot(false);
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+      if (state.activeTableCtx) {
+        e.preventDefault();
+        state.activeTableCtx.focusSearch();
+      }
+    }
+  });
+
+  // ==================== Boot ====================
+  async function init() {
+    if (state.token) {
+      setBusy(true, '正在恢复会话…');
+      try {
+        const snap = await api('api/snapshot');
+        indexSnapshot(snap);
+        setBusy(false);
+        renderShell();
+        return;
+      } catch {
+        setBusy(false);
+        state.token = '';
+        sessionStorage.removeItem(STORAGE_TOKEN_KEY);
+      }
+    }
+    renderLogin('');
+  }
+
+  init();
+})();

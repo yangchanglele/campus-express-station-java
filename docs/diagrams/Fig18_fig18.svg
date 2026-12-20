@@ -1,0 +1,372 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="487.559055pt" height="306.141732pt" viewBox="0 0 487.559055 306.141732" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-19T15:34:59.637408</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 306.141732 
+L 487.559055 306.141732 
+L 487.559055 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 8.503937 8.503937 
+L 479.055118 8.503937 
+L 479.055118 155.905512 
+L 8.503937 155.905512 
+z
+" clip-path="url(#pb6284e157b)" style="fill: #ffffff"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 8.503937 8.503937 
+L 479.055118 8.503937 
+L 479.055118 27.779528 
+L 8.503937 27.779528 
+z
+" clip-path="url(#pb6284e157b)" style="fill: #f1f4f7"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 17.007874 35.433071 
+L 470.551181 35.433071 
+L 470.551181 55.275591 
+L 17.007874 55.275591 
+z
+" clip-path="url(#pb6284e157b)" style="fill: #c6e1ec"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 17.007874 55.275591 
+L 470.551181 55.275591 
+L 470.551181 109.133858 
+L 17.007874 109.133858 
+z
+" clip-path="url(#pb6284e157b)" style="fill: #ffffff"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 17.007874 109.133858 
+L 470.551181 109.133858 
+L 470.551181 136.062992 
+L 17.007874 136.062992 
+z
+" clip-path="url(#pb6284e157b)" style="fill: #ffffff"/>
+   </g>
+   <g id="line2d_1">
+    <path d="M 8.503937 27.779528 
+L 479.055118 27.779528 
+" clip-path="url(#pb6284e157b)" style="fill: none; stroke: #000000; stroke-width: 0.72"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 8.503937 8.503937 
+L 479.055118 8.503937 
+L 479.055118 155.905512 
+L 8.503937 155.905512 
+L 8.503937 8.503937 
+z
+" clip-path="url(#pb6284e157b)" style="fill: none; stroke: #000000; stroke-width: 0.72; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 17.007874 35.433071 
+L 470.551181 35.433071 
+L 470.551181 136.062992 
+L 17.007874 136.062992 
+L 17.007874 35.433071 
+z
+" clip-path="url(#pb6284e157b)" style="fill: none"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 8.503937 172.913386 
+L 218.267717 172.913386 
+L 218.267717 297.637795 
+L 8.503937 297.637795 
+z
+" clip-path="url(#pb6284e157b)" style="fill: #ffffff"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 269.291339 172.913386 
+L 479.055118 172.913386 
+L 479.055118 297.637795 
+L 269.291339 297.637795 
+z
+" clip-path="url(#pb6284e157b)" style="fill: #ffffff"/>
+   </g>
+   <g id="patch_11">
+    <path d="M 9.212598 213.222047 
+L 217.559055 213.222047 
+L 217.559055 233.971654 
+L 9.212598 233.971654 
+z
+" clip-path="url(#pb6284e157b)" style="fill: #ffffff"/>
+   </g>
+   <g id="patch_12">
+    <path d="M 9.212598 254.72126 
+L 217.559055 254.72126 
+L 217.559055 275.470866 
+L 9.212598 275.470866 
+z
+" clip-path="url(#pb6284e157b)" style="fill: #ffffff"/>
+   </g>
+   <g id="patch_13">
+    <path d="M 270 213.222047 
+L 478.346457 213.222047 
+L 478.346457 233.971654 
+L 270 233.971654 
+z
+" clip-path="url(#pb6284e157b)" style="fill: #ffffff"/>
+   </g>
+   <g id="patch_14">
+    <path d="M 270 254.72126 
+L 478.346457 254.72126 
+L 478.346457 275.470866 
+L 270 275.470866 
+z
+" clip-path="url(#pb6284e157b)" style="fill: #ffffff"/>
+   </g>
+   <g id="patch_15">
+    <path d="M 8.503937 172.913386 
+L 218.267717 172.913386 
+L 218.267717 191.055118 
+L 8.503937 191.055118 
+z
+" clip-path="url(#pb6284e157b)" style="fill: #c6e1ec"/>
+   </g>
+   <g id="patch_16">
+    <path d="M 269.291339 172.913386 
+L 479.055118 172.913386 
+L 479.055118 191.055118 
+L 269.291339 191.055118 
+z
+" clip-path="url(#pb6284e157b)" style="fill: #cbe6e0"/>
+   </g>
+   <g id="patch_17">
+    <path d="M 17.007874 35.433071 
+L 470.551181 35.433071 
+L 470.551181 136.062992 
+L 17.007874 136.062992 
+L 17.007874 35.433071 
+z
+" clip-path="url(#pb6284e157b)" style="fill: none; stroke: #000000; stroke-width: 0.72; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_18">
+    <path d="M 8.503937 172.913386 
+L 218.267717 172.913386 
+L 218.267717 297.637795 
+L 8.503937 297.637795 
+L 8.503937 172.913386 
+z
+" clip-path="url(#pb6284e157b)" style="fill: none; stroke: #000000; stroke-width: 0.72; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_19">
+    <path d="M 269.291339 172.913386 
+L 479.055118 172.913386 
+L 479.055118 297.637795 
+L 269.291339 297.637795 
+L 269.291339 172.913386 
+z
+" clip-path="url(#pb6284e157b)" style="fill: none; stroke: #000000; stroke-width: 0.72; stroke-linejoin: miter"/>
+   </g>
+   <g id="line2d_2">
+    <path d="M 82.204724 35.433071 
+L 82.204724 136.062992 
+" clip-path="url(#pb6284e157b)" style="fill: none; stroke: #000000; stroke-width: 0.38"/>
+   </g>
+   <g id="line2d_3">
+    <path d="M 127.559055 35.433071 
+L 127.559055 136.062992 
+" clip-path="url(#pb6284e157b)" style="fill: none; stroke: #000000; stroke-width: 0.38"/>
+   </g>
+   <g id="line2d_4">
+    <path d="M 175.748031 35.433071 
+L 175.748031 136.062992 
+" clip-path="url(#pb6284e157b)" style="fill: none; stroke: #000000; stroke-width: 0.38"/>
+   </g>
+   <g id="line2d_5">
+    <path d="M 243.779528 35.433071 
+L 243.779528 136.062992 
+" clip-path="url(#pb6284e157b)" style="fill: none; stroke: #000000; stroke-width: 0.38"/>
+   </g>
+   <g id="line2d_6">
+    <path d="M 320.314961 35.433071 
+L 320.314961 136.062992 
+" clip-path="url(#pb6284e157b)" style="fill: none; stroke: #000000; stroke-width: 0.38"/>
+   </g>
+   <g id="line2d_7">
+    <path d="M 17.007874 55.275591 
+L 470.551181 55.275591 
+" clip-path="url(#pb6284e157b)" style="fill: none; stroke: #000000; stroke-width: 0.72"/>
+   </g>
+   <g id="line2d_8">
+    <path d="M 17.007874 82.204724 
+L 470.551181 82.204724 
+" clip-path="url(#pb6284e157b)" style="fill: none; stroke: #000000; stroke-width: 0.42"/>
+   </g>
+   <g id="line2d_9">
+    <path d="M 17.007874 109.133858 
+L 470.551181 109.133858 
+" clip-path="url(#pb6284e157b)" style="fill: none; stroke: #000000; stroke-width: 0.42"/>
+   </g>
+   <g id="line2d_10">
+    <path d="M 8.503937 191.055118 
+L 218.267717 191.055118 
+" clip-path="url(#pb6284e157b)" style="fill: none; stroke: #000000; stroke-width: 0.72"/>
+   </g>
+   <g id="line2d_11">
+    <path d="M 269.291339 191.055118 
+L 479.055118 191.055118 
+" clip-path="url(#pb6284e157b)" style="fill: none; stroke: #000000; stroke-width: 0.72"/>
+   </g>
+   <g id="patch_20">
+    <path d="M 218.267717 235.275591 
+L 265.988976 235.275591 
+" clip-path="url(#pb6284e157b)" style="fill: none; stroke: #000000; stroke-width: 0.98; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_21">
+    <path d="M 269.291339 235.275591 
+L 265.889764 236.862992 
+L 265.889764 233.688189 
+z
+" clip-path="url(#pb6284e157b)"/>
+   </g>
+   <g id="text_1">
+    <text style="font-weight: 700; font-size: 8.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="20.981064" transform="rotate(-0 243.779528 20.981064)">(a) 同一货位 B-06 的历史留存及当前在库唯一约束示例（SQL UNIQUE 允许多个 NULL）</text>
+   </g>
+   <g id="text_2">
+    <text style="font-weight: 700; font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="49.606299" y="48.102413" transform="rotate(-0 49.606299 48.102413)">构造示例单</text>
+   </g>
+   <g id="text_3">
+    <text style="font-weight: 700; font-size: 7.55px; font-family: 'Times New Roman'; text-anchor: middle" x="104.88189" y="47.098499" transform="rotate(-0 104.88189 47.098499)">slot_id</text>
+   </g>
+   <g id="text_4">
+    <text style="font-weight: 700; font-size: 7.55px; font-family: 'Times New Roman'; text-anchor: middle" x="151.653543" y="47.802182" transform="rotate(-0 151.653543 47.802182)">code</text>
+   </g>
+   <g id="text_5">
+    <text style="font-weight: 700; font-size: 7.55px; font-family: 'Times New Roman'; text-anchor: middle" x="209.76378" y="47.105577" transform="rotate(-0 209.76378 47.105577)">picked</text>
+   </g>
+   <g id="text_6">
+    <text style="font-weight: 700; font-size: 7.55px; font-family: 'Times New Roman'; text-anchor: middle" x="282.047244" y="47.098499" transform="rotate(-0 282.047244 47.098499)">live_slot (UNIQUE)</text>
+   </g>
+   <g id="text_7">
+    <text style="font-weight: 700; font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="395.433071" y="48.091206" transform="rotate(-0 395.433071 48.091206)">记录状态及唯一索引效果</text>
+   </g>
+   <g id="text_8">
+    <text style="font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="49.606299" y="71.202392" transform="rotate(-0 49.606299 71.202392)">EXAMPLE-01</text>
+   </g>
+   <g id="text_9">
+    <text style="font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="104.88189" y="71.197189" transform="rotate(-0 104.88189 71.197189)">B-06</text>
+   </g>
+   <g id="text_10">
+    <text style="font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="151.653543" y="71.197189" transform="rotate(-0 151.653543 71.197189)">310482</text>
+   </g>
+   <g id="text_11">
+    <text style="font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="209.76378" y="71.189673" transform="rotate(-0 209.76378 71.189673)">11-20 09:10</text>
+   </g>
+   <g id="text_12">
+    <text style="font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="282.047244" y="71.132439" transform="rotate(-0 282.047244 71.132439)">NULL</text>
+   </g>
+   <g id="text_13">
+    <text style="font-size: 7.4px; font-family: 'LXGW WenKai'; text-anchor: middle" x="395.433071" y="71.422657" transform="rotate(-0 395.433071 71.422657)">已出库记录：NULL 不触发唯一冲突</text>
+   </g>
+   <g id="text_14">
+    <text style="font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="49.606299" y="98.131526" transform="rotate(-0 49.606299 98.131526)">EXAMPLE-02</text>
+   </g>
+   <g id="text_15">
+    <text style="font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="104.88189" y="98.126323" transform="rotate(-0 104.88189 98.126323)">B-06</text>
+   </g>
+   <g id="text_16">
+    <text style="font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="151.653543" y="98.118807" transform="rotate(-0 151.653543 98.118807)">492715</text>
+   </g>
+   <g id="text_17">
+    <text style="font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="209.76378" y="98.118807" transform="rotate(-0 209.76378 98.118807)">12-02 15:40</text>
+   </g>
+   <g id="text_18">
+    <text style="font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="282.047244" y="98.061573" transform="rotate(-0 282.047244 98.061573)">NULL</text>
+   </g>
+   <g id="text_19">
+    <text style="font-size: 7.4px; font-family: 'LXGW WenKai'; text-anchor: middle" x="395.433071" y="98.333291" transform="rotate(-0 395.433071 98.333291)">已出库记录：原货位 B-06 仍保留可查</text>
+   </g>
+   <g id="text_20">
+    <text style="font-weight: 700; font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="49.606299" y="125.046206" transform="rotate(-0 49.606299 125.046206)">EXAMPLE-03</text>
+   </g>
+   <g id="text_21">
+    <text style="font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="104.88189" y="125.055456" transform="rotate(-0 104.88189 125.055456)">B-06</text>
+   </g>
+   <g id="text_22">
+    <text style="font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="151.653543" y="125.055456" transform="rotate(-0 151.653543 125.055456)">604128</text>
+   </g>
+   <g id="text_23">
+    <text style="font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="209.76378" y="124.990706" transform="rotate(-0 209.76378 124.990706)">NULL</text>
+   </g>
+   <g id="text_24">
+    <text style="font-weight: 700; font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="282.047244" y="125.053144" transform="rotate(-0 282.047244 125.053144)">'B-06'</text>
+   </g>
+   <g id="text_25">
+    <text style="font-size: 7.4px; font-family: 'LXGW WenKai'; text-anchor: middle" x="395.433071" y="125.240456" transform="rotate(-0 395.433071 125.240456)">当前在库件：非空值独占 B-06 货位</text>
+   </g>
+   <g id="text_26">
+    <text style="font-weight: 700; font-size: 7.75px; font-family: 'LXGW WenKai'; text-anchor: middle" x="113.385827" y="184.538119" transform="rotate(-0 113.385827 184.538119)">(b) 在库待取时的表约束（picked IS NULL）</text>
+   </g>
+   <g id="text_27">
+    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="113.385827" y="204.824705" transform="rotate(-0 113.385827 204.824705)">1. picker_id IS NULL 且 paid_cents = 0</text>
+   </g>
+   <g id="text_28">
+    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="113.385827" y="225.907679" transform="rotate(-0 113.385827 225.907679)">2. live_slot 非空，且 live_slot = slot_id</text>
+   </g>
+   <g id="text_29">
+    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="113.385827" y="246.657285" transform="rotate(-0 113.385827 246.657285)">3. live_code 非空，且 live_code = code</text>
+   </g>
+   <g id="text_30">
+    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="113.385827" y="267.393024" transform="rotate(-0 113.385827 267.393024)">4. 全局 CHECK：delegate_id 为空或 &lt;&gt; student_id</text>
+   </g>
+   <g id="text_31">
+    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="113.385827" y="288.398341" transform="rotate(-0 113.385827 288.398341)">作用：同一时刻在库货位及有效取件码均不重号</text>
+   </g>
+   <g id="text_32">
+    <text style="font-weight: 700; font-size: 7.6px; font-family: 'LXGW WenKai'; text-anchor: middle" x="374.173228" y="184.488689" transform="rotate(-0 374.173228 184.488689)">(c) 已出库后的表约束及更新行为（picked 非空）</text>
+   </g>
+   <g id="text_33">
+    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="374.173228" y="205.096935" transform="rotate(-0 374.173228 205.096935)">1. picked &gt;= arrived，picker_id 非空，paid_cents &gt;= 0</text>
+   </g>
+   <g id="text_34">
+    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="374.173228" y="225.86793" transform="rotate(-0 374.173228 225.86793)">2. picker_id = student_id 或等于非空 delegate_id</text>
+   </g>
+   <g id="text_35">
+    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="374.173228" y="246.336736" transform="rotate(-0 374.173228 246.336736)">3. live_slot IS NULL 且 live_code IS NULL</text>
+   </g>
+   <g id="text_36">
+    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="374.173228" y="267.367143" transform="rotate(-0 374.173228 267.367143)">4. 全局 CHECK：delegate_id 为空或 &lt;&gt; student_id</text>
+   </g>
+   <g id="text_37">
+    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="374.173228" y="288.18311" transform="rotate(-0 374.173228 288.18311)">服务层处理：checkout() 仅清空 live_*，保留历史货位及码</text>
+   </g>
+   <g id="text_38">
+    <text style="font-weight: 700; font-size: 7.75px; font-family: 'Times New Roman'; text-anchor: middle" x="243.779528" y="224.368181" transform="rotate(-0 243.779528 224.368181)">checkout()</text>
+   </g>
+   <g id="text_39">
+    <text style="font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="250.616152" transform="rotate(-0 243.779528 250.616152)">清空在库两列</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="pb6284e157b">
+   <rect x="0" y="0" width="487.559055" height="306.141732"/>
+  </clipPath>
+ </defs>
+</svg>

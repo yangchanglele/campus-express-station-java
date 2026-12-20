@@ -1,0 +1,963 @@
+package station;
+
+import com.sun.net.httpserver.Headers;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import station.Models.*;
+
+import java.io.*;
+import java.math.BigDecimal;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.concurrent.*;
+
+/**
+ * 轻量级 HTTP 服务壳：直接复用 V5 终稿的 StationService、Bootstrap、策略类与 7 张关系表，
+ * 提供 REST JSON 接口与 1:1 复刻桌面工作台的静态前端，零第三方 Web 框架依赖。
+ */
+public final class WebServer {
+    private static final DateTimeFormatter FULL = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final int MAX_BODY_BYTES = 64 * 1024;
+    private static final int MAX_SESSIONS = 256;
+    private static final long SESSION_TTL_MS = 8L * 3600 * 1000;
+    private static final long RESET_COOLDOWN_MS = 8_000L;
+    private static final int MAX_LOGIN_PER_MIN = 30;
+
+    private static final Map<String, String> MIME = Map.ofEntries(
+        Map.entry(".html", "text/html; charset=utf-8"),
+        Map.entry(".css", "text/css; charset=utf-8"),
+        Map.entry(".js", "application/javascript; charset=utf-8"),
+        Map.entry(".json", "application/json; charset=utf-8"),
+        Map.entry(".svg", "image/svg+xml; charset=utf-8"),
+        Map.entry(".png", "image/png"),
+        Map.entry(".ico", "image/x-icon"),
+        Map.entry(".ttf", "font/ttf"),
+        Map.entry(".woff", "font/woff"),
+        Map.entry(".woff2", "font/woff2"),
+        Map.entry(".txt", "text/plain; charset=utf-8")
+    );
+
+    private static final class Session {
+        final String token;
+        final User user;
+        volatile long lastSeen;
+
+        Session(String token, User user) {
+            this.token = token;
+            this.user = user;
+            this.lastSeen = System.currentTimeMillis();
+        }
+    }
+
+    private final Db db;
+    private final Path webRoot;
+    private final String modeLabel;
+    private final String dbEngine;
+    private final boolean canResetDemo;
+    private final String bootId;
+    private final SecureRandom random = new SecureRandom();
+    private final ConcurrentHashMap<String, Session> sessions = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Deque<Long>> loginBuckets = new ConcurrentHashMap<>();
+    private final Object resetLock = new Object();
+    private volatile StationService service;
+    private volatile long lastResetMs = 0L;
+
+    public WebServer(Db db, Path webRoot, String modeLabel, String dbEngine, boolean canResetDemo) {
+        this.db = db;
+        this.webRoot = webRoot.toAbsolutePath().normalize();
+        this.modeLabel = modeLabel;
+        this.dbEngine = dbEngine;
+        this.canResetDemo = canResetDemo;
+        this.service = new StationService(db);
+        byte[] b = new byte[6];
+        random.nextBytes(b);
+        this.bootId = Base64.getUrlEncoder().withoutPadding().encodeToString(b);
+    }
+
+    private static String[] detectDbIdentity(Db db) throws SQLException {
+        try (Connection c = db.open()) {
+            var meta = c.getMetaData();
+            String product = meta.getDatabaseProductName() == null ? "" : meta.getDatabaseProductName().strip();
+            String ver = meta.getDatabaseProductVersion() == null ? "" : meta.getDatabaseProductVersion().strip();
+            String lower = product.toLowerCase(Locale.ROOT);
+            if (lower.contains("mysql") || lower.contains("mariadb")) {
+                String majorMinor = "";
+                String[] parts = ver.split("[^0-9]+");
+                if (parts.length >= 2 && !parts[0].isEmpty() && !parts[1].isEmpty()) {
+                    majorMinor = " " + parts[0] + "." + parts[1];
+                }
+                String provider = env("STATION_DB_PROVIDER", "");
+                String prefix = provider.isEmpty() ? "" : (provider + " ");
+                String label = prefix + (lower.contains("mariadb") ? "MariaDB" : "MySQL") + majorMinor;
+                return new String[]{"mysql", label.strip()};
+            }
+            if (lower.contains("h2")) {
+                return new String[]{"h2", "本地演示库 (H2)"};
+            }
+            return new String[]{lower.isEmpty() ? "unknown" : lower, product.isEmpty() ? "关系数据库" : product};
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"));
+        String host = env("STATION_HTTP_HOST", "127.0.0.1");
+        int port = Integer.parseInt(env("STATION_HTTP_PORT", "18960"));
+        Path webRoot = Path.of(env("STATION_WEB_ROOT", "web"));
+        Path dataDir = Path.of(env("STATION_DATA_DIR", "data")).toAbsolutePath().normalize();
+
+        boolean useCloud = Arrays.asList(args).contains("--cloud")
+                || !env("STATION_DB_URL", "").isEmpty()
+                || !env("STATION_DB_HOST", "").isEmpty();
+
+        final Db db;
+        if (useCloud) {
+            String url = env("STATION_DB_URL", "");
+            if (url.isEmpty()) {
+                String dbHost = env("STATION_DB_HOST", "");
+                String dbPort = env("STATION_DB_PORT", "3306");
+                String dbName = env("STATION_DB_NAME", "campus_station_oo");
+                String sslMode = env("STATION_DB_SSL_MODE", "PREFERRED");
+                if (dbHost.isEmpty()) {
+                    throw new IllegalStateException("启用云数据库模式时须配置 STATION_DB_HOST 或 STATION_DB_URL");
+                }
+                url = "jdbc:mysql://" + dbHost + ":" + dbPort + "/" + dbName
+                        + "?characterEncoding=UTF-8&connectionTimeZone=Asia%2FShanghai"
+                        + "&connectTimeout=5000&socketTimeout=10000&sslMode=" + sslMode;
+            }
+            String dbUser = env("STATION_DB_USER", "root");
+            String dbPass = env("STATION_DB_PASS", "");
+            db = new Db(url, dbUser, dbPass);
+        } else {
+            Files.createDirectories(dataDir);
+            String jdbcUrl = "jdbc:h2:file:" + dataDir.resolve("station").toString().replace('\\', '/')
+                    + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=10;LOCK_TIMEOUT=10000";
+            db = new Db(jdbcUrl, "sa", "");
+        }
+        boolean seedDemo = !useCloud || "true".equalsIgnoreCase(env("STATION_SEED_DEMO", "false"));
+        Bootstrap.initialize(db, seedDemo);
+        String[] identity = detectDbIdentity(db);
+        String dbEngine = identity[0];
+        String modeLabel = identity[1];
+        boolean canResetDemo = "h2".equals(dbEngine);
+
+        WebServer app = new WebServer(db, webRoot, modeLabel, dbEngine, canResetDemo);
+        HttpServer server = HttpServer.create(new InetSocketAddress(host, port), 64);
+        server.createContext("/", app::dispatch);
+        server.setExecutor(Executors.newFixedThreadPool(8, r -> {
+            Thread t = new Thread(r, "station-http");
+            t.setDaemon(false);
+            return t;
+        }));
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> server.stop(1)));
+        server.start();
+        System.out.println("Campus Express WebServer started on http://" + host + ":" + port
+                + " (" + modeLabel + ", engine=" + dbEngine + ")");
+    }
+
+    private static String env(String name, String fallback) {
+        String v = System.getenv(name);
+        return v == null || v.isBlank() ? fallback : v.strip();
+    }
+
+    private void dispatch(HttpExchange ex) throws IOException {
+        try {
+            addSecurityHeaders(ex.getResponseHeaders());
+            String method = ex.getRequestMethod().toUpperCase(Locale.ROOT);
+            String path = ex.getRequestURI().getPath();
+            if (path == null || path.isEmpty()) path = "/";
+
+            if (path.startsWith("/api/")) {
+                handleApi(ex, method, path);
+            } else if ("GET".equals(method) || "HEAD".equals(method)) {
+                handleStatic(ex, method, path);
+            } else {
+                sendJson(ex, 405, "{\"error\":\"不支持的请求方法\"}");
+            }
+        } catch (IllegalArgumentException e) {
+            String msg = e.getMessage() == null ? "请求参数无效" : e.getMessage();
+            int status = ("请先登录".equals(msg) || msg.contains("重新登录")) ? 401
+                    : msg.contains("无权") ? 403 : 400;
+            sendJson(ex, status, errorJson(msg));
+        } catch (IllegalStateException e) {
+            String msg = e.getMessage() == null ? "服务状态异常" : e.getMessage();
+            sendJson(ex, 409, errorJson(msg));
+        } catch (Exception e) {
+            System.err.println("[WebServer] Unexpected error on " + ex.getRequestURI() + ": " + e);
+            e.printStackTrace(System.err);
+            sendJson(ex, 500, errorJson("服务器处理异常，请刷新后重试"));
+        } finally {
+            ex.close();
+        }
+    }
+
+    private void handleApi(HttpExchange ex, String method, String path) throws Exception {
+        ex.getResponseHeaders().set("Cache-Control", "no-store");
+        switch (path) {
+            case "/api/health" -> {
+                if (!"GET".equals(method)) { sendJson(ex, 405, errorJson("仅支持 GET")); return; }
+                long t0 = System.nanoTime();
+                try (Connection c = db.open(); Statement st = c.createStatement();
+                     var rs = st.executeQuery("SELECT COUNT(*) FROM parcels")) {
+                    int count = rs.next() ? rs.getInt(1) : 0;
+                    long ms = Math.max(1L, (System.nanoTime() - t0) / 1_000_000L);
+                    StringBuilder sb = new StringBuilder();
+                    sb.append("{\"ok\":true,\"mode\":").append(q(modeLabel))
+                      .append(",\"engine\":").append(q(dbEngine))
+                      .append(",\"canResetDemo\":").append(canResetDemo)
+                      .append(",\"parcels\":").append(count)
+                      .append(",\"latencyMs\":").append(ms)
+                      .append(",\"bootId\":").append(q(bootId)).append('}');
+                    sendJson(ex, 200, sb.toString());
+                } catch (Exception dbErr) {
+                    StringBuilder sb = new StringBuilder();
+                    sb.append("{\"ok\":false,\"mode\":").append(q(modeLabel))
+                      .append(",\"engine\":").append(q(dbEngine))
+                      .append(",\"canResetDemo\":").append(canResetDemo)
+                      .append(",\"error\":").append(q("数据库连接不可达")).append('}');
+                    sendJson(ex, 503, sb.toString());
+                }
+            }
+            case "/api/meta" -> {
+                if (!"GET".equals(method)) { sendJson(ex, 405, errorJson("仅支持 GET")); return; }
+                StringBuilder sb = new StringBuilder();
+                sb.append("{\"mode\":").append(q(modeLabel))
+                  .append(",\"engine\":").append(q(dbEngine))
+                  .append(",\"canResetDemo\":").append(canResetDemo)
+                  .append(",\"title\":\"校园快递驿站管理系统\"")
+                  .append(",\"subtitle\":\"包裹入库、委托代取与核验出库\"")
+                  .append(",\"bootId\":").append(q(bootId)).append('}');
+                sendJson(ex, 200, sb.toString());
+            }
+            case "/api/login" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                enforceLoginRateLimit(clientIp(ex));
+                Map<String, Object> body = readJsonObject(ex);
+                String id = str(body.get("id"));
+                String password = str(body.get("password"));
+                StationService svc = this.service;
+                User user = svc.login(id, password);
+                Snapshot snap;
+                try {
+                    snap = svc.load(user);
+                } catch (RuntimeException e) {
+                    svc.logout(user);
+                    throw e;
+                }
+                String token = newToken();
+                registerSession(new Session(token, user));
+                StringBuilder sb = new StringBuilder();
+                sb.append("{\"token\":").append(q(token))
+                  .append(",\"snapshot\":");
+                appendSnapshot(sb, user, snap, svc);
+                sb.append('}');
+                sendJson(ex, 200, sb.toString());
+            }
+            case "/api/logout" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                String token = extractToken(ex);
+                if (token != null) {
+                    Session s = sessions.remove(token);
+                    if (s != null) this.service.logout(s.user);
+                }
+                sendJson(ex, 200, "{\"ok\":true}");
+            }
+            case "/api/snapshot" -> {
+                if (!"GET".equals(method)) { sendJson(ex, 405, errorJson("仅支持 GET")); return; }
+                Session s = requireSession(ex);
+                StationService svc = this.service;
+                Snapshot snap = svc.load(s.user);
+                StringBuilder sb = new StringBuilder();
+                appendSnapshot(sb, s.user, snap, svc);
+                sendJson(ex, 200, sb.toString());
+            }
+            case "/api/password" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                StationService svc = this.service;
+                svc.changePassword(s.user, str(body.get("oldPassword")), str(body.get("newPassword")));
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "密码已更新，请使用新密码登录。", s.user, snap, svc);
+            }
+            case "/api/parcels/receive" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                StationService svc = this.service;
+                Parcel saved = svc.receive(s.user, str(body.get("tracking")), str(body.get("studentId")), str(body.get("kindId")));
+                Snapshot snap = svc.load(s.user);
+                String msg = "运单 " + saved.tracking() + " 已入库\n货位 " + saved.slotId()
+                        + "    取件码 " + saved.code()
+                        + "\n免费截止 " + FULL.format(saved.deadline())
+                        + "\n已向 " + saved.studentId() + " 发送站内通知。";
+                StringBuilder sb = new StringBuilder();
+                sb.append("{\"ok\":true,\"message\":").append(q(msg))
+                  .append(",\"received\":{\"id\":").append(saved.id())
+                  .append(",\"tracking\":").append(q(saved.tracking()))
+                  .append(",\"slotId\":").append(q(saved.slotId()))
+                  .append(",\"code\":").append(q(saved.code()))
+                  .append(",\"deadline\":").append(q(FULL.format(saved.deadline())))
+                  .append("},\"snapshot\":");
+                appendSnapshot(sb, s.user, snap, svc);
+                sb.append('}');
+                sendJson(ex, 200, sb.toString());
+            }
+            case "/api/parcels/checkout" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                String tracking = str(body.get("tracking"));
+                String code = str(body.get("code"));
+                String pickerId = str(body.get("pickerId"));
+                int expectedCents = intVal(body.get("expectedCents"), "应收金额");
+                StationService svc = this.service;
+                int collected = svc.checkout(s.user, tracking, code, pickerId, expectedCents);
+                Snapshot snap = svc.load(s.user);
+                String slotId = snap.parcels().stream()
+                        .filter(p -> p.tracking().equalsIgnoreCase(tracking.strip()))
+                        .map(Parcel::slotId).findFirst().orElse("");
+                String msg = "运单 " + tracking.strip().toUpperCase(Locale.ROOT) + " 已出库，实收 ¥"
+                        + yuanPlain(collected) + "。" + (slotId.isEmpty() ? "" : "\n货位 " + slotId + " 已释放。");
+                sendMutationOk(ex, msg, s.user, snap, svc);
+            }
+            case "/api/parcels/delegate" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                String rawDelegate = body.get("delegateId") == null ? null : str(body.get("delegateId")).strip();
+                String delegateId = (rawDelegate == null || rawDelegate.isEmpty()) ? null : rawDelegate;
+                StationService svc = this.service;
+                svc.delegate(s.user, parcelId, delegateId);
+                Snapshot snap = svc.load(s.user);
+                String msg;
+                if (delegateId == null) {
+                    msg = "委托已撤销，取件码已更新。";
+                } else {
+                    String targetName = snap.users().stream()
+                            .filter(u -> u.id().equalsIgnoreCase(delegateId))
+                            .map(User::name).findFirst().orElse(delegateId);
+                    msg = "已授权 " + targetName + " 代取，站内通知已发送。";
+                }
+                sendMutationOk(ex, msg, s.user, snap, svc);
+            }
+            case "/api/students" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                boolean create = boolVal(body.get("create"), false);
+                User student = new User(
+                    str(body.get("id")),
+                    str(body.get("name")),
+                    "STUDENT",
+                    str(body.get("phone")),
+                    boolVal(body.get("active"), true)
+                );
+                String password = str(body.get("password"));
+                StationService svc = this.service;
+                svc.saveStudent(s.user, student, password, create);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "学生信息已保存。", s.user, snap, svc);
+            }
+            case "/api/slots" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                boolean create = boolVal(body.get("create"), false);
+                Slot slot = new Slot(
+                    str(body.get("id")),
+                    str(body.get("zone")),
+                    str(body.get("kindId")),
+                    boolVal(body.get("active"), true)
+                );
+                StationService svc = this.service;
+                svc.saveSlot(s.user, slot, create);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "货位信息已保存。", s.user, snap, svc);
+            }
+            case "/api/kinds" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                boolean create = boolVal(body.get("create"), false);
+                Kind kind = new Kind(
+                    str(body.get("id")),
+                    str(body.get("name")),
+                    intVal(body.get("freeHours"), "免费时长"),
+                    intVal(body.get("dailyCents"), "日费用"),
+                    boolVal(body.get("active"), true)
+                );
+                StationService svc = this.service;
+                svc.saveKind(s.user, kind, create);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "快递类型与收费标准已保存。", s.user, snap, svc);
+            }
+            case "/api/reset-demo" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                if (!s.user.isAdmin() && !s.user.isStaff()) {
+                    throw new IllegalArgumentException("当前账号无权执行此操作");
+                }
+                if (!canResetDemo) {
+                    sendJson(ex, 400, errorJson("当前数据库模式不支持一键重置演示库"));
+                    return;
+                }
+                synchronized (resetLock) {
+                    long nowMs = System.currentTimeMillis();
+                    if (nowMs - lastResetMs < RESET_COOLDOWN_MS) {
+                        throw new IllegalStateException("刚刚已完成重置，请稍候几秒再试");
+                    }
+                    StationService prevService = this.service;
+                    // 验证当前账号在数据库内仍有效（先验证再重置，重置成功后再清理会话）
+                    prevService.load(s.user);
+                    try (Connection c = db.open(); Statement st = c.createStatement()) {
+                        st.execute("DROP ALL OBJECTS");
+                    }
+                    Bootstrap.initialize(db, true);
+                    this.service = new StationService(db);
+                    for (Session existing : sessions.values()) {
+                        prevService.logout(existing.user);
+                    }
+                    sessions.clear();
+                    lastResetMs = System.currentTimeMillis();
+                }
+                sendJson(ex, 200, "{\"ok\":true,\"relogin\":true,\"message\":\"演示数据库已恢复为初始 196 条台账，请重新登录。\"}");
+            }
+            default -> sendJson(ex, 404, errorJson("未找到接口路径"));
+        }
+    }
+
+    private void sendMutationOk(HttpExchange ex, String message, User actor, Snapshot snap, StationService svc) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        sb.append("{\"ok\":true,\"message\":").append(q(message)).append(",\"snapshot\":");
+        appendSnapshot(sb, actor, snap, svc);
+        sb.append('}');
+        sendJson(ex, 200, sb.toString());
+    }
+
+    private void handleStatic(HttpExchange ex, String method, String path) throws IOException {
+        String rel = "/".equals(path) ? "index.html" : path.replaceFirst("^/+", "");
+        if (rel.contains("..") || rel.contains("\\")) {
+            sendJson(ex, 403, errorJson("非法路径"));
+            return;
+        }
+        Path file = webRoot.resolve(rel).normalize();
+        if (!file.startsWith(webRoot) || !Files.isRegularFile(file)) {
+            sendJson(ex, 404, errorJson("文件不存在"));
+            return;
+        }
+        byte[] content = Files.readAllBytes(file);
+        String etag = "\"" + shortSha(content) + "\"";
+        String inm = ex.getRequestHeaders().getFirst("If-None-Match");
+        String fileName = file.getFileName().toString();
+        int dot = fileName.lastIndexOf('.');
+        String ext = dot >= 0 ? fileName.substring(dot).toLowerCase(Locale.ROOT) : "";
+        String mime = MIME.getOrDefault(ext, "application/octet-stream");
+
+        Headers h = ex.getResponseHeaders();
+        h.set("Content-Type", mime);
+        h.set("ETag", etag);
+        String rawQuery = ex.getRequestURI().getRawQuery();
+        boolean versioned = rawQuery != null && rawQuery.contains("v=");
+        boolean cacheableAsset = versioned && (".woff".equals(ext) || ".woff2".equals(ext) || ".png".equals(ext) || ".ico".equals(ext));
+        h.set("Cache-Control", cacheableAsset ? "public, max-age=604800" : "no-cache");
+
+        if (etag.equals(inm)) {
+            ex.sendResponseHeaders(304, -1);
+            return;
+        }
+        if ("HEAD".equals(method)) {
+            ex.sendResponseHeaders(200, -1);
+            return;
+        }
+        ex.sendResponseHeaders(200, content.length);
+        try (OutputStream out = ex.getResponseBody()) {
+            out.write(content);
+        }
+    }
+
+    private void registerSession(Session next) {
+        long now = System.currentTimeMillis();
+        sessions.entrySet().removeIf(e -> {
+            if (now - e.getValue().lastSeen > SESSION_TTL_MS) {
+                this.service.logout(e.getValue().user);
+                return true;
+            }
+            return false;
+        });
+        while (sessions.size() >= MAX_SESSIONS) {
+            String oldestKey = null;
+            long oldestTs = Long.MAX_VALUE;
+            for (var e : sessions.entrySet()) {
+                if (e.getValue().lastSeen < oldestTs) {
+                    oldestTs = e.getValue().lastSeen;
+                    oldestKey = e.getKey();
+                }
+            }
+            if (oldestKey == null) break;
+            Session evicted = sessions.remove(oldestKey);
+            if (evicted != null) this.service.logout(evicted.user);
+        }
+        sessions.put(next.token, next);
+    }
+
+    private Session requireSession(HttpExchange ex) {
+        String token = extractToken(ex);
+        if (token == null || token.isEmpty()) throw new IllegalArgumentException("请先登录");
+        Session s = sessions.get(token);
+        if (s == null) throw new IllegalArgumentException("请先登录");
+        long now = System.currentTimeMillis();
+        if (now - s.lastSeen > SESSION_TTL_MS) {
+            sessions.remove(token);
+            this.service.logout(s.user);
+            throw new IllegalArgumentException("请先登录");
+        }
+        s.lastSeen = now;
+        return s;
+    }
+
+    private String extractToken(HttpExchange ex) {
+        String auth = ex.getRequestHeaders().getFirst("Authorization");
+        if (auth != null && auth.startsWith("Bearer ")) {
+            return auth.substring(7).strip();
+        }
+        String custom = ex.getRequestHeaders().getFirst("X-Station-Token");
+        return custom == null ? null : custom.strip();
+    }
+
+    private String newToken() {
+        byte[] raw = new byte[24];
+        random.nextBytes(raw);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+    }
+
+    private String clientIp(HttpExchange ex) {
+        String forwarded = ex.getRequestHeaders().getFirst("X-Real-IP");
+        if (forwarded != null && !forwarded.isBlank()) return forwarded.strip();
+        return ex.getRemoteAddress().getAddress().getHostAddress();
+    }
+
+    private void enforceLoginRateLimit(String ip) {
+        long now = System.currentTimeMillis();
+        Deque<Long> bucket = loginBuckets.computeIfAbsent(ip, k -> new ArrayDeque<>());
+        synchronized (bucket) {
+            while (!bucket.isEmpty() && now - bucket.peekFirst() > 60_000L) {
+                bucket.pollFirst();
+            }
+            if (bucket.size() >= MAX_LOGIN_PER_MIN) {
+                throw new IllegalStateException("登录尝试过于频繁，请一分钟后再试");
+            }
+            bucket.addLast(now);
+        }
+        if (loginBuckets.size() > 512) {
+            loginBuckets.entrySet().removeIf(e -> {
+                synchronized (e.getValue()) {
+                    return e.getValue().isEmpty() || now - e.getValue().peekLast() > 60_000L;
+                }
+            });
+        }
+    }
+
+    private void appendSnapshot(StringBuilder sb, User actor, Snapshot data, StationService svc) {
+        LocalDateTime now = data.now();
+        boolean isStudent = actor.isStudent();
+        sb.append("{\"mode\":").append(q(modeLabel))
+          .append(",\"now\":").append(q(FULL.format(now)))
+          .append(",\"actor\":");
+        appendUser(sb, actor);
+
+        sb.append(",\"users\":[");
+        for (int i = 0; i < data.users().size(); i++) {
+            if (i > 0) sb.append(',');
+            appendUser(sb, data.users().get(i));
+        }
+        sb.append("],\"kinds\":[");
+        for (int i = 0; i < data.kinds().size(); i++) {
+            if (i > 0) sb.append(',');
+            Kind k = data.kinds().get(i);
+            sb.append("{\"id\":").append(q(k.id()))
+              .append(",\"name\":").append(q(k.name()))
+              .append(",\"freeHours\":").append(k.freeHours())
+              .append(",\"dailyCents\":").append(k.dailyCents())
+              .append(",\"active\":").append(k.active()).append('}');
+        }
+        sb.append("],\"slots\":[");
+        for (int i = 0; i < data.slots().size(); i++) {
+            if (i > 0) sb.append(',');
+            Slot s = data.slots().get(i);
+            sb.append("{\"id\":").append(q(s.id()))
+              .append(",\"zone\":").append(q(s.zone()))
+              .append(",\"kindId\":").append(q(s.kindId()))
+              .append(",\"active\":").append(s.active()).append('}');
+        }
+        sb.append("],\"parcels\":[");
+        for (int i = 0; i < data.parcels().size(); i++) {
+            if (i > 0) sb.append(',');
+            Parcel p = data.parcels().get(i);
+            long ageMin = Math.max(0, Duration.between(p.arrived(), now).toMinutes());
+            sb.append("{\"id\":").append(p.id())
+              .append(",\"tracking\":").append(q(p.tracking()))
+              .append(",\"studentId\":").append(q(p.studentId()))
+              .append(",\"kindId\":").append(q(p.kindId()))
+              .append(",\"slotId\":").append(q(p.slotId()))
+              .append(",\"code\":").append(isStudent && p.waiting() ? q(p.code()) : "null")
+              .append(",\"arrived\":").append(q(FULL.format(p.arrived())))
+              .append(",\"deadline\":").append(q(FULL.format(p.deadline())))
+              .append(",\"freeHours\":").append(p.freeHours())
+              .append(",\"dailyCents\":").append(p.dailyCents())
+              .append(",\"delegateId\":").append(qNullable(p.delegateId()))
+              .append(",\"picked\":").append(p.picked() == null ? "null" : q(FULL.format(p.picked())))
+              .append(",\"pickerId\":").append(qNullable(p.pickerId()))
+              .append(",\"paidCents\":").append(p.paidCents())
+              .append(",\"waiting\":").append(p.waiting())
+              .append(",\"delegated\":").append(p.delegated())
+              .append(",\"overdue\":").append(p.overdue(now))
+              .append(",\"dueSoon\":").append(p.dueSoon(now))
+              .append(",\"statusLabel\":").append(q(p.statusLabel(now)))
+              .append(",\"feeCents\":").append(svc.estimateFee(p, now))
+              .append(",\"ageMinutes\":").append(ageMin).append('}');
+        }
+        sb.append("],\"notices\":[");
+        for (int i = 0; i < data.notices().size(); i++) {
+            if (i > 0) sb.append(',');
+            Notice n = data.notices().get(i);
+            sb.append("{\"id\":").append(n.id())
+              .append(",\"studentId\":").append(q(n.studentId()))
+              .append(",\"body\":").append(q(n.body()))
+              .append(",\"created\":").append(q(FULL.format(n.created()))).append('}');
+        }
+        sb.append("],\"events\":[");
+        for (int i = 0; i < data.events().size(); i++) {
+            if (i > 0) sb.append(',');
+            Event e = data.events().get(i);
+            sb.append("{\"id\":").append(e.id())
+              .append(",\"actorId\":").append(q(e.actorId()))
+              .append(",\"action\":").append(q(e.action()))
+              .append(",\"detail\":").append(q(e.detail()))
+              .append(",\"created\":").append(q(FULL.format(e.created()))).append('}');
+        }
+        sb.append("],\"analytics\":");
+        appendAnalytics(sb, data, isStudent);
+        sb.append('}');
+    }
+
+    private void appendAnalytics(StringBuilder sb, Snapshot data, boolean isStudent) {
+        if (isStudent) {
+            sb.append("null");
+            return;
+        }
+        LocalDate first = data.now().toLocalDate().minusDays(29);
+        int[] days = new int[30];
+        Set<String> occupied = new HashSet<>();
+        List<Parcel> waiting = new ArrayList<>();
+        for (Parcel p : data.parcels()) {
+            long day = p.arrived().toLocalDate().toEpochDay() - first.toEpochDay();
+            if (day >= 0 && day < days.length) days[(int) day]++;
+            if (p.waiting()) {
+                occupied.add(p.slotId());
+                waiting.add(p);
+            }
+        }
+        waiting.sort(Comparator.comparing(Parcel::arrived).thenComparingLong(Parcel::id));
+        Map<String, int[]> areas = new TreeMap<>();
+        for (Slot slot : data.slots()) {
+            if (!slot.active()) continue;
+            int[] pair = areas.computeIfAbsent(slot.zone(), k -> new int[2]);
+            if (occupied.contains(slot.id())) pair[0]++;
+            pair[1]++;
+        }
+
+        int total30 = Arrays.stream(days).sum();
+        sb.append("{\"firstDate\":").append(q(first.toString()))
+          .append(",\"total30Days\":").append(total30)
+          .append(",\"todayCount\":").append(days[29])
+          .append(",\"waitingCount\":").append(waiting.size())
+          .append(",\"days\":[");
+        for (int i = 0; i < days.length; i++) {
+            if (i > 0) sb.append(',');
+            sb.append(days[i]);
+        }
+        sb.append("],\"top\":[");
+        int topN = Math.min(10, waiting.size());
+        for (int i = 0; i < topN; i++) {
+            if (i > 0) sb.append(',');
+            Parcel p = waiting.get(i);
+            long ageMin = Math.max(0, Duration.between(p.arrived(), data.now()).toMinutes());
+            sb.append("{\"id\":").append(p.id())
+              .append(",\"tracking\":").append(q(p.tracking()))
+              .append(",\"slotId\":").append(q(p.slotId()))
+              .append(",\"ageMinutes\":").append(ageMin)
+              .append(",\"overdue\":").append(p.overdue(data.now())).append('}');
+        }
+        sb.append("],\"zones\":[");
+        int zi = 0;
+        for (var entry : areas.entrySet()) {
+            if (zi++ > 0) sb.append(',');
+            int occ = entry.getValue()[0];
+            int cap = entry.getValue()[1];
+            double ratio = cap == 0 ? 0.0 : (double) occ / cap;
+            sb.append("{\"name\":").append(q(entry.getKey()))
+              .append(",\"occupied\":").append(occ)
+              .append(",\"capacity\":").append(cap)
+              .append(",\"ratio\":").append(String.format(Locale.ROOT, "%.6f", ratio)).append('}');
+        }
+        sb.append("]}");
+    }
+
+    private static void appendUser(StringBuilder sb, User u) {
+        sb.append("{\"id\":").append(q(u.id()))
+          .append(",\"name\":").append(q(u.name()))
+          .append(",\"role\":").append(q(u.role()))
+          .append(",\"roleLabel\":").append(q(u.roleLabel()))
+          .append(",\"phone\":").append(q(u.phone()))
+          .append(",\"active\":").append(u.active()).append('}');
+    }
+
+    private static void addSecurityHeaders(Headers h) {
+        h.set("X-Content-Type-Options", "nosniff");
+        h.set("X-Frame-Options", "SAMEORIGIN");
+        h.set("Referrer-Policy", "same-origin");
+    }
+
+    private static void sendJson(HttpExchange ex, int status, String json) throws IOException {
+        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        ex.sendResponseHeaders(status, bytes.length);
+        try (OutputStream out = ex.getResponseBody()) {
+            out.write(bytes);
+        }
+    }
+
+    private static String errorJson(String message) {
+        return "{\"error\":" + q(message) + "}";
+    }
+
+    private static String yuanPlain(int cents) {
+        return BigDecimal.valueOf(cents, 2).toPlainString();
+    }
+
+    private static String shortSha(byte[] data) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(data);
+            StringBuilder sb = new StringBuilder(16);
+            for (int i = 0; i < 8; i++) sb.append(String.format("%02x", digest[i]));
+            return sb.toString();
+        } catch (Exception e) {
+            return Long.toHexString(data.length);
+        }
+    }
+
+    private static Map<String, Object> readJsonObject(HttpExchange ex) throws IOException {
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        try (InputStream in = ex.getRequestBody()) {
+            byte[] chunk = new byte[4096];
+            int n;
+            while ((n = in.read(chunk)) >= 0) {
+                if (buf.size() + n > MAX_BODY_BYTES) {
+                    throw new IllegalArgumentException("请求体过大");
+                }
+                buf.write(chunk, 0, n);
+            }
+        }
+        String raw = buf.toString(StandardCharsets.UTF_8).strip();
+        if (raw.isEmpty()) return Map.of();
+        Object parsed = new MiniJsonParser(raw).parseValue();
+        if (!(parsed instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException("请求数据必须是 JSON 对象");
+        }
+        @SuppressWarnings("unchecked")
+        Map<String, Object> result = (Map<String, Object>) map;
+        return result;
+    }
+
+    private static String str(Object v) {
+        return v == null ? "" : String.valueOf(v);
+    }
+
+    private static int intVal(Object v, String field) {
+        if (v instanceof Number n) return n.intValue();
+        if (v instanceof String s && !s.isBlank()) {
+            try { return Integer.parseInt(s.strip()); } catch (NumberFormatException ignored) {}
+        }
+        throw new IllegalArgumentException(field + "格式不正确");
+    }
+
+    private static long longVal(Object v, String field) {
+        if (v instanceof Number n) return n.longValue();
+        if (v instanceof String s && !s.isBlank()) {
+            try { return Long.parseLong(s.strip()); } catch (NumberFormatException ignored) {}
+        }
+        throw new IllegalArgumentException(field + "格式不正确");
+    }
+
+    private static boolean boolVal(Object v, boolean fallback) {
+        if (v instanceof Boolean b) return b;
+        if (v instanceof String s) return Boolean.parseBoolean(s);
+        return fallback;
+    }
+
+    private static String qNullable(String value) {
+        return value == null ? "null" : q(value);
+    }
+
+    private static String q(String value) {
+        if (value == null) return "\"\"";
+        StringBuilder sb = new StringBuilder(value.length() + 4);
+        sb.append('"');
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '"' -> sb.append("\\\"");
+                case '\\' -> sb.append("\\\\");
+                case '\b' -> sb.append("\\b");
+                case '\f' -> sb.append("\\f");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> {
+                    if (c < 0x20) sb.append(String.format("\\u%04x", (int) c));
+                    else sb.append(c);
+                }
+            }
+        }
+        sb.append('"');
+        return sb.toString();
+    }
+
+    /** 极简 RFC-8259 JSON 解析器，避免引入额外第三方依赖。 */
+    private static final class MiniJsonParser {
+        private final String s;
+        private int i;
+
+        MiniJsonParser(String s) { this.s = s; }
+
+        Object parseValue() {
+            skipWs();
+            if (i >= s.length()) throw new IllegalArgumentException("JSON 内容不完整");
+            char c = s.charAt(i);
+            return switch (c) {
+                case '{' -> parseObject();
+                case '[' -> parseArray();
+                case '"' -> parseString();
+                case 't' -> expect("true", Boolean.TRUE);
+                case 'f' -> expect("false", Boolean.FALSE);
+                case 'n' -> expect("null", null);
+                default -> {
+                    if (c == '-' || (c >= '0' && c <= '9')) yield parseNumber();
+                    throw new IllegalArgumentException("JSON 语法错误");
+                }
+            };
+        }
+
+        private Map<String, Object> parseObject() {
+            i++; // '{'
+            Map<String, Object> map = new LinkedHashMap<>();
+            skipWs();
+            if (peek('}')) { i++; return map; }
+            while (true) {
+                skipWs();
+                if (!peek('"')) throw new IllegalArgumentException("JSON 键必须为字符串");
+                String key = parseString();
+                skipWs();
+                if (!peek(':')) throw new IllegalArgumentException("JSON 缺少冒号");
+                i++;
+                Object val = parseValue();
+                map.put(key, val);
+                skipWs();
+                if (peek(',')) { i++; continue; }
+                if (peek('}')) { i++; return map; }
+                throw new IllegalArgumentException("JSON 对象未正确闭合");
+            }
+        }
+
+        private List<Object> parseArray() {
+            i++; // '['
+            List<Object> list = new ArrayList<>();
+            skipWs();
+            if (peek(']')) { i++; return list; }
+            while (true) {
+                list.add(parseValue());
+                skipWs();
+                if (peek(',')) { i++; continue; }
+                if (peek(']')) { i++; return list; }
+                throw new IllegalArgumentException("JSON 数组未正确闭合");
+            }
+        }
+
+        private String parseString() {
+            i++; // '"'
+            StringBuilder sb = new StringBuilder();
+            while (i < s.length()) {
+                char c = s.charAt(i++);
+                if (c == '"') return sb.toString();
+                if (c == '\\') {
+                    if (i >= s.length()) throw new IllegalArgumentException("JSON 转义不完整");
+                    char esc = s.charAt(i++);
+                    switch (esc) {
+                        case '"', '\\', '/' -> sb.append(esc);
+                        case 'b' -> sb.append('\b');
+                        case 'f' -> sb.append('\f');
+                        case 'n' -> sb.append('\n');
+                        case 'r' -> sb.append('\r');
+                        case 't' -> sb.append('\t');
+                        case 'u' -> {
+                            if (i + 4 > s.length()) throw new IllegalArgumentException("JSON Unicode 转义无效");
+                            sb.append((char) Integer.parseInt(s.substring(i, i + 4), 16));
+                            i += 4;
+                        }
+                        default -> throw new IllegalArgumentException("未知的 JSON 转义字符");
+                    }
+                } else {
+                    sb.append(c);
+                }
+            }
+            throw new IllegalArgumentException("JSON 字符串未闭合");
+        }
+
+        private Number parseNumber() {
+            int start = i;
+            if (peek('-')) i++;
+            while (i < s.length() && Character.isDigit(s.charAt(i))) i++;
+            boolean floating = false;
+            if (peek('.')) {
+                floating = true;
+                i++;
+                while (i < s.length() && Character.isDigit(s.charAt(i))) i++;
+            }
+            if (peek('e') || peek('E')) {
+                floating = true;
+                i++;
+                if (peek('+') || peek('-')) i++;
+                while (i < s.length() && Character.isDigit(s.charAt(i))) i++;
+            }
+            String token = s.substring(start, i);
+            try {
+                return floating ? Double.parseDouble(token) : Long.parseLong(token);
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("JSON 数值格式错误");
+            }
+        }
+
+        private Object expect(String lit, Object val) {
+            if (s.startsWith(lit, i)) { i += lit.length(); return val; }
+            throw new IllegalArgumentException("JSON 字面量错误");
+        }
+
+        private boolean peek(char c) { return i < s.length() && s.charAt(i) == c; }
+
+        private void skipWs() {
+            while (i < s.length() && Character.isWhitespace(s.charAt(i))) i++;
+        }
+    }
+}

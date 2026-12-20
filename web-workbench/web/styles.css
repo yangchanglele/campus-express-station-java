@@ -1,0 +1,1516 @@
+/* ============================================================================
+ * 校园快递驿站系统 · 现代郑大纯白顶刊工程工作台 (UI-3 + Nav-3 + Row-4 + Stat-2 + Modal-3 + Login-1A)
+ * 设计铁律：100% #000000 纯黑霞鹜文楷 + Times New Roman 数学数字 + Consolas 等宽编号
+ * 彻底禁用 AI 浅灰字、宣纸土黄底、模糊阴影与浮夸渐变
+ * ============================================================================ */
+
+@font-face {
+  font-family: 'LXGW WenKai';
+  src: url('fonts/LXGWWenKai-Regular-ext.woff?v=7') format('woff');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+4E00-9FFF;
+}
+
+@font-face {
+  font-family: 'LXGW WenKai';
+  src: url('fonts/LXGWWenKai-Regular-core.woff?v=7') format('woff');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'LXGW WenKai';
+  src: url('fonts/LXGWWenKai-Bold-ext.woff?v=7') format('woff');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+4E00-9FFF;
+}
+
+@font-face {
+  font-family: 'LXGW WenKai';
+  src: url('fonts/LXGWWenKai-Bold-core.woff?v=7') format('woff');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --bg: #FFFFFF;
+  --stage-bg: #FAFBFD;
+  --surface-subtle: #F7F9FB;
+  --ink: #000000;
+  --ink-strong: #000000;
+  --ink-sub: #1F2328;
+
+  --zzu-crimson: #880000;
+  --zzu-crimson-dark: #630000;
+  --csai-navy: #0E2F56;
+  --csai-navy-hover: #081E38;
+  --csai-navy-soft: #DCEEFB;
+
+  --hi-yellow: #FFF3A1;
+  --hi-blue: #DCEEFB;
+  --row-overdue: #FFF6F6;
+  --row-warn: #FFFBEB;
+  --row-sel: #EEF6FD;
+  --row-hover: #F5F8FC;
+
+  --status-online: #15803D;
+  --status-checking: #D97706;
+  --status-offline: #B91C1C;
+  --alert-red: #9B1C1C;
+  --alert-amber: #9A4D00;
+
+  --border-heavy: #000000;
+  --border-mid: #4B5563;
+  --border-soft: #CBD5E1;
+
+  --font-main: 'LXGW WenKai', 'Microsoft YaHei UI', serif;
+  --font-num: 'Times New Roman', Georgia, serif;
+  --font-mono: 'Times New Roman', 'LXGW WenKai', Georgia, serif;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-main);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--ink);
+}
+
+.app-root {
+  height: 100%;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.svg-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+/* Top Twin-Color Official ZZU + CSAI VI Hairline (#880000 ZZU Crimson + #0E2F56 CSAI Deep Navy) */
+.vi-top-ribbon {
+  height: 3.5px;
+  width: 100%;
+  flex-shrink: 0;
+  background: linear-gradient(90deg, var(--zzu-crimson) 0%, var(--zzu-crimson) 28%, var(--csai-navy) 28%, var(--csai-navy) 100%);
+  position: relative;
+  z-index: 50;
+}
+
+/* ==================== Live MySQL Square Status Badge ==================== */
+.db-health-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px;
+  background: #FFFFFF;
+  border: 1.2px solid #000000;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #000000;
+  transition: background-color 120ms ease;
+}
+
+.db-health-pill:hover {
+  background: #F3F6FA;
+}
+
+.db-health-square {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border: 1.15px solid #000000;
+  display: inline-block;
+}
+
+.db-health-square.is-online {
+  background-color: var(--status-online);
+}
+
+.db-health-square.is-checking {
+  background-color: var(--status-checking);
+}
+
+.db-health-square.is-offline {
+  background-color: var(--status-offline);
+}
+
+.db-health-meta {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: #000000;
+}
+
+/* ==================== Login Screen (Login-1A 构图 A · 零遮挡钟楼) ==================== */
+.login-screen {
+  flex: 1;
+  min-height: calc(100dvh - 3.5px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--stage-bg);
+  position: relative;
+  overflow: hidden;
+}
+
+.login-topbar {
+  position: relative;
+  z-index: 10;
+  background: #FFFFFF;
+  border-bottom: 1.4px solid #000000;
+  padding: 10px 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.login-inst {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.login-emblem {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+
+.login-inst-name {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #000000;
+  letter-spacing: 0.4px;
+}
+
+.login-stage {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 20px 44px;
+  overflow: hidden;
+}
+
+/* Official ZZU Campus Skyline: anchored cleanly at bottom-right wing so Bell Tower (68.9%-78.1%) stands 100% UNOBSTRUCTED right of the centered card! */
+.login-skyline-bg {
+  position: absolute;
+  bottom: 0;
+  left: 7%;
+  width: 95%;
+  max-height: 76%;
+  object-fit: contain;
+  object-position: bottom center;
+  opacity: 0.88;
+  filter: contrast(1.22);
+  pointer-events: none;
+  z-index: 1;
+  user-select: none;
+}
+
+.login-card {
+  position: relative;
+  z-index: 5;
+  width: min(378px, 92vw);
+  background: #FFFFFF;
+  border: 1.6px solid #000000;
+  padding: 26px 28px 22px;
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.08);
+}
+
+.login-card-title {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 700;
+  color: #000000;
+  letter-spacing: 0.6px;
+}
+
+.login-card-sub {
+  font-size: 13px;
+  font-weight: 700;
+  color: #000000;
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+  border-bottom: 1.2px solid #000000;
+}
+
+.login-field {
+  margin-bottom: 13px;
+}
+
+.login-field label {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #000000;
+  margin-bottom: 5px;
+}
+
+.login-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.login-box-input {
+  width: 100%;
+  height: 38px;
+  padding: 6px 34px 6px 11px;
+  border: 1.3px solid #000000;
+  background: #FFFFFF;
+  color: #000000;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  outline: none;
+  border-radius: 0;
+}
+
+.login-box-input::placeholder {
+  font-family: var(--font-main);
+  color: #4B5563;
+  font-size: 13px;
+}
+
+.login-box-input:focus {
+  border-color: var(--zzu-crimson);
+  box-shadow: inset 0 0 0 0.8px var(--zzu-crimson);
+}
+
+.login-box-input.is-error {
+  border-color: var(--alert-red);
+  background: #FFF6F6;
+}
+
+.input-action-btn {
+  position: absolute;
+  right: 6px;
+  background: transparent;
+  border: none;
+  padding: 4px;
+  cursor: pointer;
+  color: #000000;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.login-hint {
+  min-height: 18px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--alert-red);
+  margin: -4px 0 8px;
+}
+
+/* Redesigned Refined Login Button: Tactile Architectural ZZU Crimson + Pure-Black Ink Edge & Crisp Press Offset */
+.btn-login-submit {
+  width: 100%;
+  height: 42px;
+  margin-top: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--zzu-crimson);
+  color: #FFFFFF;
+  border: 1.5px solid #000000;
+  border-radius: 2px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  cursor: pointer;
+  box-shadow: 3px 3px 0 #000000;
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 110ms ease;
+}
+
+.btn-login-submit:hover:not(:disabled) {
+  background: var(--zzu-crimson-dark);
+  transform: translate(1px, 1px);
+  box-shadow: 2px 2px 0 #000000;
+}
+
+.btn-login-submit:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 #000000;
+}
+
+.btn-login-submit:disabled {
+  opacity: 0.72;
+  cursor: wait;
+}
+
+.login-presets-row {
+  margin-top: 16px;
+  padding-top: 11px;
+  border-top: 1px solid #94A3B8;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.preset-link {
+  background: none;
+  border: none;
+  padding: 2px 3px;
+  color: #000000;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.preset-link:hover {
+  color: var(--zzu-crimson);
+  background: var(--hi-yellow);
+}
+
+/* Clean Login Footer: STRICTLY ZERO bottom-left PBKDF2 corner tag! */
+.login-footer {
+  position: relative;
+  z-index: 10;
+  background: #FFFFFF;
+  border-top: 1.2px solid #000000;
+  padding: 8px 26px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #000000;
+}
+
+/* ==================== Main Workspace Shell (UI-3 + Nav-3 Slim Left Rail) ==================== */
+.shell-root {
+  flex: 1;
+  min-height: calc(100dvh - 3.5px);
+  display: flex;
+  background: #FFFFFF;
+}
+
+/* Nav-3: Ultra-slim 72px CSAI Deep Academic Navy Vertical Left Rail (ZERO green!) */
+.nav-rail {
+  width: 72px;
+  flex-shrink: 0;
+  background: var(--csai-navy);
+  border-right: 1.5px solid #000000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 6px 14px;
+  user-select: none;
+}
+
+.rail-top {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.rail-emblem-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding-bottom: 6px;
+  margin-bottom: 4px;
+  width: 100%;
+}
+
+.rail-emblem-wrap {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 1.25px solid #000000;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+}
+
+.rail-emblem-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.rail-nav-list {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rail-item {
+  width: 100%;
+  padding: 7px 3px 6px;
+  background: transparent;
+  border: 1.2px solid transparent;
+  color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  transition: background-color 100ms ease;
+}
+
+.rail-item:hover:not(.is-active) {
+  background: #184273;
+  border-color: transparent;
+}
+
+.rail-item.is-active {
+  background: #FFFFFF;
+  color: #000000;
+  border: 1.2px solid #000000;
+  box-shadow: inset 3.5px 0 0 var(--zzu-crimson);
+}
+
+.rail-badge {
+  font-family: var(--font-num);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--hi-yellow);
+}
+
+.rail-item.is-active .rail-badge {
+  color: var(--alert-red);
+}
+
+.rail-motto-wrap {
+  width: 100%;
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.rail-motto-img {
+  width: 48px;
+  height: auto;
+  opacity: 0.88;
+  display: block;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Right Main Workspace Column */
+.workspace-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: #FFFFFF;
+}
+
+/* Top Breadcrumb + Live KPI Header */
+.top-header {
+  padding: 9px 18px;
+  border-bottom: 1.4px solid #000000;
+  background: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.top-header-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.btn.menu-btn {
+  display: none;
+}
+
+.breadcrumb-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.kpi-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #000000;
+  padding-left: 12px;
+  border-left: 1.2px solid #000000;
+}
+
+.kpi-num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.kpi-num.is-alert {
+  color: var(--alert-red);
+}
+
+.top-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.header-actor {
+  padding-right: 10px;
+  border-right: 1.2px solid #000000;
+}
+
+.header-link-btn {
+  background: none;
+  border: none;
+  padding: 2px 5px;
+  color: #000000;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.header-link-btn:hover {
+  background: var(--hi-yellow);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Workspace Body */
+.page-content {
+  flex: 1;
+  min-height: 0;
+  padding: 13px 18px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: auto;
+}
+
+/* Bottom Status Bar (Zone Capacities + Sync + DB Square) */
+.status-footer {
+  border-top: 1.2px solid #000000;
+  background: #FFFFFF;
+  padding: 6px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.zone-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.zone-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.zone-chip b {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.zone-sep {
+  color: #000000;
+}
+
+.footer-right-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ==================== Toolbar & Buttons ==================== */
+.table-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 280px;
+  max-width: 100%;
+}
+
+.search-leading {
+  position: absolute;
+  left: 9px;
+  pointer-events: none;
+  display: inline-flex;
+  color: #000000;
+}
+
+.text-input, .select-input {
+  height: 34px;
+  padding: 5px 10px;
+  border: 1.25px solid #000000;
+  background: #FFFFFF;
+  color: #000000;
+  border-radius: 0;
+  outline: none;
+  font-size: 13.5px;
+}
+
+.text-input::placeholder {
+  color: #4B5563;
+}
+
+.text-input:focus, .select-input:focus {
+  border-color: var(--zzu-crimson);
+  box-shadow: inset 0 0 0 0.7px var(--zzu-crimson);
+}
+
+.search-input {
+  width: 100%;
+  padding-left: 30px;
+  padding-right: 28px;
+}
+
+.filter-select {
+  min-width: 124px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn {
+  height: 34px;
+  padding: 0 13px;
+  border: 1.25px solid #000000;
+  background: #FFFFFF;
+  color: #000000;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  border-radius: 0;
+  transition: background-color 100ms ease, transform 80ms ease;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--hi-blue);
+}
+
+.btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--zzu-crimson);
+  color: #FFFFFF;
+  border: 1.3px solid #000000;
+  box-shadow: 2px 2px 0 #000000;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--zzu-crimson-dark);
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 #000000;
+}
+
+.btn-crimson {
+  background: var(--zzu-crimson);
+  color: #FFFFFF;
+  border: 1.3px solid #000000;
+  box-shadow: 2px 2px 0 #000000;
+}
+
+.btn-crimson:hover:not(:disabled) {
+  background: var(--zzu-crimson-dark);
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 #000000;
+}
+
+/* ==================== Data Table (Row-4 · Pure Black + Inline Retention Bar + Direct Actions) ==================== */
+.table-frame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1.6px solid #000000;
+  border-bottom: 1.5px solid #000000;
+  background: #FFFFFF;
+}
+
+.table-scroll {
+  flex: 1;
+  overflow: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  color: #000000;
+}
+
+.data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: #FFFFFF;
+  color: #000000;
+  font-weight: 700;
+  text-align: left;
+  padding: 9px 10px;
+  border-bottom: 1.3px solid #000000;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.data-table thead th.col-actions-head {
+  cursor: default;
+  text-align: right;
+}
+
+.data-table thead th.is-right,
+.data-table tbody td.is-right {
+  text-align: right;
+}
+
+.sort-caret {
+  margin-left: 4px;
+  font-size: 10px;
+}
+
+.data-table tbody tr {
+  border-bottom: 1px solid #CBD5E1;
+  background: #FFFFFF;
+}
+
+.data-table tbody tr.row-is-overdue {
+  background: var(--row-overdue);
+}
+
+.data-table tbody tr.row-is-warn {
+  background: var(--row-warn);
+}
+
+.data-table tbody tr:hover {
+  background: var(--row-hover);
+}
+
+.data-table tbody tr.is-selected {
+  background: var(--row-sel);
+}
+
+.data-table tbody td {
+  padding: 8px 10px;
+  color: #000000;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.data-table tbody td.col-wrap {
+  white-space: normal;
+  min-width: 240px;
+  max-width: 480px;
+}
+
+.cell-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  font-size: 13.5px;
+  letter-spacing: 0.02em;
+}
+
+.cell-strong {
+  font-weight: 700;
+}
+
+.cell-code {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  background: var(--hi-yellow);
+  padding: 1px 6px;
+  border: 1px solid #000000;
+}
+
+.cell-fee-alert {
+  color: var(--alert-red) !important;
+  font-weight: 700;
+}
+
+/* Row-4 Inline Retention Micro-Progress Bar */
+.retention-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ret-track {
+  width: 68px;
+  height: 7.5px;
+  border: 1px solid #000000;
+  background: #FFFFFF;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.ret-fill {
+  height: 100%;
+  display: block;
+}
+
+.ret-fill.is-overdue { background: var(--alert-red); }
+.ret-fill.is-warn { background: #C26A00; }
+.ret-fill.is-ok { background: var(--csai-navy); }
+
+.ret-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.ret-label.is-overdue { color: var(--alert-red); }
+.ret-label.is-warn { color: var(--alert-amber); }
+
+.delegate-tag {
+  margin-left: 5px;
+  padding: 0 4px;
+  border: 1px solid #000000;
+  background: var(--hi-blue);
+  font-size: 11px;
+  font-weight: 700;
+  color: #000000;
+}
+
+/* Row-4 Direct Inline Row Action Buttons */
+.row-actions-cell {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.row-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 25px;
+  padding: 0 9px;
+  margin-left: 5px;
+  border: 1.15px solid #000000;
+  background: #FFFFFF;
+  color: #000000;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.row-btn:hover {
+  background: var(--hi-blue);
+}
+
+.row-btn.is-primary {
+  background: var(--csai-navy);
+  color: #FFFFFF;
+}
+
+.row-btn.is-primary:hover {
+  background: var(--csai-navy-hover);
+}
+
+.row-btn.is-accent {
+  background: var(--zzu-crimson);
+  color: #FFFFFF;
+}
+
+.row-btn.is-accent:hover {
+  background: var(--zzu-crimson-dark);
+}
+
+/* Status badges for non-parcel tables (Students, Slots, Kinds) */
+.status-seal {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid #000000;
+}
+
+.status-seal.is-red {
+  background: #FDE8E8;
+  color: var(--alert-red);
+}
+
+.status-seal.is-amber {
+  background: var(--hi-yellow);
+  color: #000000;
+}
+
+.status-seal.is-ok {
+  background: var(--hi-blue);
+  color: #000000;
+}
+
+.status-text-plain {
+  font-weight: 700;
+  color: #000000;
+}
+
+.table-footer {
+  padding: 6px 10px;
+  border-top: 1px solid #CBD5E1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #000000;
+  background: #FFFFFF;
+}
+
+.table-empty {
+  padding: 46px 20px;
+  text-align: center;
+}
+
+.table-empty-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #000000;
+  margin-bottom: 6px;
+}
+
+.table-empty-help {
+  font-size: 13px;
+  color: #1F2328;
+}
+
+.page-footnote {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #000000;
+  padding: 4px 2px 0;
+}
+
+/* ==================== Analytics Page (Stat-2 · Pure LXGW WenKai MATLAB 4-Side Box) ==================== */
+.analytics-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.analytics-kpi-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 7px 13px;
+  border: 1.4px solid #000000;
+  background: #FFFFFF;
+}
+
+.analytics-kpi-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.analytics-kpi-metrics {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.analytics-kpi-metrics b {
+  font-family: var(--font-num);
+  font-size: 14.5px;
+}
+
+.analytics-kpi-metrics b.is-alert {
+  color: var(--alert-red);
+}
+
+.stat2-grid-top {
+  border: 1.3px solid #000000;
+  background: #FFFFFF;
+  padding: 7px 12px 5px;
+}
+
+.stat2-grid-lower {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 10px;
+}
+
+.stat2-panel {
+  border: 1.3px solid #000000;
+  background: #FFFFFF;
+  padding: 7px 12px 5px;
+}
+
+.stat2-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.stat2-panel-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.stat2-panel-sub {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.stat2-panel-sub.is-active {
+  color: var(--zzu-crimson);
+}
+
+.chart-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+/* ==================== Modal System (Modal-3 · Two-Column Anti-Error Verification Window) ==================== */
+.modal-dialog {
+  padding: 0;
+  border: 1.8px solid #000000;
+  background: #FFFFFF;
+  color: #000000;
+  width: min(500px, 94vw);
+  max-height: 90dvh;
+  box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.22);
+}
+
+.modal-dialog.is-wide {
+  width: min(720px, 95vw);
+}
+
+.modal-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.42);
+}
+
+.modal-card {
+  display: flex;
+  flex-direction: column;
+  max-height: 89dvh;
+  background: #FFFFFF;
+}
+
+.modal-head {
+  padding: 11px 16px;
+  border-bottom: 1.4px solid #000000;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #FFFFFF;
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.icon-close {
+  background: #FFFFFF;
+  border: 1.2px solid #000000;
+  width: 26px;
+  height: 26px;
+  font-size: 18px;
+  line-height: 1;
+  color: #000000;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon-close:hover {
+  background: var(--zzu-crimson);
+  color: #FFFFFF;
+}
+
+.modal-body {
+  padding: 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Modal-3 Two-Column Anti-Error Split */
+.modal3-split {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  border: 1.2px solid #000000;
+}
+
+.modal3-left {
+  background: #F8FAFC;
+  border-right: 1.2px solid #000000;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.modal3-right {
+  background: #FFFFFF;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.modal3-col-tag {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #000000;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #000000;
+  margin-bottom: 2px;
+}
+
+.detail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px dashed #CBD5E1;
+  font-size: 13.5px;
+}
+
+.detail-row-key {
+  font-weight: 700;
+  color: #000000;
+  flex-shrink: 0;
+}
+
+.detail-row-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  font-weight: 700;
+  color: #000000;
+  text-align: right;
+  word-break: break-all;
+}
+
+.highlight-row {
+  margin-top: 4px;
+  padding: 9px 12px;
+  background: var(--hi-yellow);
+  border: 1.25px solid #000000;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.highlight-row-key {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.highlight-row-val {
+  font-family: var(--font-num);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--alert-red);
+}
+
+.highlight-row-val.is-text {
+  font-family: var(--font-main);
+  font-size: 15.5px;
+  color: #000000;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.form-field label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.form-field .req {
+  color: var(--alert-red);
+  margin-left: 3px;
+}
+
+.form-field .text-input,
+.form-field .select-input {
+  width: 100%;
+}
+
+.rate-preview {
+  padding: 7px 10px;
+  background: var(--hi-blue);
+  border: 1px solid #000000;
+  font-size: 13px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.form-tip {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #000000;
+  padding: 8px 10px;
+  background: #FAFBFD;
+  border: 1px solid #000000;
+}
+
+.modal-error {
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--alert-red);
+}
+
+.modal-error:not(:empty) {
+  padding-bottom: 10px;
+}
+
+.modal-foot {
+  padding: 11px 16px;
+  border-top: 1.2px solid #000000;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  background: #FFFFFF;
+}
+
+/* ==================== Drawer & Busy Overlay ==================== */
+.nav-drawer {
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-right: 1.5px solid #000000;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: 240px;
+  background: #FFFFFF;
+}
+
+.nav-drawer-inner {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 14px;
+}
+
+.drawer-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1.4px solid #000000;
+  margin-bottom: 10px;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.drawer-brand img {
+  width: 24px;
+  height: 24px;
+}
+
+.drawer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.drawer-item {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1.1px solid transparent;
+  background: #FFFFFF;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+}
+
+.drawer-item.is-active {
+  background: var(--csai-navy);
+  color: #FFFFFF;
+  border-color: #000000;
+}
+
+.drawer-foot {
+  border-top: 1.2px solid #000000;
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-weight: 700;
+}
+
+.drawer-foot-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.busy-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 999;
+}
+
+.busy-toast {
+  background: #FFFFFF;
+  border: 1.5px solid #000000;
+  padding: 14px 24px;
+  font-weight: 700;
+  min-width: 220px;
+  text-align: center;
+}
+
+.busy-bar {
+  margin-top: 8px;
+  height: 3px;
+  background: var(--zzu-crimson);
+}
+
+/* ==================== Responsive Rules ==================== */
+@media (max-width: 960px) {
+  .nav-rail { display: none; }
+  .btn.menu-btn { display: inline-flex; height: 30px; padding: 0 9px; font-size: 12.5px; }
+  .top-header { padding: 7px 12px; gap: 8px; }
+  .top-header-left { gap: 9px; }
+  .breadcrumb-title { font-size: 13.5px; }
+  .kpi-inline { font-size: 12px; gap: 5px; padding-left: 8px; }
+  .top-header-right { font-size: 12px; gap: 6px; }
+  .header-actor { padding-right: 7px; }
+  .page-content { padding: 9px 12px 8px; }
+  .data-table thead th,
+  .data-table tbody td { padding: 7px 6px; font-size: 12px; }
+  .cell-num { font-size: 11.8px; }
+  .ret-track { width: 42px; height: 7px; }
+  .ret-label { font-size: 11.5px; }
+  .row-btn { height: 23px; padding: 0 6px; margin-left: 3px; font-size: 11.5px; }
+  .status-footer { padding: 5px 12px; font-size: 11.5px; }
+  .stat2-grid-lower { grid-template-columns: 1fr; }
+  .modal3-split { grid-template-columns: 1fr; }
+  .modal3-left { border-right: none; border-bottom: 1.2px solid #000000; }
+}
+
+@media (max-width: 860px) {
+  .login-skyline-bg { display: none; }
+}
