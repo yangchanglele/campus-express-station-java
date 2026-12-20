@@ -170,6 +170,17 @@ public final class WebServer {
         return v == null || v.isBlank() ? fallback : v.strip();
     }
 
+    private static boolean hasNonEmptyQueryParam(String rawQuery, String key) {
+        if (rawQuery == null || rawQuery.isEmpty()) return false;
+        String prefix = key + "=";
+        for (String pair : rawQuery.split("&")) {
+            if (pair.startsWith(prefix) && pair.length() > prefix.length()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void dispatch(HttpExchange ex) throws IOException {
         try {
             addSecurityHeaders(ex.getResponseHeaders());
@@ -468,8 +479,7 @@ public final class WebServer {
         Headers h = ex.getResponseHeaders();
         h.set("Content-Type", mime);
         h.set("ETag", etag);
-        String rawQuery = ex.getRequestURI().getRawQuery();
-        boolean versioned = rawQuery != null && rawQuery.contains("v=");
+        boolean versioned = hasNonEmptyQueryParam(ex.getRequestURI().getRawQuery(), "v");
         boolean cacheableAsset = versioned && (".woff".equals(ext) || ".woff2".equals(ext) || ".png".equals(ext) || ".ico".equals(ext));
         h.set("Cache-Control", cacheableAsset ? "public, max-age=604800" : "no-cache");
 
