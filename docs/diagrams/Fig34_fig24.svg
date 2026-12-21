@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-19T15:47:14.872153</dc:date>
+    <dc:date>2026-12-21T14:41:37.610750</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -775,94 +775,94 @@ z
 " clip-path="url(#pa9b7e5fcd7)"/>
    </g>
    <g id="text_1">
-    <text style="font-weight: 700; font-size: 8.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="20.346799" transform="rotate(-0 243.779528 20.346799)">抽象基类 Chart.paintComponent(Graphics) 固定绘制顺序（final 模板方法）</text>
+    <text style="font-weight: 700; font-size: 8.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="20.194963" transform="rotate(-0 243.779528 20.194963)">抽象基类 Chart.paintComponent(Graphics) 固定绘制顺序（final 模板方法）</text>
    </g>
    <g id="text_2">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="68.740157" y="42.795728" transform="rotate(-0 68.740157 42.795728)">1. 抗锯齿及卡片底框</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="68.740157" y="42.795728" transform="rotate(-0 68.740157 42.795728)">1. 抗锯齿与卡片底框</text>
    </g>
    <g id="text_3">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="68.740157" y="58.529002" transform="rotate(-0 68.740157 58.529002)">开图形及文字抗锯齿</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="68.740157" y="58.525711" transform="rotate(-0 68.740157 58.525711)">开图形与文字抗锯齿</text>
    </g>
    <g id="text_4">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="68.740157" y="72.464286" transform="rotate(-0 68.740157 72.464286)">画圆角白底及浅色顶栏</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="68.740157" y="72.464286" transform="rotate(-0 68.740157 72.464286)">画圆角白底与浅色顶栏</text>
    </g>
    <g id="text_5">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="68.740157" y="86.277269" transform="rotate(-0 68.740157 86.277269)">聚焦态画深蓝焦点外框</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="68.740157" y="86.277269" transform="rotate(-0 68.740157 86.277269)">聚焦态画深蓝焦点外框</text>
    </g>
    <g id="text_6">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="183.543307" y="42.799803" transform="rotate(-0 183.543307 42.799803)">2. 清空热区并查尺寸</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="183.543307" y="42.799803" transform="rotate(-0 183.543307 42.799803)">2. 清空热区并查尺寸</text>
    </g>
    <g id="text_7">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="183.543307" y="58.251493" transform="rotate(-0 183.543307 58.251493)">调用 hits.clear() 重置</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="183.543307" y="58.058991" transform="rotate(-0 183.543307 58.058991)">调用 hits.clear() 重置</text>
    </g>
    <g id="text_8">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="183.543307" y="72.394086" transform="rotate(-0 183.543307 72.394086)">宽&lt;230 或高&lt;125 返回</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="183.543307" y="72.394086" transform="rotate(-0 183.543307 72.394086)">宽&lt;230 或高&lt;125 返回</text>
    </g>
    <g id="text_9">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="183.543307" y="86.277269" transform="rotate(-0 183.543307 86.277269)">避免极窄窗口文字重叠</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="183.543307" y="86.277269" transform="rotate(-0 183.543307 86.277269)">避免极窄窗口文字重叠</text>
    </g>
    <g id="text_10">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="298.346457" y="42.46106" transform="rotate(-0 298.346457 42.46106)">3. 调子类 plot(g,w,h)</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="298.346457" y="42.331267" transform="rotate(-0 298.346457 42.331267)">3. 调子类 plot(g,w,h)</text>
    </g>
    <g id="text_11">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="298.346457" y="58.525163" transform="rotate(-0 298.346457 58.525163)">抽象钩子由子类实现</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="298.346457" y="58.525163" transform="rotate(-0 298.346457 58.525163)">抽象钩子由子类实现</text>
    </g>
    <g id="text_12">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="298.346457" y="72.401216" transform="rotate(-0 298.346457 72.401216)">换算像素坐标绘制图形</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="298.346457" y="72.401216" transform="rotate(-0 298.346457 72.401216)">换算像素坐标绘制图形</text>
    </g>
    <g id="text_13">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="298.346457" y="86.04857" transform="rotate(-0 298.346457 86.04857)">调 hit(…) 登记热区</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="298.346457" y="85.856069" transform="rotate(-0 298.346457 85.856069)">调 hit(…) 登记热区</text>
    </g>
    <g id="text_14">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="413.149606" y="42.769537" transform="rotate(-0 413.149606 42.769537)">4. 画标题及右侧摘要</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="413.149606" y="42.750912" transform="rotate(-0 413.149606 42.750912)">4. 画标题与右侧摘要</text>
    </g>
    <g id="text_15">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="413.149606" y="58.490063" transform="rotate(-0 413.149606 58.490063)">有选中项显当前项文字</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="413.149606" y="58.490063" transform="rotate(-0 413.149606 58.490063)">有选中项显当前项文字</text>
    </g>
    <g id="text_16">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="413.149606" y="72.390247" transform="rotate(-0 413.149606 72.390247)">未选中时显默认汇总值</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="413.149606" y="72.390247" transform="rotate(-0 413.149606 72.390247)">未选中时显默认汇总值</text>
    </g>
    <g id="text_17">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="413.149606" y="86.305239" transform="rotate(-0 413.149606 86.305239)">超宽文本自动截断加 …</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="413.149606" y="86.305239" transform="rotate(-0 413.149606 86.305239)">超宽文本自动截断加 …</text>
    </g>
    <g id="text_18">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="126.831914" transform="rotate(-0 82.204724 126.831914)">Trend extends Chart（折线图）</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="126.831914" transform="rotate(-0 82.204724 126.831914)">Trend extends Chart（折线图）</text>
    </g>
    <g id="text_19">
-    <text style="font-size: 6.82px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="170.135156" transform="rotate(-0 82.204724 170.135156)">步长 max(1,ceil(peak/4))，超 5 取 5 的倍数</text>
+    <text style="font-size: 6.82px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="169.992362" transform="rotate(-0 82.204724 169.992362)">步长 max(1,ceil(peak/4))，超 5 取 5 的倍数</text>
    </g>
    <g id="text_20">
-    <text style="font-size: 6.82px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="187.466988" transform="rotate(-0 82.204724 187.466988)">横轴按 stride = (r − l)/29 取 30 点</text>
+    <text style="font-size: 6.82px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="187.279971" transform="rotate(-0 82.204724 187.279971)">横轴按 stride = (r − l)/29 取 30 点</text>
    </g>
    <g id="text_21">
     <text style="font-size: 6.82px; font-family: 'Times New Roman'; text-anchor: middle" x="82.204724" y="204.167438" transform="rotate(-0 82.204724 204.167438)">y = b − round(days[i](b−t)/(4·step))</text>
    </g>
    <g id="text_22">
-    <text style="font-size: 6.82px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="222.271848" transform="rotate(-0 82.204724 222.271848)">填充折线下方浅蓝底色并画采样圆点</text>
+    <text style="font-size: 6.82px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="222.271848" transform="rotate(-0 82.204724 222.271848)">填充折线下方浅蓝底色并画采样圆点</text>
    </g>
    <g id="text_23">
-    <text style="font-size: 6.82px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="239.566916" transform="rotate(-0 82.204724 239.566916)">每日登记一条纵向矩形带 Hit 热区</text>
+    <text style="font-size: 6.82px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="239.566916" transform="rotate(-0 82.204724 239.566916)">每日登记一条纵向矩形带 Hit 热区</text>
    </g>
    <g id="text_24">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="126.54148" transform="rotate(-0 243.779528 126.54148)">Ranking extends Chart（条形图）</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="126.411687" transform="rotate(-0 243.779528 126.411687)">Ranking extends Chart（条形图）</text>
    </g>
    <g id="text_25">
-    <text style="font-size: 6.82px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="170.233726" transform="rotate(-0 243.779528 170.233726)">满宽基准 max(1, 首名滞留分钟数)</text>
+    <text style="font-size: 6.82px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="170.046709" transform="rotate(-0 243.779528 170.046709)">满宽基准 max(1, 首名滞留分钟数)</text>
    </g>
    <g id="text_26">
-    <text style="font-size: 6.82px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="187.761101" transform="rotate(-0 243.779528 187.761101)">单号过长调 shortCode 留开头和结尾</text>
+    <text style="font-size: 6.82px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="187.761101" transform="rotate(-0 243.779528 187.761101)">单号过长调 shortCode 留开头和结尾</text>
    </g>
    <g id="text_27">
-    <text style="font-size: 6.82px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="204.77218" transform="rotate(-0 243.779528 204.77218)">滞留满 1 分钟时，条宽至少画 4 px</text>
+    <text style="font-size: 6.82px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="204.629386" transform="rotate(-0 243.779528 204.629386)">滞留满 1 分钟时，条宽至少画 4 px</text>
    </g>
    <g id="text_28">
-    <text style="font-size: 6.82px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="222.285701" transform="rotate(-0 243.779528 222.285701)">超期画红色条，免费期内画深蓝色条</text>
+    <text style="font-size: 6.82px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="222.285701" transform="rotate(-0 243.779528 222.285701)">超期画红色条，免费期内画深蓝色条</text>
    </g>
    <g id="text_29">
-    <text style="font-size: 6.82px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="239.576507" transform="rotate(-0 243.779528 239.576507)">每行整宽矩形登记为一个 Hit 热区</text>
+    <text style="font-size: 6.82px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="239.576507" transform="rotate(-0 243.779528 239.576507)">每行整宽矩形登记为一个 Hit 热区</text>
    </g>
    <g id="text_30">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="126.54148" transform="rotate(-0 405.354331 126.54148)">Usage extends Chart（柱状图）</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="126.411687" transform="rotate(-0 405.354331 126.411687)">Usage extends Chart（柱状图）</text>
    </g>
    <g id="text_31">
     <!-- 绘图区高 $\geq 72$ px 画 5 条刻度（否则 3 条） -->
@@ -899,43 +899,43 @@ z
     </g>
    </g>
    <g id="text_32">
-    <text style="font-size: 6.82px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="187.477644" transform="rotate(-0 405.354331 187.477644)">柱高按比例换算，非零占用至少 3 px</text>
+    <text style="font-size: 6.82px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="187.334851" transform="rotate(-0 405.354331 187.334851)">柱高按比例换算，非零占用至少 3 px</text>
    </g>
    <g id="text_33">
-    <text style="font-size: 6.82px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="204.994363" transform="rotate(-0 405.354331 204.994363)">柱顶标百分比，柱底标货区及已占/启用</text>
+    <text style="font-size: 6.82px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="204.994363" transform="rotate(-0 405.354331 204.994363)">柱顶标百分比，柱底标货区与已占/启用</text>
    </g>
    <g id="text_34">
-    <text style="font-size: 6.82px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="222.083765" transform="rotate(-0 405.354331 222.083765)">重写 doLayout 按宽度分页并显翻页钮</text>
+    <text style="font-size: 6.82px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="221.907404" transform="rotate(-0 405.354331 221.907404)">重写 doLayout 按宽度分页并显翻页钮</text>
    </g>
    <g id="text_35">
-    <text style="font-size: 6.82px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="239.324487" transform="rotate(-0 405.354331 239.324487)">支持点击按钮或按 PageUp/Down 翻页</text>
+    <text style="font-size: 6.82px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="239.185423" transform="rotate(-0 405.354331 239.185423)">支持点击按钮或按 PageUp/Down 翻页</text>
    </g>
    <g id="text_36">
-    <text style="font-weight: 700; font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="120.472441" y="275.530232" transform="rotate(-0 120.472441 275.530232)">鼠标悬停及键盘按键共用选中下标 selected</text>
+    <text style="font-weight: 700; font-size: 7.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="120.472441" y="275.530232" transform="rotate(-0 120.472441 275.530232)">鼠标悬停与键盘按键共用选中下标 selected</text>
    </g>
    <g id="text_37">
-    <text style="font-size: 7.05px; font-family: 'LXGW WenKai'; text-anchor: middle" x="120.472441" y="296.052337" transform="rotate(-0 120.472441 296.052337)">鼠标移动 mouseMoved：用 bounds.contains(point) 查找命中项</text>
+    <text style="font-size: 7.05px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="120.472441" y="295.904728" transform="rotate(-0 120.472441 295.904728)">鼠标移动 mouseMoved：用 bounds.contains(point) 查找命中项</text>
    </g>
    <g id="text_38">
-    <text style="font-size: 7.05px; font-family: 'LXGW WenKai'; text-anchor: middle" x="120.472441" y="319.642504" transform="rotate(-0 120.472441 319.642504)">方向键 ←/↑ 前移、→/↓ 后移，Home/End 跳首尾，Esc 清空选中</text>
+    <text style="font-size: 7.05px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="120.472441" y="319.305976" transform="rotate(-0 120.472441 319.305976)">方向键 ←/↑ 前移、→/↓ 后移，Home/End 跳首尾，Esc 清空选中</text>
    </g>
    <g id="text_39">
-    <text style="font-weight: 700; font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="367.086614" y="275.522564" transform="rotate(-0 367.086614 275.522564)">重绘反馈及基类统一读取 Hit 悬浮提示</text>
+    <text style="font-weight: 700; font-size: 7.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="367.086614" y="275.522564" transform="rotate(-0 367.086614 275.522564)">重绘反馈与基类统一读取 Hit 悬浮提示</text>
    </g>
    <g id="text_40">
-    <text style="font-size: 6.98px; font-family: 'LXGW WenKai'; text-anchor: middle" x="367.086614" y="296.011929" transform="rotate(-0 367.086614 296.011929)">select(index) 更新无障碍描述并调 repaint() 刷新高亮及顶栏</text>
+    <text style="font-size: 6.98px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="367.086614" y="295.865786" transform="rotate(-0 367.086614 295.865786)">select(index) 更新无障碍描述并调 repaint() 刷新高亮与顶栏</text>
    </g>
    <g id="text_41">
-    <text style="font-size: 6.98px; font-family: 'LXGW WenKai'; text-anchor: middle" x="367.086614" y="319.352495" transform="rotate(-0 367.086614 319.352495)">Chart.getToolTipText() 读取各图登记的 Hit 返回对应悬浮提示</text>
+    <text style="font-size: 6.98px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="367.086614" y="319.210169" transform="rotate(-0 367.086614 319.210169)">Chart.getToolTipText() 读取各图登记的 Hit 返回对应悬浮提示</text>
    </g>
    <g id="text_42">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="133.78189" y="352.063928" transform="rotate(-0 133.78189 352.063928)">基类固定模板</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="133.78189" y="352.063928" transform="rotate(-0 133.78189 352.063928)">基类固定模板</text>
    </g>
    <g id="text_43">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="216.454331" y="351.833178" transform="rotate(-0 216.454331 351.833178)">抽象钩子 plot()</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="216.454331" y="351.684522" transform="rotate(-0 216.454331 351.684522)">抽象钩子 plot()</text>
    </g>
    <g id="text_44">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="312.488189" y="352.010678" transform="rotate(-0 312.488189 352.010678)">具体子类 / 交互</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="312.488189" y="352.010678" transform="rotate(-0 312.488189 352.010678)">具体子类 / 交互</text>
    </g>
   </g>
  </g>

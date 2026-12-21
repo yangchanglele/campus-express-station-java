@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-19T15:47:17.167588</dc:date>
+    <dc:date>2026-12-21T14:41:39.881451</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -918,106 +918,106 @@ z
 " clip-path="url(#p7fa9c1aa1e)" style="fill: none; stroke: #000000; stroke-width: 0.6; stroke-linejoin: miter"/>
    </g>
    <g id="text_1">
-    <text style="font-weight: 700; font-size: 8.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="18.908351" transform="rotate(-0 243.779528 18.908351)">(a) 腾讯云 MySQL 接入鉴权、TLS 加密隧道及空实例自动建库链路（CloudConfig · Bootstrap）</text>
+    <text style="font-weight: 700; font-size: 8.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="18.761137" transform="rotate(-0 243.779528 18.761137)">(a) 腾讯云 MySQL 接入鉴权、TLS 加密隧道与空实例自动建库链路（CloudConfig · Bootstrap）</text>
    </g>
    <g id="text_2">
-    <text style="font-weight: 700; font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="68.031496" y="44.73092" transform="rotate(-0 68.031496 44.73092)">1. 凭据注入及清理</text>
+    <text style="font-weight: 700; font-size: 7.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="68.031496" y="44.674295" transform="rotate(-0 68.031496 44.674295)">1. 凭据注入与清理</text>
    </g>
    <g id="text_3">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="68.031496" y="68.614049" transform="rotate(-0 68.031496 68.614049)">环境变量或弹窗读密码</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="68.031496" y="68.614049" transform="rotate(-0 68.031496 68.614049)">环境变量或弹窗读密码</text>
    </g>
    <g id="text_4">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="68.031496" y="98.106117" transform="rotate(-0 68.031496 98.106117)">char[] 清零 · 不落盘</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="68.031496" y="97.938295" transform="rotate(-0 68.031496 97.938295)">char[] 清零 · 不落盘</text>
    </g>
    <g id="text_5">
-    <text style="font-weight: 700; font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="184.251969" y="44.658959" transform="rotate(-0 184.251969 44.658959)">2. TLS 及超时隧道</text>
+    <text style="font-weight: 700; font-size: 7.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="184.251969" y="44.61767" transform="rotate(-0 184.251969 44.61767)">2. TLS 与超时隧道</text>
    </g>
    <g id="text_6">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="184.251969" y="68.37164" transform="rotate(-0 184.251969 68.37164)">默认 VERIFY_IDENTITY</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="184.251969" y="68.182977" transform="rotate(-0 184.251969 68.182977)">默认 VERIFY_IDENTITY</text>
    </g>
    <g id="text_7">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="184.251969" y="98.242678" transform="rotate(-0 184.251969 98.242678)">7s 连接 / 20s 读写超时</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="184.251969" y="98.242678" transform="rotate(-0 184.251969 98.242678)">7s 连接 / 20s 读写超时</text>
    </g>
    <g id="text_8">
-    <text style="font-weight: 700; font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="300.472441" y="44.595256" transform="rotate(-0 300.472441 44.595256)">3. 1049 自动建库</text>
+    <text style="font-weight: 700; font-size: 7.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="300.472441" y="44.595256" transform="rotate(-0 300.472441 44.595256)">3. 1049 自动建库</text>
    </g>
    <g id="text_9">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="300.472441" y="68.438001" transform="rotate(-0 300.472441 68.438001)">utf8mb4_bin 专用库</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="300.472441" y="68.249338" transform="rotate(-0 300.472441 68.249338)">utf8mb4_bin 专用库</text>
    </g>
    <g id="text_10">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="300.472441" y="98.281617" transform="rotate(-0 300.472441 98.281617)">1045 失败阻断不退本地</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="300.472441" y="98.281617" transform="rotate(-0 300.472441 98.281617)">1045 失败阻断不退本地</text>
    </g>
    <g id="text_11">
-    <text style="font-weight: 700; font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="416.692913" y="44.644803" transform="rotate(-0 416.692913 44.644803)">4. DDL 及初始台账</text>
+    <text style="font-weight: 700; font-size: 7.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="416.692913" y="44.644803" transform="rotate(-0 416.692913 44.644803)">4. DDL 与初始台账</text>
    </g>
    <g id="text_12">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="416.692913" y="68.68041" transform="rotate(-0 416.692913 68.68041)">先建 7 表防隐式提交</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="416.692913" y="68.68041" transform="rotate(-0 416.692913 68.68041)">先建 7 表防隐式提交</text>
    </g>
    <g id="text_13">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="416.692913" y="98.316717" transform="rotate(-0 416.692913 98.316717)">单事务写标记及 196 单</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="416.692913" y="98.316717" transform="rotate(-0 416.692913 98.316717)">单事务写标记与 196 单</text>
    </g>
    <g id="text_14">
-    <text style="font-weight: 700; font-size: 8.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="150.795293" transform="rotate(-0 243.779528 150.795293)">(b) 多终端跨网并发读写链路、远端协调行锁串行化及异常分级容错（StationFrame · StationService）</text>
+    <text style="font-weight: 700; font-size: 8.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="150.646758" transform="rotate(-0 243.779528 150.646758)">(b) 多终端跨网并发读写链路、远端协调行锁串行化与异常分级容错（StationFrame · StationService）</text>
    </g>
    <g id="text_15">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="73.700787" y="176.013598" transform="rotate(-0 73.700787 176.013598)">站务端工作台（多机）</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="73.700787" y="176.013598" transform="rotate(-0 73.700787 176.013598)">站务端工作台（多机）</text>
    </g>
    <g id="text_16">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="73.700787" y="195.527253" transform="rotate(-0 73.700787 195.527253)">入库上架 · 核验出库 · 资料维护</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="73.700787" y="195.527253" transform="rotate(-0 73.700787 195.527253)">入库上架 · 核验出库 · 资料维护</text>
    </g>
    <g id="text_17">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="73.700787" y="216.796361" transform="rotate(-0 73.700787 216.796361)">两步 SwingWorker 及 epoch 防护</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="73.700787" y="216.654646" transform="rotate(-0 73.700787 216.654646)">两步 SwingWorker 与 epoch 防护</text>
    </g>
    <g id="text_18">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="73.700787" y="249.662003" transform="rotate(-0 73.700787 249.662003)">学生端客户端（共享）</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="73.700787" y="249.662003" transform="rotate(-0 73.700787 249.662003)">学生端客户端（共享）</text>
    </g>
    <g id="text_19">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="73.700787" y="269.259532" transform="rotate(-0 73.700787 269.259532)">本人包裹通知 · 委托改派及撤销</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="73.700787" y="269.249216" transform="rotate(-0 73.700787 269.249216)">本人包裹通知 · 委托改派与撤销</text>
    </g>
    <g id="text_20">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="73.700787" y="290.750715" transform="rotate(-0 73.700787 290.750715)">受托同学实时读取六位取件码</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="73.700787" y="290.750715" transform="rotate(-0 73.700787 290.750715)">受托同学实时读取六位取件码</text>
    </g>
    <g id="text_21">
-    <text style="font-weight: 700; font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.070866" y="176.042684" transform="rotate(-0 243.070866 176.042684)">云端写事务链路（READ COMMITTED）</text>
+    <text style="font-weight: 700; font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.070866" y="176.042684" transform="rotate(-0 243.070866 176.042684)">云端写事务链路（READ COMMITTED）</text>
    </g>
    <g id="text_22">
-    <text style="font-size: 7px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.070866" y="195.310542" transform="rotate(-0 243.070866 195.310542)">FOR UPDATE 锁远端 station_lock(id=1)</text>
+    <text style="font-size: 7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.070866" y="195.122417" transform="rotate(-0 243.070866 195.122417)">FOR UPDATE 锁远端 station_lock(id=1)</text>
    </g>
    <g id="text_23">
-    <text style="font-size: 7px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.070866" y="216.923849" transform="rotate(-0 243.070866 216.923849)">串行选位/换码/核销 + live_* 唯一约束</text>
+    <text style="font-size: 7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.070866" y="216.735724" transform="rotate(-0 243.070866 216.735724)">串行选位/换码/核销 + live_* 唯一约束</text>
    </g>
    <g id="text_24">
-    <text style="font-weight: 700; font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.070866" y="249.772769" transform="rotate(-0 243.070866 249.772769)">分角色快照读取及跨网异常容错</text>
+    <text style="font-weight: 700; font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.070866" y="249.772769" transform="rotate(-0 243.070866 249.772769)">分角色快照读取与跨网异常容错</text>
    </g>
    <g id="text_25">
-    <text style="font-size: 7px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.070866" y="269.323048" transform="rotate(-0 243.070866 269.323048)">REPEATABLE READ · 裁剪表及隐他人手机</text>
+    <text style="font-size: 7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.070866" y="269.302267" transform="rotate(-0 243.070866 269.302267)">REPEATABLE READ · 裁剪表与隐他人手机</text>
    </g>
    <g id="text_26">
-    <text style="font-size: 7px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.070866" y="290.813855" transform="rotate(-0 243.070866 290.813855)">SQLState 23 / 40 / 08 回滚及断网重核</text>
+    <text style="font-size: 7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.070866" y="290.461121" transform="rotate(-0 243.070866 290.461121)">SQLState 23 / 40 / 08 回滚与断网重核</text>
    </g>
    <g id="text_27">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="411.732283" y="166.841757" transform="rotate(-0 411.732283 166.841757)">腾讯云 MySQL</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="411.732283" y="166.671222" transform="rotate(-0 411.732283 166.671222)">腾讯云 MySQL</text>
    </g>
    <g id="text_28">
     <text style="font-size: 7.05px; font-family: 'Times New Roman'; text-anchor: middle" x="411.732283" y="227.891767" transform="rotate(-0 411.732283 227.891767)">campus_station_oo</text>
    </g>
    <g id="text_29">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="411.732283" y="249.665495" transform="rotate(-0 411.732283 249.665495)">跨实例重连核验</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="411.732283" y="249.665495" transform="rotate(-0 411.732283 249.665495)">跨实例重连核验</text>
    </g>
    <g id="text_30">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="411.732283" y="269.245415" transform="rotate(-0 411.732283 269.245415)">独立新实例跨网重连复查</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="411.732283" y="269.245415" transform="rotate(-0 411.732283 269.245415)">独立新实例跨网重连复查</text>
    </g>
    <g id="text_31">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="411.732283" y="290.848449" transform="rotate(-0 411.732283 290.848449)">197 单 · 27 日志 · 31 通知</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="411.732283" y="290.848449" transform="rotate(-0 411.732283 290.848449)">197 单 · 27 日志 · 31 通知</text>
    </g>
    <g id="text_32">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="130.175984" y="329.900442" transform="rotate(-0 130.175984 329.900442)">客户端 / TLS 接入</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="130.175984" y="329.900442" transform="rotate(-0 130.175984 329.900442)">客户端 / TLS 接入</text>
    </g>
    <g id="text_33">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="233.421654" y="329.929286" transform="rotate(-0 233.421654 329.929286)">云端读写事务</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="233.421654" y="329.929286" transform="rotate(-0 233.421654 329.929286)">云端读写事务</text>
    </g>
    <g id="text_34">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="316.094094" y="330.003614" transform="rotate(-0 316.094094 330.003614)">建表 / 重连核验</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="316.094094" y="330.003614" transform="rotate(-0 316.094094 330.003614)">建表 / 重连核验</text>
    </g>
   </g>
  </g>

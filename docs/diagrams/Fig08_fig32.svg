@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-19T15:47:24.193888</dc:date>
+    <dc:date>2026-12-21T14:37:17.123686</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -479,13 +479,13 @@ z
 " clip-path="url(#p3aada5e8bc)"/>
    </g>
    <g id="text_1">
-    <text style="font-weight: 700; font-size: 8.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="151.653543" y="20.207339" transform="rotate(-0 151.653543 20.207339)">四层单向依赖架构及职责边界</text>
+    <text style="font-weight: 700; font-size: 8.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="151.653543" y="20.207339" transform="rotate(-0 151.653543 20.207339)">四层单向依赖架构与职责边界</text>
    </g>
    <g id="text_2">
-    <text style="font-weight: 700; font-size: 8.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="399.685039" y="20.146589" transform="rotate(-0 399.685039 20.146589)">落地的软件工程设计原则</text>
+    <text style="font-weight: 700; font-size: 8.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="399.685039" y="20.146589" transform="rotate(-0 399.685039 20.146589)">落地的软件工程设计原则</text>
    </g>
    <g id="text_3">
-    <text style="font-weight: 700; font-size: 8px; font-family: 'LXGW WenKai'; text-anchor: middle" x="43.228346" y="57.365197" transform="rotate(-0 43.228346 57.365197)">表现交互层</text>
+    <text style="font-weight: 700; font-size: 8px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="43.228346" y="57.365197" transform="rotate(-0 43.228346 57.365197)">表现交互层</text>
    </g>
    <g id="text_4">
     <text style="font-size: 7.15px; font-family: 'Times New Roman'; text-anchor: middle" x="43.228346" y="73.144044" transform="rotate(-0 43.228346 73.144044)">Swing / Web</text>
@@ -494,19 +494,19 @@ z
     <text style="font-weight: 700; font-size: 7.2px; font-family: 'Times New Roman'; text-anchor: middle" x="186.377953" y="56.088509" transform="rotate(-0 186.377953 56.088509)">StationFrame · StationTable&lt;T&gt; · AnalyticsPanel · Web UI</text>
    </g>
    <g id="text_6">
-    <text style="font-size: 7.05px; font-family: 'LXGW WenKai'; text-anchor: middle" x="186.377953" y="73.721016" transform="rotate(-0 186.377953 73.721016)">仅消费只读 Snapshot 及异步派发，零 java.sql 导入</text>
+    <text style="font-size: 7.05px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="186.377953" y="73.580567" transform="rotate(-0 186.377953 73.580567)">仅消费只读 Snapshot 与异步派发，零 java.sql 导入</text>
    </g>
    <g id="text_7">
-    <text style="font-weight: 700; font-size: 7.6px; font-family: 'LXGW WenKai'; text-anchor: middle" x="399.685039" y="48.959724" transform="rotate(-0 399.685039 48.959724)">关注点分离（SoC）及复用</text>
+    <text style="font-weight: 700; font-size: 7.6px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="399.685039" y="48.944287" transform="rotate(-0 399.685039 48.944287)">关注点分离（SoC）与复用</text>
    </g>
    <g id="text_8">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="399.685039" y="74.534922" transform="rotate(-0 399.685039 74.534922)">界面同数据零耦合 · 泛型/模板复用</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="399.685039" y="74.534922" transform="rotate(-0 399.685039 74.534922)">界面同数据零耦合 · 泛型/模板复用</text>
    </g>
    <g id="text_9">
-    <text style="font-size: 7.05px; font-family: 'LXGW WenKai'; text-anchor: start" x="108.283465" y="98.396203" transform="rotate(-0 108.283465 98.396203)">异步派发请求 / 返回只读 Snapshot</text>
+    <text style="font-size: 7.05px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="108.283465" y="98.248594" transform="rotate(-0 108.283465 98.248594)">异步派发请求 / 返回只读 Snapshot</text>
    </g>
    <g id="text_10">
-    <text style="font-weight: 700; font-size: 8px; font-family: 'LXGW WenKai'; text-anchor: middle" x="43.228346" y="124.17096" transform="rotate(-0 43.228346 124.17096)">应用服务层</text>
+    <text style="font-weight: 700; font-size: 8px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="43.228346" y="124.17096" transform="rotate(-0 43.228346 124.17096)">应用服务层</text>
    </g>
    <g id="text_11">
     <text style="font-size: 7.15px; font-family: 'Times New Roman'; text-anchor: middle" x="43.228346" y="140.758916" transform="rotate(-0 43.228346 140.758916)">StationService</text>
@@ -515,61 +515,61 @@ z
     <text style="font-weight: 700; font-size: 7.2px; font-family: 'Times New Roman'; text-anchor: middle" x="186.377953" y="122.986147" transform="rotate(-0 186.377953 122.986147)">StationService · Passwords · WeakReference · station_lock</text>
    </g>
    <g id="text_13">
-    <text style="font-size: 7.05px; font-family: 'LXGW WenKai'; text-anchor: middle" x="186.377953" y="140.900654" transform="rotate(-0 186.377953 140.900654)">统一收口角色复核、跨表写事务编排及异常回滚</text>
+    <text style="font-size: 7.05px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="186.377953" y="140.900654" transform="rotate(-0 186.377953 140.900654)">统一收口角色复核、跨表写事务编排与异常回滚</text>
    </g>
    <g id="text_14">
-    <text style="font-weight: 700; font-size: 7.6px; font-family: 'LXGW WenKai'; text-anchor: middle" x="399.685039" y="115.8538" transform="rotate(-0 399.685039 115.8538)">单一职责（SRP）及事务边界</text>
+    <text style="font-weight: 700; font-size: 7.6px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="399.685039" y="115.8538" transform="rotate(-0 399.685039 115.8538)">单一职责（SRP）与事务边界</text>
    </g>
    <g id="text_15">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="399.685039" y="141.446427" transform="rotate(-0 399.685039 141.446427)">写事务集中收口 · 行锁串行防竞态</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="399.685039" y="141.446427" transform="rotate(-0 399.685039 141.446427)">写事务集中收口 · 行锁串行防竞态</text>
    </g>
    <g id="text_16">
-    <text style="font-size: 7.05px; font-family: 'LXGW WenKai'; text-anchor: start" x="108.283465" y="165.562071" transform="rotate(-0 108.283465 165.562071)">多态委派策略接口 / 构造不可变 record</text>
+    <text style="font-size: 7.05px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="108.283465" y="165.562071" transform="rotate(-0 108.283465 165.562071)">多态委派策略接口 / 构造不可变 record</text>
    </g>
    <g id="text_17">
-    <text style="font-weight: 700; font-size: 8px; font-family: 'LXGW WenKai'; text-anchor: middle" x="43.228346" y="191.100472" transform="rotate(-0 43.228346 191.100472)">领域策略层</text>
+    <text style="font-weight: 700; font-size: 8px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="43.228346" y="191.100472" transform="rotate(-0 43.228346 191.100472)">领域策略层</text>
    </g>
    <g id="text_18">
-    <text style="font-size: 7.15px; font-family: 'LXGW WenKai'; text-anchor: middle" x="43.228346" y="207.762686" transform="rotate(-0 43.228346 207.762686)">纯内存核心</text>
+    <text style="font-size: 7.15px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="43.228346" y="207.762686" transform="rotate(-0 43.228346 207.762686)">纯内存核心</text>
    </g>
    <g id="text_19">
     <text style="font-weight: 700; font-size: 7.2px; font-family: 'Times New Roman'; text-anchor: middle" x="186.377953" y="189.883785" transform="rotate(-0 186.377953 189.883785)">Models (7 record) · SlotStrategy · FeePolicy · CappedDayFee</text>
    </g>
    <g id="text_20">
-    <text style="font-size: 7.05px; font-family: 'LXGW WenKai'; text-anchor: middle" x="186.377953" y="207.748721" transform="rotate(-0 186.377953 207.748721)">单对象判断内聚实体 · 策略构造器注入 · 脱离库 24 项单测</text>
+    <text style="font-size: 7.05px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="186.377953" y="207.748721" transform="rotate(-0 186.377953 207.748721)">单对象判断内聚实体 · 策略构造器注入 · 脱离库 24 项单测</text>
    </g>
    <g id="text_21">
-    <text style="font-weight: 700; font-size: 7.6px; font-family: 'LXGW WenKai'; text-anchor: middle" x="399.685039" y="182.713437" transform="rotate(-0 399.685039 182.713437)">依赖倒置（DIP）及开闭原则</text>
+    <text style="font-weight: 700; font-size: 7.6px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="399.685039" y="182.713437" transform="rotate(-0 399.685039 182.713437)">依赖倒置（DIP）与开闭原则</text>
    </g>
    <g id="text_22">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="399.685039" y="208.351276" transform="rotate(-0 399.685039 208.351276)">依赖接口 · 装饰器扩展免改旧调用</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="399.685039" y="208.351276" transform="rotate(-0 399.685039 208.351276)">依赖接口 · 装饰器扩展免改旧调用</text>
    </g>
    <g id="text_23">
-    <text style="font-size: 7.05px; font-family: 'LXGW WenKai'; text-anchor: start" x="108.283465" y="232.413443" transform="rotate(-0 108.283465 232.413443)">复用事务 Connection / 参数化行映射</text>
+    <text style="font-size: 7.05px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="108.283465" y="232.413443" transform="rotate(-0 108.283465 232.413443)">复用事务 Connection / 参数化行映射</text>
    </g>
    <g id="text_24">
-    <text style="font-weight: 700; font-size: 8px; font-family: 'LXGW WenKai'; text-anchor: middle" x="43.228346" y="257.993735" transform="rotate(-0 43.228346 257.993735)">持久基础层</text>
+    <text style="font-weight: 700; font-size: 8px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="43.228346" y="257.993735" transform="rotate(-0 43.228346 257.993735)">持久基础层</text>
    </g>
    <g id="text_25">
-    <text style="font-size: 7.15px; font-family: 'LXGW WenKai'; text-anchor: middle" x="43.228346" y="274.717859" transform="rotate(-0 43.228346 274.717859)">JDBC 双引擎</text>
+    <text style="font-size: 7.15px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="43.228346" y="274.717859" transform="rotate(-0 43.228346 274.717859)">JDBC 双引擎</text>
    </g>
    <g id="text_26">
     <text style="font-weight: 700; font-size: 7.2px; font-family: 'Times New Roman'; text-anchor: middle" x="186.377953" y="256.781423" transform="rotate(-0 186.377953 256.781423)">Db · Sql (Mapper&lt;T&gt;) · Bootstrap · CloudConfig (TLS)</text>
    </g>
    <g id="text_27">
-    <text style="font-size: 7.05px; font-family: 'LXGW WenKai'; text-anchor: middle" x="186.377953" y="274.473414" transform="rotate(-0 186.377953 274.473414)">参数化 SQL 共用 7 表 · live_* 可空唯一列及双向 CHECK 兜底</text>
+    <text style="font-size: 7.05px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="186.377953" y="274.283945" transform="rotate(-0 186.377953 274.283945)">参数化 SQL 共用 7 表 · live_* 可空唯一列与双向 CHECK 兜底</text>
    </g>
    <g id="text_28">
-    <text style="font-weight: 700; font-size: 7.6px; font-family: 'LXGW WenKai'; text-anchor: middle" x="399.685039" y="249.614638" transform="rotate(-0 399.685039 249.614638)">契约防线（DbC）及不可变性</text>
+    <text style="font-weight: 700; font-size: 7.6px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="399.685039" y="249.602763" transform="rotate(-0 399.685039 249.602763)">契约防线（DbC）与不可变性</text>
    </g>
    <g id="text_29">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="399.685039" y="275.277202" transform="rotate(-0 399.685039 275.277202)">record 冻结 · 表约束同锁双保险</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="399.685039" y="275.277202" transform="rotate(-0 399.685039 275.277202)">record 冻结 · 表约束同锁双保险</text>
    </g>
    <g id="text_30">
-    <text style="font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: start" x="51.023622" y="314.501188" transform="rotate(-0 51.023622 314.501188)">单向层间依赖</text>
+    <text style="font-size: 7.3px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="51.023622" y="314.501188" transform="rotate(-0 51.023622 314.501188)">单向层间依赖</text>
    </g>
    <g id="text_31">
-    <text style="font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: start" x="294.80315" y="314.380852" transform="rotate(-0 294.80315 314.380852)">工程原则映射</text>
+    <text style="font-size: 7.3px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="294.80315" y="314.380852" transform="rotate(-0 294.80315 314.380852)">工程原则映射</text>
    </g>
   </g>
  </g>

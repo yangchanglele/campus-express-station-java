@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-19T15:34:46.305754</dc:date>
+    <dc:date>2026-12-21T14:41:14.944516</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -416,10 +416,10 @@ z
     </g>
    </g>
    <g id="text_8">
-    <text style="font-size: 7.85px; font-family: 'LXGW WenKai'; text-anchor: start" x="31.181102" y="111.113144" transform="rotate(-0 31.181102 111.113144)">连续 24 小时计费周期示意</text>
+    <text style="font-size: 7.85px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="31.181102" y="111.113144" transform="rotate(-0 31.181102 111.113144)">连续 24 小时计费周期示意</text>
    </g>
    <g id="text_9">
-    <text style="font-weight: 700; font-size: 8.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="122.598425" y="149.285217" transform="rotate(-0 122.598425 149.285217)">运单 T01 入库费率快照示例</text>
+    <text style="font-weight: 700; font-size: 8.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="122.598425" y="149.285217" transform="rotate(-0 122.598425 149.285217)">运单 T01 入库费率快照示例</text>
    </g>
    <g id="text_10">
     <!-- 入库时保存标准：免费 $2\mathrm{h}$，日费率 $d = 125$ 分/天 -->
@@ -525,7 +525,7 @@ z
     </g>
    </g>
    <g id="text_14">
-    <text style="font-weight: 700; font-size: 8.15px; font-family: 'LXGW WenKai'; text-anchor: start" x="22.677165" y="246.081016" transform="rotate(-0 22.677165 246.081016)">仍按入库时保存标准结算</text>
+    <text style="font-weight: 700; font-size: 8.15px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="22.677165" y="246.081016" transform="rotate(-0 22.677165 246.081016)">仍按入库时保存标准结算</text>
    </g>
    <g id="text_15">
     <!-- $2 \times 125 = 250$ 分（$2.50$ 元） -->
@@ -554,7 +554,7 @@ z
     </g>
    </g>
    <g id="text_16">
-    <text style="font-weight: 700; font-size: 8.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="364.96063" y="149.293185" transform="rotate(-0 364.96063 149.293185)">周期边界测试点（断言 #02–05）</text>
+    <text style="font-weight: 700; font-size: 8.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="364.96063" y="149.293185" transform="rotate(-0 364.96063 149.293185)">周期边界测试点（断言 #02–05）</text>
    </g>
    <g id="text_17">
     <!-- $\Delta t = 0$（恰达免费截止时刻） -->

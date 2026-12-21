@@ -1,6 +1,6 @@
 /* ============================================================================
  * 校园快递驿站系统 · 现代郑大纯白顶刊工程工作台 (UI-3 + Nav-3 + Row-4 + Stat-2 + Modal-3 + Login-1A)
- * 设计铁律：100% #000000 纯黑霞鹜文楷 + Times New Roman 数学数字 + Consolas 等宽编号
+ * 设计铁律：100% #000000 纯黑霞鹜文楷 + Times New Roman 英文数字（全站统一纯黑高对比）
  * 彻底禁用 AI 浅灰字、宣纸土黄底、模糊阴影与浮夸渐变
  * ============================================================================ */
 
@@ -44,7 +44,6 @@
   --surface-subtle: #F7F9FB;
   --ink: #000000;
   --ink-strong: #000000;
-  --ink-sub: #1F2328;
 
   --zzu-crimson: #880000;
   --zzu-crimson-dark: #630000;
@@ -223,17 +222,16 @@ button, input, select, textarea {
   overflow: hidden;
 }
 
-/* Official ZZU Campus Skyline: anchored cleanly at bottom-right wing so Bell Tower (68.9%-78.1%) stands 100% UNOBSTRUCTED right of the centered card! */
+/* Ultra-HD Pure-Vector ZZU Campus Skyline SVG: full-width precision architectural drafting behind centered card; Bell Tower (70.2%-76.4%) stands 100% unobstructed on right wing */
 .login-skyline-bg {
   position: absolute;
   bottom: 0;
-  left: 7%;
-  width: 95%;
-  max-height: 76%;
+  left: 0;
+  width: 100%;
+  max-height: 82%;
   object-fit: contain;
   object-position: bottom center;
-  opacity: 0.88;
-  filter: contrast(1.22);
+  opacity: 0.46;
   pointer-events: none;
   z-index: 1;
   user-select: none;
@@ -293,13 +291,30 @@ button, input, select, textarea {
   color: #000000;
   font-family: var(--font-mono);
   font-size: 14px;
+  font-weight: 700;
   outline: none;
   border-radius: 0;
 }
 
+.login-box-input:autofill,
+.login-box-input:-webkit-autofill,
+.login-box-input:-webkit-autofill:hover,
+.login-box-input:-webkit-autofill:focus,
+.text-input:autofill,
+.text-input:-webkit-autofill,
+.text-input:-webkit-autofill:hover,
+.text-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #000000;
+  -webkit-box-shadow: 0 0 0 1000px #FFFFFF inset;
+  box-shadow: 0 0 0 1000px #FFFFFF inset;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
 .login-box-input::placeholder {
   font-family: var(--font-main);
-  color: #4B5563;
+  font-weight: 400;
+  color: #000000;
+  opacity: 1;
   font-size: 13px;
 }
 
@@ -536,7 +551,7 @@ button, input, select, textarea {
 .rail-motto-img {
   width: 48px;
   height: auto;
-  opacity: 0.88;
+  opacity: 1;
   display: block;
   user-select: none;
   pointer-events: none;
@@ -731,7 +746,9 @@ button, input, select, textarea {
 }
 
 .text-input::placeholder {
-  color: #4B5563;
+  color: #000000;
+  opacity: 1;
+  font-weight: 400;
 }
 
 .text-input:focus, .select-input:focus {
@@ -1068,7 +1085,7 @@ button, input, select, textarea {
 
 .table-empty-help {
   font-size: 13px;
-  color: #1F2328;
+  color: #000000;
 }
 
 .page-footnote {

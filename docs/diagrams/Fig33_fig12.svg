@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-19T15:34:51.369087</dc:date>
+    <dc:date>2026-12-21T14:41:19.992798</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -548,7 +548,7 @@ z
 " clip-path="url(#p8f7d4e3e30)" style="fill: #cbe6e0; stroke: #000000; stroke-width: 0.6; stroke-linejoin: miter"/>
    </g>
    <g id="text_1">
-    <text style="font-weight: 700; font-size: 8.2px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="19.652374" transform="rotate(-0 243.779528 19.652374)">Models.Snapshot  ·  同一次刷新读出的只读页面快照</text>
+    <text style="font-weight: 700; font-size: 8.2px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="19.50503" transform="rotate(-0 243.779528 19.50503)">Models.Snapshot  ·  同一次刷新读出的只读页面快照</text>
    </g>
    <g id="text_2">
     <!-- 快照时间 now()  ·  包裹列表 parcels() ($P$ 条)  ·  货位列表 slots() ($S$ 个) -->
@@ -616,10 +616,10 @@ z
     </g>
    </g>
    <g id="text_3">
-    <text style="font-weight: 700; font-size: 7.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="162.992126" y="70.359731" transform="rotate(-0 162.992126 70.359731)">单次遍历 parcels() 并排列待取包裹</text>
+    <text style="font-weight: 700; font-size: 7.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="162.992126" y="70.216879" transform="rotate(-0 162.992126 70.216879)">单次遍历 parcels() 并排列待取包裹</text>
    </g>
    <g id="text_4">
-    <!-- 两个并列 if：累加 30 天入库数组；收集待取 waiting（$W$ 件排序）及已占货位 -->
+    <!-- 两个并列 if：累加 30 天入库数组；收集待取 waiting（$W$ 件排序）与已占货位 -->
     <g transform="translate(37.784126 89.22189)">
      <text>
       <tspan x="0" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">两</tspan>
@@ -660,7 +660,7 @@ z
       <tspan x="192.448105" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">排</tspan>
       <tspan x="199.635712" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">序</tspan>
       <tspan x="206.823318" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">）</tspan>
-      <tspan x="214.010925" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">及</tspan>
+      <tspan x="214.010925" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">与</tspan>
       <tspan x="221.198532" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">已</tspan>
       <tspan x="228.386139" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">占</tspan>
       <tspan x="235.573746" y="-0.046875" style="font-size: 7.2px; font-family: 'LXGW WenKai'">货</tspan>
@@ -670,7 +670,7 @@ z
     </g>
    </g>
    <g id="text_5">
-    <text style="font-weight: 700; font-size: 7.85px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="70.342211" transform="rotate(-0 405.354331 70.342211)">遍历 slots() 汇总各区</text>
+    <text style="font-weight: 700; font-size: 7.85px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="70.204223" transform="rotate(-0 405.354331 70.204223)">遍历 slots() 汇总各区</text>
    </g>
    <g id="text_6">
     <!-- 按启用货位统计各区 $(u(z), c(z))$ -->
@@ -701,7 +701,7 @@ z
     </g>
    </g>
    <g id="text_7">
-    <text style="font-weight: 700; font-size: 7.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="131.387839" transform="rotate(-0 82.204724 131.387839)">近 30 天入库量数组</text>
+    <text style="font-weight: 700; font-size: 7.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="131.387839" transform="rotate(-0 82.204724 131.387839)">近 30 天入库量数组</text>
    </g>
    <g id="text_8">
     <!-- 日期区间 $[\mathrm{today}-29,\ \mathrm{today}]$ -->
@@ -732,7 +732,7 @@ z
     </g>
    </g>
    <g id="text_9">
-    <text style="font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="166.015663" transform="rotate(-0 82.204724 166.015663)">已出库历史件也按到站日计入</text>
+    <text style="font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="166.015663" transform="rotate(-0 82.204724 166.015663)">已出库历史件也按到站日计入</text>
    </g>
    <g id="text_10">
     <!-- 当天无入库则保留初始值 $0$ -->
@@ -755,10 +755,10 @@ z
     </g>
    </g>
    <g id="text_11">
-    <text style="font-weight: 700; font-size: 7.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="131.495288" transform="rotate(-0 243.779528 131.495288)">在库滞留时长前十</text>
+    <text style="font-weight: 700; font-size: 7.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="131.495288" transform="rotate(-0 243.779528 131.495288)">在库滞留时长前十</text>
    </g>
    <g id="text_12">
-    <text style="font-size: 7.25px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="149.059925" transform="rotate(-0 243.779528 149.059925)">仅统计当前在库列表 waiting</text>
+    <text style="font-size: 7.25px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="148.912093" transform="rotate(-0 243.779528 148.912093)">仅统计当前在库列表 waiting</text>
    </g>
    <g id="text_13">
     <!-- 先按 $(arrived,\ id)$ 升序排序 -->
@@ -820,7 +820,7 @@ z
     </g>
    </g>
    <g id="text_15">
-    <text style="font-weight: 700; font-size: 7.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="131.510816" transform="rotate(-0 405.354331 131.510816)">各区货位占用比例</text>
+    <text style="font-weight: 700; font-size: 7.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="131.510816" transform="rotate(-0 405.354331 131.510816)">各区货位占用比例</text>
    </g>
    <g id="text_16">
     <!-- 统计各区在库已占数 $u(z)$ -->
@@ -894,7 +894,7 @@ z
     </g>
    </g>
    <g id="text_19">
-    <text style="font-weight: 700; font-size: 8.15px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="218.320715" transform="rotate(-0 243.779528 218.320715)">AnalyticsPanel.Report.from(snapshot)  ·  内存统计记录 Report</text>
+    <text style="font-weight: 700; font-size: 8.15px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="218.166629" transform="rotate(-0 243.779528 218.166629)">AnalyticsPanel.Report.from(snapshot)  ·  内存统计记录 Report</text>
    </g>
    <g id="text_20">
     <text style="font-size: 7.9px; font-family: 'Times New Roman'; text-anchor: middle" x="82.204724" y="235.465248" transform="rotate(-0 82.204724 235.465248)">first, days[30]</text>
@@ -903,16 +903,16 @@ z
     <text style="font-weight: 700; font-size: 8px; font-family: 'Times New Roman'; text-anchor: middle" x="82.204724" y="266.922141" transform="rotate(-0 82.204724 266.922141)">Trend extends Chart</text>
    </g>
    <g id="text_22">
-    <text style="font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="285.368256" transform="rotate(-0 82.204724 285.368256)">近 30 天入库量折线图</text>
+    <text style="font-size: 7.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="285.368256" transform="rotate(-0 82.204724 285.368256)">近 30 天入库量折线图</text>
    </g>
    <g id="text_23">
-    <text style="font-size: 7.9px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="236.15403" transform="rotate(-0 243.779528 236.15403)">top 前十列表 · waiting 总数</text>
+    <text style="font-size: 7.9px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="235.992944" transform="rotate(-0 243.779528 235.992944)">top 前十列表 · waiting 总数</text>
    </g>
    <g id="text_24">
     <text style="font-weight: 700; font-size: 8px; font-family: 'Times New Roman'; text-anchor: middle" x="243.779528" y="266.122141" transform="rotate(-0 243.779528 266.122141)">Ranking extends Chart</text>
    </g>
    <g id="text_25">
-    <text style="font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="285.401877" transform="rotate(-0 243.779528 285.401877)">在库滞留时长前十条形图</text>
+    <text style="font-size: 7.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="285.401877" transform="rotate(-0 243.779528 285.401877)">在库滞留时长前十条形图</text>
    </g>
    <g id="text_26">
     <text style="font-size: 7.9px; font-family: 'Times New Roman'; text-anchor: middle" x="405.354331" y="235.465248" transform="rotate(-0 405.354331 235.465248)">zones (List.copyOf)</text>
@@ -921,16 +921,16 @@ z
     <text style="font-weight: 700; font-size: 8px; font-family: 'Times New Roman'; text-anchor: middle" x="405.354331" y="266.119641" transform="rotate(-0 405.354331 266.119641)">Usage extends Chart</text>
    </g>
    <g id="text_28">
-    <text style="font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="285.409545" transform="rotate(-0 405.354331 285.409545)">各区货架利用率柱状图</text>
+    <text style="font-size: 7.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="285.409545" transform="rotate(-0 405.354331 285.409545)">各区货架利用率柱状图</text>
    </g>
    <g id="text_29">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="112.677559" y="312.67624" transform="rotate(-0 112.677559 312.67624)">只读快照（Snapshot）</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="112.677559" y="312.527584" transform="rotate(-0 112.677559 312.527584)">只读快照（Snapshot）</text>
    </g>
    <g id="text_30">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="227.104331" y="312.970779" transform="rotate(-0 227.104331 312.970779)">遍历 / 图表子类</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="227.104331" y="312.970779" transform="rotate(-0 227.104331 312.970779)">遍历 / 图表子类</text>
    </g>
    <g id="text_31">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="321.684646" y="312.67624" transform="rotate(-0 321.684646 312.67624)">统计记录（Report）</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="321.684646" y="312.527584" transform="rotate(-0 321.684646 312.527584)">统计记录（Report）</text>
    </g>
   </g>
  </g>

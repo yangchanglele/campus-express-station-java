@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-19T15:34:41.413147</dc:date>
+    <dc:date>2026-12-21T14:42:42.406505</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -656,7 +656,7 @@ z
     <text style="font-size: 7.9px; font-family: 'Times New Roman'; text-anchor: start" x="371.338583" y="332.074296" transform="rotate(-0 371.338583 332.074296)">− active : boolean</text>
    </g>
    <g id="text_54">
-    <text style="font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="153.070866" y="147.441894" transform="rotate(-0 153.070866 147.441894)">收件学生</text>
+    <text style="font-size: 7.3px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="153.070866" y="147.441894" transform="rotate(-0 153.070866 147.441894)">收件学生</text>
    </g>
    <g id="text_55">
     <text style="font-size: 7.75px; font-family: 'Times New Roman'; text-anchor: start" x="131.244094" y="163.626526" transform="rotate(-0 131.244094 163.626526)">1</text>
@@ -665,7 +665,7 @@ z
     <text style="font-size: 7.75px; font-family: 'Times New Roman'; text-anchor: end" x="174.897638" y="163.645296" transform="rotate(-0 174.897638 163.645296)">0..*</text>
    </g>
    <g id="text_57">
-    <text style="font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="153.070866" y="175.766679" transform="rotate(-0 153.070866 175.766679)">代取人</text>
+    <text style="font-size: 7.3px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="153.070866" y="175.766679" transform="rotate(-0 153.070866 175.766679)">代取人</text>
    </g>
    <g id="text_58">
     <text style="font-size: 7.75px; font-family: 'Times New Roman'; text-anchor: start" x="131.244094" y="191.919702" transform="rotate(-0 131.244094 191.919702)">0..1</text>
@@ -674,7 +674,7 @@ z
     <text style="font-size: 7.75px; font-family: 'Times New Roman'; text-anchor: end" x="174.897638" y="191.991753" transform="rotate(-0 174.897638 191.991753)">0..*</text>
    </g>
    <g id="text_60">
-    <text style="font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="153.070866" y="204.134807" transform="rotate(-0 153.070866 204.134807)">实际取件人</text>
+    <text style="font-size: 7.3px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="153.070866" y="204.134807" transform="rotate(-0 153.070866 204.134807)">实际取件人</text>
    </g>
    <g id="text_61">
     <text style="font-size: 7.75px; font-family: 'Times New Roman'; text-anchor: start" x="131.244094" y="220.266158" transform="rotate(-0 131.244094 220.266158)">0..1</text>
@@ -683,7 +683,7 @@ z
     <text style="font-size: 7.75px; font-family: 'Times New Roman'; text-anchor: end" x="174.897638" y="220.338209" transform="rotate(-0 174.897638 220.338209)">0..*</text>
    </g>
    <g id="text_63">
-    <text style="font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="340.15748" y="66.654492" transform="rotate(-0 340.15748 66.654492)">快件类型</text>
+    <text style="font-size: 7.3px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="340.15748" y="66.654492" transform="rotate(-0 340.15748 66.654492)">快件类型</text>
    </g>
    <g id="text_64">
     <text style="font-size: 7.75px; font-family: 'Times New Roman'; text-anchor: start" x="318.330709" y="82.857894" transform="rotate(-0 318.330709 82.857894)">0..*</text>
@@ -692,7 +692,7 @@ z
     <text style="font-size: 7.75px; font-family: 'Times New Roman'; text-anchor: end" x="361.984252" y="82.839125" transform="rotate(-0 361.984252 82.839125)">1</text>
    </g>
    <g id="text_66">
-    <text style="font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="340.15748" y="277.817344" transform="rotate(-0 340.15748 277.817344)">存放货位</text>
+    <text style="font-size: 7.3px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="340.15748" y="277.817344" transform="rotate(-0 340.15748 277.817344)">存放货位</text>
    </g>
    <g id="text_67">
     <text style="font-size: 7.75px; font-family: 'Times New Roman'; text-anchor: start" x="318.330709" y="294.038997" transform="rotate(-0 318.330709 294.038997)">0..*</text>
@@ -701,7 +701,7 @@ z
     <text style="font-size: 7.75px; font-family: 'Times New Roman'; text-anchor: end" x="361.984252" y="294.020227" transform="rotate(-0 361.984252 294.020227)">1</text>
    </g>
    <g id="text_69">
-    <text style="font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: start" x="74.267717" y="100.423276" transform="rotate(-0 74.267717 100.423276)">接收通知</text>
+    <text style="font-size: 7.3px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="74.267717" y="100.423276" transform="rotate(-0 74.267717 100.423276)">接收通知</text>
    </g>
    <g id="text_70">
     <text style="font-size: 7.75px; font-family: 'Times New Roman'; text-anchor: end" x="63.779528" y="92.212225" transform="rotate(-0 63.779528 92.212225)">0..*</text>
@@ -710,7 +710,7 @@ z
     <text style="font-size: 7.75px; font-family: 'Times New Roman'; text-anchor: end" x="63.779528" y="108.6344" transform="rotate(-0 63.779528 108.6344)">1</text>
    </g>
    <g id="text_72">
-    <text style="font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: start" x="74.267717" y="250.670332" transform="rotate(-0 74.267717 250.670332)">操作账号</text>
+    <text style="font-size: 7.3px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="74.267717" y="250.670332" transform="rotate(-0 74.267717 250.670332)">操作账号</text>
    </g>
    <g id="text_73">
     <text style="font-size: 7.75px; font-family: 'Times New Roman'; text-anchor: end" x="63.779528" y="242.429676" transform="rotate(-0 63.779528 242.429676)">1</text>
@@ -719,7 +719,7 @@ z
     <text style="font-size: 7.75px; font-family: 'Times New Roman'; text-anchor: end" x="63.779528" y="258.88939" transform="rotate(-0 63.779528 258.88939)">0..*</text>
    </g>
    <g id="text_75">
-    <text style="font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: start" x="428.598425" y="182.580094" transform="rotate(-0 428.598425 182.580094)">适用类型</text>
+    <text style="font-size: 7.3px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="428.598425" y="182.580094" transform="rotate(-0 428.598425 182.580094)">适用类型</text>
    </g>
    <g id="text_76">
     <text style="font-size: 7.75px; font-family: 'Times New Roman'; text-anchor: end" x="418.110236" y="146.051723" transform="rotate(-0 418.110236 146.051723)">1</text>
@@ -728,13 +728,13 @@ z
     <text style="font-size: 7.75px; font-family: 'Times New Roman'; text-anchor: end" x="418.110236" y="219.204351" transform="rotate(-0 418.110236 219.204351)">0..*</text>
    </g>
    <g id="text_78">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="52.970472" y="363.427472" transform="rotate(-0 52.970472 363.427472)">基础主数据（User / Kind / Slot）</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="52.970472" y="363.427472" transform="rotate(-0 52.970472 363.427472)">基础主数据（User / Kind / Slot）</text>
    </g>
    <g id="text_79">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="214.301969" y="363.357027" transform="rotate(-0 214.301969 363.357027)">核心台账聚合（Parcel）</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="214.301969" y="363.357027" transform="rotate(-0 214.301969 363.357027)">核心台账聚合（Parcel）</text>
    </g>
    <g id="text_80">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="335.21378" y="363.388644" transform="rotate(-0 335.21378 363.388644)">事务伴生记录（Notice / Event）</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="335.21378" y="363.388644" transform="rotate(-0 335.21378 363.388644)">事务伴生记录（Notice / Event）</text>
    </g>
   </g>
  </g>

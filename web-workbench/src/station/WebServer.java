@@ -41,6 +41,7 @@ public final class WebServer {
         Map.entry(".json", "application/json; charset=utf-8"),
         Map.entry(".svg", "image/svg+xml; charset=utf-8"),
         Map.entry(".png", "image/png"),
+        Map.entry(".webp", "image/webp"),
         Map.entry(".ico", "image/x-icon"),
         Map.entry(".ttf", "font/ttf"),
         Map.entry(".woff", "font/woff"),
@@ -480,7 +481,7 @@ public final class WebServer {
         h.set("Content-Type", mime);
         h.set("ETag", etag);
         boolean versioned = hasNonEmptyQueryParam(ex.getRequestURI().getRawQuery(), "v");
-        boolean cacheableAsset = versioned && (".woff".equals(ext) || ".woff2".equals(ext) || ".png".equals(ext) || ".ico".equals(ext));
+        boolean cacheableAsset = versioned && (".woff".equals(ext) || ".woff2".equals(ext) || ".png".equals(ext) || ".svg".equals(ext) || ".webp".equals(ext) || ".ico".equals(ext));
         h.set("Cache-Control", cacheableAsset ? "public, max-age=604800" : "no-cache");
 
         if (etag.equals(inm)) {

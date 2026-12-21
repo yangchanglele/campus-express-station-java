@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-19T15:47:32.963462</dc:date>
+    <dc:date>2026-12-21T14:41:48.765238</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -65,7 +65,7 @@ L 0 3.6
       </g>
      </g>
      <g id="text_1">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="36.07937" y="181.586331" transform="rotate(-0 36.07937 181.586331)">1</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="36.07937" y="180.15853" transform="rotate(-0 36.07937 180.15853)">1</text>
      </g>
     </g>
     <g id="xtick_2">
@@ -85,7 +85,7 @@ L 61.828141 34.270866
       </g>
      </g>
      <g id="text_2">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="61.828141" y="181.586331" transform="rotate(-0 61.828141 181.586331)">4</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="61.828141" y="180.15853" transform="rotate(-0 61.828141 180.15853)">4</text>
      </g>
     </g>
     <g id="xtick_3">
@@ -105,7 +105,7 @@ L 96.159836 34.270866
       </g>
      </g>
      <g id="text_3">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="96.159836" y="181.586331" transform="rotate(-0 96.159836 181.586331)">8</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="96.159836" y="180.15853" transform="rotate(-0 96.159836 180.15853)">8</text>
      </g>
     </g>
     <g id="xtick_4">
@@ -125,7 +125,7 @@ L 130.49153 34.270866
       </g>
      </g>
      <g id="text_4">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="130.49153" y="181.586331" transform="rotate(-0 130.49153 181.586331)">12</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="130.49153" y="180.15853" transform="rotate(-0 130.49153 180.15853)">12</text>
      </g>
     </g>
     <g id="xtick_5">
@@ -145,7 +145,7 @@ L 164.823225 34.270866
       </g>
      </g>
      <g id="text_5">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="164.823225" y="181.586331" transform="rotate(-0 164.823225 181.586331)">16</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="164.823225" y="180.15853" transform="rotate(-0 164.823225 180.15853)">16</text>
      </g>
     </g>
     <g id="xtick_6">
@@ -165,7 +165,7 @@ L 199.15492 34.270866
       </g>
      </g>
      <g id="text_6">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="199.15492" y="181.586331" transform="rotate(-0 199.15492 181.586331)">20</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="199.15492" y="180.15853" transform="rotate(-0 199.15492 180.15853)">20</text>
      </g>
     </g>
     <g id="xtick_7">
@@ -185,7 +185,7 @@ L 233.486614 34.270866
       </g>
      </g>
      <g id="text_7">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="233.486614" y="181.586331" transform="rotate(-0 233.486614 181.586331)">24</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="233.486614" y="180.15853" transform="rotate(-0 233.486614 180.15853)">24</text>
      </g>
     </g>
     <g id="xtick_8">
@@ -356,7 +356,7 @@ L 0 1.9
     </g>
     <g id="text_8">
      <!-- 累计入库包裹数 $k$（三区容量 12 / 12 / 8） -->
-     <g transform="translate(57.782992 192.744331)">
+     <g transform="translate(57.782992 192.049555)">
       <text>
        <tspan x="0" y="-0.40625" style="font-size: 8px; font-family: 'LXGW WenKai'">累</tspan>
        <tspan x="7.999893" y="-0.40625" style="font-size: 8px; font-family: 'LXGW WenKai'">计</tspan>
@@ -417,7 +417,7 @@ L -3.6 0
       </g>
      </g>
      <g id="text_9">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="32.57937" y="174.720331" transform="rotate(-0 32.57937 174.720331)">0</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: end" x="32.57937" y="174.00643" transform="rotate(-0 32.57937 174.00643)">0</text>
      </g>
     </g>
     <g id="ytick_2">
@@ -437,7 +437,7 @@ L 233.486614 146.430064
       </g>
      </g>
      <g id="text_10">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="32.57937" y="149.796064" transform="rotate(-0 32.57937 149.796064)">20</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: end" x="32.57937" y="149.082164" transform="rotate(-0 32.57937 149.082164)">20</text>
      </g>
     </g>
     <g id="ytick_3">
@@ -457,7 +457,7 @@ L 233.486614 121.505798
       </g>
      </g>
      <g id="text_11">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="32.57937" y="124.871798" transform="rotate(-0 32.57937 124.871798)">40</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: end" x="32.57937" y="124.157898" transform="rotate(-0 32.57937 124.157898)">40</text>
      </g>
     </g>
     <g id="ytick_4">
@@ -477,7 +477,7 @@ L 233.486614 96.581532
       </g>
      </g>
      <g id="text_12">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="32.57937" y="99.947532" transform="rotate(-0 32.57937 99.947532)">60</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: end" x="32.57937" y="99.233631" transform="rotate(-0 32.57937 99.233631)">60</text>
      </g>
     </g>
     <g id="ytick_5">
@@ -497,7 +497,7 @@ L 233.486614 71.657266
       </g>
      </g>
      <g id="text_13">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="32.57937" y="75.023266" transform="rotate(-0 32.57937 75.023266)">80</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: end" x="32.57937" y="74.309365" transform="rotate(-0 32.57937 74.309365)">80</text>
      </g>
     </g>
     <g id="ytick_6">
@@ -517,7 +517,7 @@ L 233.486614 46.732999
       </g>
      </g>
      <g id="text_14">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="32.57937" y="50.098999" transform="rotate(-0 32.57937 50.098999)">100</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: end" x="32.57937" y="49.385099" transform="rotate(-0 32.57937 49.385099)">100</text>
      </g>
     </g>
     <g id="ytick_7">
@@ -604,7 +604,7 @@ L -1.9 0
     </g>
     <g id="text_15">
      <!-- 分区占用率极差 $\max\rho - \min\rho$ (%) -->
-     <g transform="translate(14.12937 162.452598) rotate(-90)">
+     <g transform="translate(16.42437 162.452598) rotate(-90)">
       <text>
        <tspan x="0" y="-0.34375" style="font-size: 8px; font-family: 'LXGW WenKai'">分</tspan>
        <tspan x="7.999893" y="-0.34375" style="font-size: 8px; font-family: 'LXGW WenKai'">区</tspan>
@@ -746,7 +746,7 @@ z
     </g>
    </g>
    <g id="text_16">
-    <text style="font-size: 7.85px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="134.782992" y="214.589449" transform="rotate(-0 134.782992 214.589449)">(a) 分区占用率极差曲线</text>
+    <text style="font-size: 7.85px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="134.782992" y="214.220254" transform="rotate(-0 134.782992 214.220254)">(a) 分区占用率极差曲线</text>
    </g>
    <g id="line2d_81">
     <path d="M 36.07937 160.96922 
@@ -826,7 +826,7 @@ L 282.838425 34.270866
       </g>
      </g>
      <g id="text_17">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="282.838425" y="181.586331" transform="rotate(-0 282.838425 181.586331)">1</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="282.838425" y="180.15853" transform="rotate(-0 282.838425 180.15853)">1</text>
      </g>
     </g>
     <g id="xtick_22">
@@ -846,7 +846,7 @@ L 308.587196 34.270866
       </g>
      </g>
      <g id="text_18">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="308.587196" y="181.586331" transform="rotate(-0 308.587196 181.586331)">4</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="308.587196" y="180.15853" transform="rotate(-0 308.587196 180.15853)">4</text>
      </g>
     </g>
     <g id="xtick_23">
@@ -866,7 +866,7 @@ L 342.918891 34.270866
       </g>
      </g>
      <g id="text_19">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="342.918891" y="181.586331" transform="rotate(-0 342.918891 181.586331)">8</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="342.918891" y="180.15853" transform="rotate(-0 342.918891 180.15853)">8</text>
      </g>
     </g>
     <g id="xtick_24">
@@ -886,7 +886,7 @@ L 377.250585 34.270866
       </g>
      </g>
      <g id="text_20">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="377.250585" y="181.586331" transform="rotate(-0 377.250585 181.586331)">12</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="377.250585" y="180.15853" transform="rotate(-0 377.250585 180.15853)">12</text>
      </g>
     </g>
     <g id="xtick_25">
@@ -906,7 +906,7 @@ L 411.58228 34.270866
       </g>
      </g>
      <g id="text_21">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="411.58228" y="181.586331" transform="rotate(-0 411.58228 181.586331)">16</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="411.58228" y="180.15853" transform="rotate(-0 411.58228 180.15853)">16</text>
      </g>
     </g>
     <g id="xtick_26">
@@ -926,7 +926,7 @@ L 445.913975 34.270866
       </g>
      </g>
      <g id="text_22">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="445.913975" y="181.586331" transform="rotate(-0 445.913975 181.586331)">20</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="445.913975" y="180.15853" transform="rotate(-0 445.913975 180.15853)">20</text>
      </g>
     </g>
     <g id="xtick_27">
@@ -946,7 +946,7 @@ L 480.245669 34.270866
       </g>
      </g>
      <g id="text_23">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="480.245669" y="181.586331" transform="rotate(-0 480.245669 181.586331)">24</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="480.245669" y="180.15853" transform="rotate(-0 480.245669 180.15853)">24</text>
      </g>
     </g>
     <g id="xtick_28">
@@ -1107,7 +1107,7 @@ L 480.245669 34.270866
     </g>
     <g id="text_24">
      <!-- 累计入库包裹数 $k$（三区容量 12 / 12 / 8） -->
-     <g transform="translate(304.542047 192.744331)">
+     <g transform="translate(304.542047 192.049555)">
       <text>
        <tspan x="0" y="-0.40625" style="font-size: 8px; font-family: 'LXGW WenKai'">累</tspan>
        <tspan x="7.999893" y="-0.40625" style="font-size: 8px; font-family: 'LXGW WenKai'">计</tspan>
@@ -1158,7 +1158,7 @@ L 480.245669 171.354331
       </g>
      </g>
      <g id="text_25">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="279.338425" y="174.720331" transform="rotate(-0 279.338425 174.720331)">0</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: end" x="279.338425" y="174.00643" transform="rotate(-0 279.338425 174.00643)">0</text>
      </g>
     </g>
     <g id="ytick_14">
@@ -1178,7 +1178,7 @@ L 480.245669 140.198998
       </g>
      </g>
      <g id="text_26">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="279.338425" y="143.564998" transform="rotate(-0 279.338425 143.564998)">15</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: end" x="279.338425" y="142.851097" transform="rotate(-0 279.338425 142.851097)">15</text>
      </g>
     </g>
     <g id="ytick_15">
@@ -1198,7 +1198,7 @@ L 480.245669 109.043665
       </g>
      </g>
      <g id="text_27">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="279.338425" y="112.409665" transform="rotate(-0 279.338425 112.409665)">30</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: end" x="279.338425" y="111.695765" transform="rotate(-0 279.338425 111.695765)">30</text>
      </g>
     </g>
     <g id="ytick_16">
@@ -1218,7 +1218,7 @@ L 480.245669 77.888332
       </g>
      </g>
      <g id="text_28">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="279.338425" y="81.254332" transform="rotate(-0 279.338425 81.254332)">45</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: end" x="279.338425" y="80.540432" transform="rotate(-0 279.338425 80.540432)">45</text>
      </g>
     </g>
     <g id="ytick_17">
@@ -1238,7 +1238,7 @@ L 480.245669 46.732999
       </g>
      </g>
      <g id="text_29">
-      <text style="font-size: 7.65px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end" x="279.338425" y="50.098999" transform="rotate(-0 279.338425 50.098999)">60</text>
+      <text style="font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: end" x="279.338425" y="49.385099" transform="rotate(-0 279.338425 49.385099)">60</text>
      </g>
     </g>
     <g id="ytick_18">
@@ -1291,7 +1291,7 @@ L 480.245669 46.732999
     </g>
     <g id="text_30">
      <!-- 分区占用率标准差 $\sigma$ (%) -->
-     <g transform="translate(265.878425 145.612598) rotate(-90)">
+     <g transform="translate(267.408425 145.612598) rotate(-90)">
       <text>
        <tspan x="0" y="-0.34375" style="font-size: 8px; font-family: 'LXGW WenKai'">分</tspan>
        <tspan x="7.999893" y="-0.34375" style="font-size: 8px; font-family: 'LXGW WenKai'">区</tspan>
@@ -1406,7 +1406,7 @@ L 480.245669 138.717076
     </g>
    </g>
    <g id="text_31">
-    <text style="font-size: 7.85px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: middle" x="381.542047" y="214.589449" transform="rotate(-0 381.542047 214.589449)">(b) 三区负载标准差曲线</text>
+    <text style="font-size: 7.85px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="381.542047" y="214.150339" transform="rotate(-0 381.542047 214.150339)">(b) 三区负载标准差曲线</text>
    </g>
    <g id="line2d_154">
     <path d="M 282.838425 163.195017 
@@ -1446,65 +1446,65 @@ L 480.245669 171.354331
     </g>
    </g>
    <g id="text_32">
-    <text style="font-weight: 700; font-size: 6.9px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end; fill: #c6362c" x="476.8125" y="133.319627" transform="rotate(-0 476.8125 133.319627)">15.7%</text>
+    <text style="font-weight: 700; font-size: 6.9px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: end; fill: #c6362c" x="476.8125" y="132.658467" transform="rotate(-0 476.8125 132.658467)">15.7%</text>
    </g>
    <g id="text_33">
-    <text style="font-weight: 700; font-size: 6.9px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: end; fill: #245b91" x="476.8125" y="159.725815" transform="rotate(-0 476.8125 159.725815)">0.0%</text>
+    <text style="font-weight: 700; font-size: 6.9px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: end; fill: #245b91" x="476.8125" y="159.064655" transform="rotate(-0 476.8125 159.064655)">0.0%</text>
    </g>
   </g>
   <g id="legend_1">
    <g id="patch_12">
-    <path d="M 109.120299 19.023535 
-L 407.692299 19.023535 
-L 407.692299 6.791535 
-L 109.120299 6.791535 
+    <path d="M 111.689084 19.327869 
+L 405.123514 19.327869 
+L 405.123514 6.791535 
+L 111.689084 6.791535 
 z
 " style="fill: #ffffff; stroke: #000000; stroke-width: 0.6; stroke-linejoin: miter"/>
    </g>
    <g id="line2d_155">
-    <path d="M 111.761299 13.116035 
-L 119.406299 13.116035 
-L 127.051299 13.116035 
+    <path d="M 114.330084 12.754418 
+L 121.975084 12.754418 
+L 129.620084 12.754418 
 " style="fill: none; stroke-dasharray: 4.48,2.24; stroke-dashoffset: 0; stroke: #000000; stroke-width: 1.4"/>
     <g>
-     <use xlink:href="#mc24dce1df0" x="119.406299" y="13.116035" style="fill: #ffffff; stroke: #000000; stroke-width: 0.85; stroke-linejoin: miter"/>
+     <use xlink:href="#mc24dce1df0" x="121.975084" y="12.754418" style="fill: #ffffff; stroke: #000000; stroke-width: 0.85; stroke-linejoin: miter"/>
     </g>
    </g>
    <g id="text_34">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: start" x="130.178799" y="15.548535" transform="rotate(-0 130.178799 15.548535)">顺序填满</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="132.747584" y="15.186918" transform="rotate(-0 132.747584 15.186918)">顺序填满</text>
    </g>
    <g id="line2d_156">
-    <path d="M 166.666299 13.116035 
-L 174.311299 13.116035 
-L 181.956299 13.116035 
+    <path d="M 169.235084 12.754418 
+L 176.880084 12.754418 
+L 184.525084 12.754418 
 " style="fill: none; stroke-dasharray: 5.88,2.24,1.54,2.24; stroke-dashoffset: 0; stroke: #c6362c; stroke-width: 1.4"/>
     <g>
-     <use xlink:href="#m0a77ba9152" x="174.311299" y="13.116035" style="fill: #ffffff; stroke: #c6362c; stroke-width: 0.85; stroke-linejoin: miter"/>
+     <use xlink:href="#m0a77ba9152" x="176.880084" y="12.754418" style="fill: #ffffff; stroke: #c6362c; stroke-width: 0.85; stroke-linejoin: miter"/>
     </g>
    </g>
    <g id="text_35">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: start" x="185.083799" y="15.548535" transform="rotate(-0 185.083799 15.548535)">固定轮询</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="187.652584" y="15.186918" transform="rotate(-0 187.652584 15.186918)">固定轮询</text>
    </g>
    <g id="line2d_157">
-    <path d="M 221.571299 13.116035 
-L 229.216299 13.116035 
-L 236.861299 13.116035 
+    <path d="M 224.140084 12.754418 
+L 231.785084 12.754418 
+L 239.430084 12.754418 
 " style="fill: none; stroke: #245b91; stroke-width: 1.4; stroke-linecap: square"/>
     <g>
-     <use xlink:href="#ma69bfda36d" x="229.216299" y="13.116035" style="fill: #245b91; stroke: #245b91; stroke-width: 0.85"/>
+     <use xlink:href="#ma69bfda36d" x="231.785084" y="12.754418" style="fill: #245b91; stroke: #245b91; stroke-width: 0.85"/>
     </g>
    </g>
    <g id="text_36">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: start" x="239.988799" y="15.548535" transform="rotate(-0 239.988799 15.548535)">最小负载（本系统）</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="242.557584" y="15.186918" transform="rotate(-0 242.557584 15.186918)">最小负载（本系统）</text>
    </g>
    <g id="line2d_158">
-    <path d="M 311.226299 13.116035 
-L 318.871299 13.116035 
-L 326.516299 13.116035 
+    <path d="M 313.795084 12.754418 
+L 321.440084 12.754418 
+L 329.085084 12.754418 
 " style="fill: none; stroke-dasharray: 0.99,1.35; stroke-dashoffset: 0; stroke: #000000; stroke-width: 0.9"/>
    </g>
    <g id="text_37">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai', 'Times New Roman', sans-serif; text-anchor: start" x="329.643799" y="15.548535" transform="rotate(-0 329.643799 15.548535)">理论上界 12.5%（1/8）</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="332.212584" y="15.186918" transform="rotate(-0 332.212584 15.186918)">理论上界 12.5%（1/8）</text>
    </g>
   </g>
  </g>

@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-19T15:47:16.027813</dc:date>
+    <dc:date>2026-12-21T14:41:38.783253</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -906,112 +906,112 @@ z
 " clip-path="url(#pa458578616)" style="fill: none; stroke: #000000; stroke-width: 0.6; stroke-linejoin: miter"/>
    </g>
    <g id="text_1">
-    <text style="font-weight: 700; font-size: 7.75px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="17.679761" transform="rotate(-0 82.204724 17.679761)">管理员 ADMIN</text>
+    <text style="font-weight: 700; font-size: 7.75px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="17.679761" transform="rotate(-0 82.204724 17.679761)">管理员 ADMIN</text>
    </g>
    <g id="text_2">
-    <text style="font-size: 7.05px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="35.129265" transform="rotate(-0 82.204724 35.129265)">学生 / 货位 / 费率维护</text>
+    <text style="font-size: 7.05px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="35.129265" transform="rotate(-0 82.204724 35.129265)">学生 / 货位 / 费率维护</text>
    </g>
    <g id="text_3">
-    <text style="font-size: 7.05px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="52.101889" transform="rotate(-0 82.204724 52.101889)">兼全站务及全局审计日志</text>
+    <text style="font-size: 7.05px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="52.101889" transform="rotate(-0 82.204724 52.101889)">兼全站务与全局审计日志</text>
    </g>
    <g id="text_4">
-    <text style="font-weight: 700; font-size: 7.75px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="17.539898" transform="rotate(-0 243.779528 17.539898)">站员 STAFF</text>
+    <text style="font-weight: 700; font-size: 7.75px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="17.539898" transform="rotate(-0 243.779528 17.539898)">站员 STAFF</text>
    </g>
    <g id="text_5">
-    <text style="font-size: 7.05px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="35.108335" transform="rotate(-0 243.779528 35.108335)">到站入库 · 超时预警导出</text>
+    <text style="font-size: 7.05px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="35.108335" transform="rotate(-0 243.779528 35.108335)">到站入库 · 超时预警导出</text>
    </g>
    <g id="text_6">
-    <text style="font-size: 7.05px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="52.144299" transform="rotate(-0 243.779528 52.144299)">柜台核验及计费核销出库</text>
+    <text style="font-size: 7.05px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="52.144299" transform="rotate(-0 243.779528 52.144299)">柜台核验与计费核销出库</text>
    </g>
    <g id="text_7">
-    <text style="font-weight: 700; font-size: 7.75px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="17.625269" transform="rotate(-0 405.354331 17.625269)">学生 STUDENT</text>
+    <text style="font-weight: 700; font-size: 7.75px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="17.625269" transform="rotate(-0 405.354331 17.625269)">学生 STUDENT</text>
    </g>
    <g id="text_8">
-    <text style="font-size: 7.05px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="35.15405" transform="rotate(-0 405.354331 35.15405)">本人包裹及站内通知查询</text>
+    <text style="font-size: 7.05px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="35.143585" transform="rotate(-0 405.354331 35.143585)">本人包裹与站内通知查询</text>
    </g>
    <g id="text_9">
-    <text style="font-size: 7.05px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="52.16578" transform="rotate(-0 405.354331 52.16578)">发起委托 · 改派 · 凭码代取</text>
+    <text style="font-size: 7.05px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="52.16578" transform="rotate(-0 405.354331 52.16578)">发起委托 · 改派 · 凭码代取</text>
    </g>
    <g id="text_10">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: start" x="88.440945" y="71.376831" transform="rotate(-0 88.440945 71.376831)">资料及全局</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="88.440945" y="71.376831" transform="rotate(-0 88.440945 71.376831)">资料与全局</text>
    </g>
    <g id="text_11">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: start" x="250.015748" y="71.317648" transform="rotate(-0 250.015748 71.317648)">出入库流转</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="250.015748" y="71.317648" transform="rotate(-0 250.015748 71.317648)">出入库流转</text>
    </g>
    <g id="text_12">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: start" x="411.590551" y="71.356198" transform="rotate(-0 411.590551 71.356198)">查件及代取</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="411.590551" y="71.356198" transform="rotate(-0 411.590551 71.356198)">查件与代取</text>
    </g>
    <g id="text_13">
-    <text style="font-weight: 700; font-size: 8.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="89.782157" transform="rotate(-0 243.779528 89.782157)">包裹三阶段生命周期流转及云端 / 本地七表持久化</text>
+    <text style="font-weight: 700; font-size: 8.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="89.782157" transform="rotate(-0 243.779528 89.782157)">包裹三阶段生命周期流转与云端 / 本地七表持久化</text>
    </g>
    <g id="text_14">
-    <text style="font-weight: 700; font-size: 7.65px; font-family: 'LXGW WenKai'; text-anchor: middle" x="70.866142" y="112.627088" transform="rotate(-0 70.866142 112.627088)">1. 到站入库</text>
+    <text style="font-weight: 700; font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="70.866142" y="112.627088" transform="rotate(-0 70.866142 112.627088)">1. 到站入库</text>
    </g>
    <g id="text_15">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="70.866142" y="128.650791" transform="rotate(-0 70.866142 128.650791)">最小负载分区选位</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="70.866142" y="128.650791" transform="rotate(-0 70.866142 128.650791)">最小负载分区选位</text>
    </g>
    <g id="text_16">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="70.866142" y="143.390948" transform="rotate(-0 70.866142 143.390948)">生成 6 位码并写通知</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="70.866142" y="143.390948" transform="rotate(-0 70.866142 143.390948)">生成 6 位码并写通知</text>
    </g>
    <g id="text_17">
-    <text style="font-weight: 700; font-size: 7.65px; font-family: 'LXGW WenKai'; text-anchor: middle" x="189.92126" y="112.642627" transform="rotate(-0 189.92126 112.642627)">2. 在库流转</text>
+    <text style="font-weight: 700; font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="189.92126" y="112.642627" transform="rotate(-0 189.92126 112.642627)">2. 在库流转</text>
    </g>
    <g id="text_18">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="189.92126" y="128.608982" transform="rotate(-0 189.92126 128.608982)">代取委托 / 改派 / 撤销</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="189.92126" y="128.608982" transform="rotate(-0 189.92126 128.608982)">代取委托 / 改派 / 撤销</text>
    </g>
    <g id="text_19">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="189.92126" y="143.387691" transform="rotate(-0 189.92126 143.387691)">超时预警及快照估费</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="189.92126" y="143.387691" transform="rotate(-0 189.92126 143.387691)">超时预警与快照估费</text>
    </g>
    <g id="text_20">
-    <text style="font-weight: 700; font-size: 7.65px; font-family: 'LXGW WenKai'; text-anchor: middle" x="308.976378" y="112.600193" transform="rotate(-0 308.976378 112.600193)">3. 核验出库</text>
+    <text style="font-weight: 700; font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="308.976378" y="112.600193" transform="rotate(-0 308.976378 112.600193)">3. 核验出库</text>
    </g>
    <g id="text_21">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="308.976378" y="128.64699" transform="rotate(-0 308.976378 128.64699)">二次核费及资格核验</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="308.976378" y="128.64699" transform="rotate(-0 308.976378 128.64699)">二次核费与资格核验</text>
    </g>
    <g id="text_22">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="308.976378" y="143.335566" transform="rotate(-0 308.976378 143.335566)">记录实收并释放货位</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="308.976378" y="143.335566" transform="rotate(-0 308.976378 143.335566)">记录实收并释放货位</text>
    </g>
    <g id="text_23">
-    <text style="font-weight: 700; font-size: 7.05px; font-family: 'LXGW WenKai'; text-anchor: middle" x="425.905512" y="147.730053" transform="rotate(-0 425.905512 147.730053)">7 张持久表（parcels）</text>
+    <text style="font-weight: 700; font-size: 7.05px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="425.905512" y="147.603374" transform="rotate(-0 425.905512 147.603374)">7 张持久表（parcels）</text>
    </g>
    <g id="text_24">
-    <text style="font-size: 7.15px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="168.439873" transform="rotate(-0 243.779528 168.439873)">表级约束及服务前置校验</text>
+    <text style="font-size: 7.15px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="168.42926" transform="rotate(-0 243.779528 168.42926)">表级约束与服务前置校验</text>
    </g>
    <g id="text_25">
-    <text style="font-weight: 700; font-size: 8.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="186.189817" transform="rotate(-0 243.779528 186.189817)">表结构及业务服务共同守护的四项核心数据约束</text>
+    <text style="font-weight: 700; font-size: 8.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="186.189817" transform="rotate(-0 243.779528 186.189817)">表结构与业务服务共同守护的四项核心数据约束</text>
    </g>
    <g id="text_26">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="128.267717" y="207.015136" transform="rotate(-0 128.267717 207.015136)">约束 I · 货位历史留存及在库复用</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="128.267717" y="207.015136" transform="rotate(-0 128.267717 207.015136)">约束 I · 货位历史留存与在库复用</text>
    </g>
    <g id="text_27">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="128.267717" y="222.849566" transform="rotate(-0 128.267717 222.849566)">保留 slot_id/code · 出库置空唯一列 live_*</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="128.267717" y="222.662785" transform="rotate(-0 128.267717 222.662785)">保留 slot_id/code · 出库置空唯一列 live_*</text>
    </g>
    <g id="text_28">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="359.291339" y="207.078578" transform="rotate(-0 359.291339 207.078578)">约束 II · 撤销及改派条件换码</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="359.291339" y="207.078578" transform="rotate(-0 359.291339 207.078578)">约束 II · 撤销与改派条件换码</text>
    </g>
    <g id="text_29">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="359.291339" y="223.0168" transform="rotate(-0 359.291339 223.0168)">撤销或改派轮换新 6 位码 · 原截图旧码即失效</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="359.291339" y="223.0168" transform="rotate(-0 359.291339 223.0168)">撤销或改派轮换新 6 位码 · 原截图旧码即失效</text>
    </g>
    <g id="text_30">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="128.267717" y="244.440026" transform="rotate(-0 128.267717 244.440026)">约束 III · 入库冻结费率参数快照</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="128.267717" y="244.440026" transform="rotate(-0 128.267717 244.440026)">约束 III · 入库冻结费率参数快照</text>
    </g>
    <g id="text_31">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="128.267717" y="260.228881" transform="rotate(-0 128.267717 260.228881)">入库固化 free_hours 及 daily_cents · 调价不追溯</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="128.267717" y="260.049158" transform="rotate(-0 128.267717 260.049158)">入库固化 free_hours 与 daily_cents · 调价不追溯</text>
    </g>
    <g id="text_32">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="359.291339" y="244.432459" transform="rotate(-0 359.291339 244.432459)">约束 IV · 在库依赖阻止违规停用</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="359.291339" y="244.432459" transform="rotate(-0 359.291339 244.432459)">约束 IV · 在库依赖阻止违规停用</text>
    </g>
    <g id="text_33">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="359.291339" y="260.458014" transform="rotate(-0 359.291339 260.458014)">有待取或代取任务禁停账号 · 占用位不可调整</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="359.291339" y="260.458014" transform="rotate(-0 359.291339 260.458014)">有待取或代取任务禁停账号 · 占用位不可调整</text>
    </g>
    <g id="text_34">
-    <text style="font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: start" x="58.110236" y="291.720714" transform="rotate(-0 58.110236 291.720714)">业务流转</text>
+    <text style="font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="58.110236" y="291.720714" transform="rotate(-0 58.110236 291.720714)">业务流转</text>
    </g>
    <g id="text_35">
-    <text style="font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: start" x="222.519685" y="291.820054" transform="rotate(-0 222.519685 291.820054)">数据约束</text>
+    <text style="font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="222.519685" y="291.820054" transform="rotate(-0 222.519685 291.820054)">数据约束</text>
    </g>
    <g id="text_36">
-    <text style="font-size: 7.2px; font-family: 'LXGW WenKai'; text-anchor: end" x="476.220472" y="291.743858" transform="rotate(-0 476.220472 291.743858)">立体块：7 张持久表</text>
+    <text style="font-size: 7.2px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: end" x="476.220472" y="291.743858" transform="rotate(-0 476.220472 291.743858)">立体块：7 张持久表</text>
    </g>
   </g>
  </g>

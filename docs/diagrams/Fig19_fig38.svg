@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-19T15:47:32.023743</dc:date>
+    <dc:date>2026-12-21T14:41:47.792559</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -805,199 +805,199 @@ z
 " clip-path="url(#pb0babf5d21)" style="fill: #ffffff; stroke: #000000; stroke-width: 0.78; stroke-linejoin: miter"/>
    </g>
    <g id="text_1">
-    <text style="font-weight: 700; font-size: 7.2px; font-family: 'LXGW WenKai'; text-anchor: middle" x="66.614173" y="18.436766" transform="rotate(-0 66.614173 18.436766)">kinds（快件类型）</text>
+    <text style="font-weight: 700; font-size: 7.2px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="66.614173" y="18.436766" transform="rotate(-0 66.614173 18.436766)">kinds（快件类型）</text>
    </g>
    <g id="text_2">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="15.023622" y="31.741854" transform="rotate(-0 15.023622 31.741854)">PK id : VARCHAR(20)</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="15.023622" y="31.741854" transform="rotate(-0 15.023622 31.741854)">PK id : VARCHAR(20)</text>
    </g>
    <g id="text_3">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="15.023622" y="42.683586" transform="rotate(-0 15.023622 42.683586)">UK name : VARCHAR(30)</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="15.023622" y="42.683586" transform="rotate(-0 15.023622 42.683586)">UK name : VARCHAR(30)</text>
    </g>
    <g id="text_4">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="15.023622" y="53.619037" transform="rotate(-0 15.023622 53.619037)">free_hours : INT (≥0)</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="15.023622" y="53.619037" transform="rotate(-0 15.023622 53.619037)">free_hours : INT (≥0)</text>
    </g>
    <g id="text_5">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="15.023622" y="64.560769" transform="rotate(-0 15.023622 64.560769)">daily_cents : INT (≥0)</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="15.023622" y="64.560769" transform="rotate(-0 15.023622 64.560769)">daily_cents : INT (≥0)</text>
    </g>
    <g id="text_6">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="15.023622" y="76.174595" transform="rotate(-0 15.023622 76.174595)">active : BOOLEAN</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="15.023622" y="76.174595" transform="rotate(-0 15.023622 76.174595)">active : BOOLEAN</text>
    </g>
    <g id="text_7">
-    <text style="font-weight: 700; font-size: 7.2px; font-family: 'LXGW WenKai'; text-anchor: middle" x="66.614173" y="116.221354" transform="rotate(-0 66.614173 116.221354)">slots（驿站货位）</text>
+    <text style="font-weight: 700; font-size: 7.2px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="66.614173" y="116.221354" transform="rotate(-0 66.614173 116.221354)">slots（驿站货位）</text>
    </g>
    <g id="text_8">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="15.023622" y="129.487523" transform="rotate(-0 15.023622 129.487523)">PK id : VARCHAR(24)</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="15.023622" y="129.487523" transform="rotate(-0 15.023622 129.487523)">PK id : VARCHAR(24)</text>
    </g>
    <g id="text_9">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="15.023622" y="140.330043" transform="rotate(-0 15.023622 140.330043)">zone : VARCHAR(20)</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="15.023622" y="140.330043" transform="rotate(-0 15.023622 140.330043)">zone : VARCHAR(20)</text>
    </g>
    <g id="text_10">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="15.023622" y="151.166281" transform="rotate(-0 15.023622 151.166281)">FK kind_id → kinds(id)</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="15.023622" y="151.166281" transform="rotate(-0 15.023622 151.166281)">FK kind_id → kinds(id)</text>
    </g>
    <g id="text_11">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="15.023622" y="162.680895" transform="rotate(-0 15.023622 162.680895)">active : BOOLEAN</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="15.023622" y="162.680895" transform="rotate(-0 15.023622 162.680895)">active : BOOLEAN</text>
    </g>
    <g id="text_12">
-    <text style="font-weight: 700; font-size: 7.15px; font-family: 'LXGW WenKai'; text-anchor: middle" x="66.614173" y="203.87767" transform="rotate(-0 66.614173 203.87767)">station_lock（协调锁）</text>
+    <text style="font-weight: 700; font-size: 7.15px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="66.614173" y="203.706741" transform="rotate(-0 66.614173 203.706741)">station_lock（协调锁）</text>
    </g>
    <g id="text_13">
-    <text style="font-size: 6.65px; font-family: 'LXGW WenKai'; text-anchor: start" x="15.023622" y="219.021162" transform="rotate(-0 15.023622 219.021162)">PK id : INT（恒为 1）</text>
+    <text style="font-size: 6.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="15.023622" y="219.021162" transform="rotate(-0 15.023622 219.021162)">PK id : INT（恒为 1）</text>
    </g>
    <g id="text_14">
-    <text style="font-size: 6.65px; font-family: 'LXGW WenKai'; text-anchor: start" x="15.023622" y="231.58861" transform="rotate(-0 15.023622 231.58861)">revision : INT（版本 1）</text>
+    <text style="font-size: 6.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="15.023622" y="231.58861" transform="rotate(-0 15.023622 231.58861)">revision : INT（版本 1）</text>
    </g>
    <g id="text_15">
-    <text style="font-size: 6.65px; font-family: 'LXGW WenKai'; text-anchor: start" x="15.023622" y="244.115535" transform="rotate(-0 15.023622 244.115535)">写事务 FOR UPDATE 排他锁</text>
+    <text style="font-size: 6.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="15.023622" y="244.115535" transform="rotate(-0 15.023622 244.115535)">写事务 FOR UPDATE 排他锁</text>
    </g>
    <g id="text_16">
-    <text style="font-weight: 700; font-size: 7.4px; font-family: 'LXGW WenKai'; text-anchor: middle" x="238.110236" y="21.703137" transform="rotate(-0 238.110236 21.703137)">parcels（核心包裹台账表）</text>
+    <text style="font-weight: 700; font-size: 7.4px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="238.110236" y="21.570169" transform="rotate(-0 238.110236 21.570169)">parcels（核心包裹台账表）</text>
    </g>
    <g id="text_17">
-    <text style="font-size: 6.65px; font-family: 'Times New Roman'; text-anchor: start" x="168.094488" y="38.057016" transform="rotate(-0 168.094488 38.057016)">PK id : BIGINT AUTO_INCREMENT</text>
+    <text style="font-size: 6.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="168.094488" y="38.057016" transform="rotate(-0 168.094488 38.057016)">PK id : BIGINT AUTO_INCREMENT</text>
    </g>
    <g id="text_18">
-    <text style="font-size: 6.65px; font-family: 'Times New Roman'; text-anchor: start" x="168.094488" y="53.728557" transform="rotate(-0 168.094488 53.728557)">UK tracking : VARCHAR(40) NOT NULL</text>
+    <text style="font-size: 6.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="168.094488" y="53.728557" transform="rotate(-0 168.094488 53.728557)">UK tracking : VARCHAR(40) NOT NULL</text>
    </g>
    <g id="text_19">
-    <text style="font-size: 6.65px; font-family: 'LXGW WenKai'; text-anchor: start" x="168.094488" y="69.979895" transform="rotate(-0 168.094488 69.979895)">FK student_id → users(id)（收件人）</text>
+    <text style="font-size: 6.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="168.094488" y="69.801176" transform="rotate(-0 168.094488 69.801176)">FK student_id → users(id)（收件人）</text>
    </g>
    <g id="text_20">
-    <text style="font-size: 6.65px; font-family: 'LXGW WenKai'; text-anchor: start" x="168.094488" y="85.608315" transform="rotate(-0 168.094488 85.608315)">FK delegate_id → users(id)（可空，≠收件）</text>
+    <text style="font-size: 6.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="168.094488" y="85.472717" transform="rotate(-0 168.094488 85.472717)">FK delegate_id → users(id)（可空，≠收件）</text>
    </g>
    <g id="text_21">
-    <text style="font-size: 6.65px; font-family: 'LXGW WenKai'; text-anchor: start" x="168.094488" y="101.289727" transform="rotate(-0 168.094488 101.289727)">FK picker_id → users(id)（可空，实取人）</text>
+    <text style="font-size: 6.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="168.094488" y="101.144258" transform="rotate(-0 168.094488 101.144258)">FK picker_id → users(id)（可空，实取人）</text>
    </g>
    <g id="text_22">
-    <text style="font-size: 6.65px; font-family: 'LXGW WenKai'; text-anchor: start" x="168.094488" y="116.994518" transform="rotate(-0 168.094488 116.994518)">FK kind_id → kinds(id)（快件类型）</text>
+    <text style="font-size: 6.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="168.094488" y="116.815799" transform="rotate(-0 168.094488 116.815799)">FK kind_id → kinds(id)（快件类型）</text>
    </g>
    <g id="text_23">
-    <text style="font-size: 6.65px; font-family: 'LXGW WenKai'; text-anchor: start" x="168.094488" y="132.70918" transform="rotate(-0 168.094488 132.70918)">FK slot_id → slots(id)（历史货位留存）</text>
+    <text style="font-size: 6.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="168.094488" y="132.530462" transform="rotate(-0 168.094488 132.530462)">FK slot_id → slots(id)（历史货位留存）</text>
    </g>
    <g id="text_24">
-    <text style="font-size: 6.65px; font-family: 'Times New Roman'; text-anchor: start" x="168.094488" y="147.764038" transform="rotate(-0 168.094488 147.764038)">code : VARCHAR(12) · arrived : DATETIME</text>
+    <text style="font-size: 6.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="168.094488" y="147.764038" transform="rotate(-0 168.094488 147.764038)">code : VARCHAR(12) · arrived : DATETIME</text>
    </g>
    <g id="text_25">
-    <text style="font-size: 6.65px; font-family: 'LXGW WenKai'; text-anchor: start" x="168.094488" y="164.002387" transform="rotate(-0 168.094488 164.002387)">free_hours · daily_cents（入库冻结快照）</text>
+    <text style="font-size: 6.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="168.094488" y="163.830423" transform="rotate(-0 168.094488 163.830423)">free_hours · daily_cents（入库冻结快照）</text>
    </g>
    <g id="text_26">
-    <text style="font-size: 6.65px; font-family: 'Times New Roman'; text-anchor: start" x="168.094488" y="179.100886" transform="rotate(-0 168.094488 179.100886)">picked : DATETIME · paid_cents : INT</text>
+    <text style="font-size: 6.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="168.094488" y="179.100886" transform="rotate(-0 168.094488 179.100886)">picked : DATETIME · paid_cents : INT</text>
    </g>
    <g id="text_27">
-    <text style="font-size: 6.65px; font-family: 'LXGW WenKai'; text-anchor: start" x="168.094488" y="195.352223" transform="rotate(-0 168.094488 195.352223)">UK live_slot : VARCHAR(24)（出库置 NULL）</text>
+    <text style="font-size: 6.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="168.094488" y="195.173505" transform="rotate(-0 168.094488 195.173505)">UK live_slot : VARCHAR(24)（出库置 NULL）</text>
    </g>
    <g id="text_28">
-    <text style="font-size: 6.65px; font-family: 'LXGW WenKai'; text-anchor: start" x="168.094488" y="211.023765" transform="rotate(-0 168.094488 211.023765)">UK live_code : VARCHAR(12)（出库置 NULL）</text>
+    <text style="font-size: 6.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="168.094488" y="210.845046" transform="rotate(-0 168.094488 210.845046)">UK live_code : VARCHAR(12)（出库置 NULL）</text>
    </g>
    <g id="text_29">
-    <text style="font-size: 6.65px; font-family: 'LXGW WenKai'; text-anchor: start" x="168.094488" y="226.655302" transform="rotate(-0 168.094488 226.655302)">CHECK: picked 为空时 live_* 均非空</text>
+    <text style="font-size: 6.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="168.094488" y="226.509833" transform="rotate(-0 168.094488 226.509833)">CHECK: picked 为空时 live_* 均非空</text>
    </g>
    <g id="text_30">
-    <text style="font-size: 6.65px; font-family: 'LXGW WenKai'; text-anchor: start" x="168.094488" y="242.356976" transform="rotate(-0 168.094488 242.356976)">CHECK: picked≥arrived 且实取人合规</text>
+    <text style="font-size: 6.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="168.094488" y="242.217741" transform="rotate(-0 168.094488 242.217741)">CHECK: picked≥arrived 且实取人合规</text>
    </g>
    <g id="text_31">
-    <text style="font-weight: 700; font-size: 7.2px; font-family: 'LXGW WenKai'; text-anchor: middle" x="408.897638" y="18.433391" transform="rotate(-0 408.897638 18.433391)">users（账号档案）</text>
+    <text style="font-weight: 700; font-size: 7.2px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="408.897638" y="18.433391" transform="rotate(-0 408.897638 18.433391)">users（账号档案）</text>
    </g>
    <g id="text_32">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="358.015748" y="31.656814" transform="rotate(-0 358.015748 31.656814)">PK id : VARCHAR(32)</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="358.015748" y="31.656814" transform="rotate(-0 358.015748 31.656814)">PK id : VARCHAR(32)</text>
    </g>
    <g id="text_33">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="358.015748" y="42.428468" transform="rotate(-0 358.015748 42.428468)">name : VARCHAR(40)</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="358.015748" y="42.428468" transform="rotate(-0 358.015748 42.428468)">name : VARCHAR(40)</text>
    </g>
    <g id="text_34">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="358.015748" y="53.864364" transform="rotate(-0 358.015748 53.864364)">role : ADMIN/STAFF/STU</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="358.015748" y="53.864364" transform="rotate(-0 358.015748 53.864364)">role : ADMIN/STAFF/STU</text>
    </g>
    <g id="text_35">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="358.015748" y="63.971775" transform="rotate(-0 358.015748 63.971775)">phone : VARCHAR(20)</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="358.015748" y="63.971775" transform="rotate(-0 358.015748 63.971775)">phone : VARCHAR(20)</text>
    </g>
    <g id="text_36">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="358.015748" y="75.409241" transform="rotate(-0 358.015748 75.409241)">active : BOOLEAN</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="358.015748" y="75.409241" transform="rotate(-0 358.015748 75.409241)">active : BOOLEAN</text>
    </g>
    <g id="text_37">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="358.015748" y="85.515082" transform="rotate(-0 358.015748 85.515082)">pwd : PBKDF2-SHA256</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="358.015748" y="85.515082" transform="rotate(-0 358.015748 85.515082)">pwd : PBKDF2-SHA256</text>
    </g>
    <g id="text_38">
-    <text style="font-weight: 700; font-size: 7.2px; font-family: 'LXGW WenKai'; text-anchor: middle" x="408.897638" y="126.189301" transform="rotate(-0 408.897638 126.189301)">notices（站内通知）</text>
+    <text style="font-weight: 700; font-size: 7.2px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="408.897638" y="126.189301" transform="rotate(-0 408.897638 126.189301)">notices（站内通知）</text>
    </g>
    <g id="text_39">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="358.015748" y="139.365934" transform="rotate(-0 358.015748 139.365934)">PK id : BIGINT</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="358.015748" y="139.365934" transform="rotate(-0 358.015748 139.365934)">PK id : BIGINT</text>
    </g>
    <g id="text_40">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="358.015748" y="148.119037" transform="rotate(-0 358.015748 148.119037)">FK student_id → users</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="358.015748" y="148.119037" transform="rotate(-0 358.015748 148.119037)">FK student_id → users</text>
    </g>
    <g id="text_41">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="358.015748" y="157.544234" transform="rotate(-0 358.015748 157.544234)">body : VARCHAR(255)</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="358.015748" y="157.544234" transform="rotate(-0 358.015748 157.544234)">body : VARCHAR(255)</text>
    </g>
    <g id="text_42">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="358.015748" y="167.646235" transform="rotate(-0 358.015748 167.646235)">created : DATETIME</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="358.015748" y="167.646235" transform="rotate(-0 358.015748 167.646235)">created : DATETIME</text>
    </g>
    <g id="text_43">
-    <text style="font-weight: 700; font-size: 7.2px; font-family: 'LXGW WenKai'; text-anchor: middle" x="408.897638" y="204.099307" transform="rotate(-0 408.897638 204.099307)">events（审计日志）</text>
+    <text style="font-weight: 700; font-size: 7.2px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="408.897638" y="204.099307" transform="rotate(-0 408.897638 204.099307)">events（审计日志）</text>
    </g>
    <g id="text_44">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="358.015748" y="217.31869" transform="rotate(-0 358.015748 217.31869)">PK id : BIGINT</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="358.015748" y="217.31869" transform="rotate(-0 358.015748 217.31869)">PK id : BIGINT</text>
    </g>
    <g id="text_45">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="358.015748" y="226.071793" transform="rotate(-0 358.015748 226.071793)">FK actor_id → users</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="358.015748" y="226.071793" transform="rotate(-0 358.015748 226.071793)">FK actor_id → users</text>
    </g>
    <g id="text_46">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="358.015748" y="235.503271" transform="rotate(-0 358.015748 235.503271)">action : VARCHAR(30)</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="358.015748" y="235.503271" transform="rotate(-0 358.015748 235.503271)">action : VARCHAR(30)</text>
    </g>
    <g id="text_47">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="358.015748" y="245.598991" transform="rotate(-0 358.015748 245.598991)">detail · created</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="358.015748" y="245.598991" transform="rotate(-0 358.015748 245.598991)">detail · created</text>
    </g>
    <g id="text_48">
-    <text style="font-size: 6.7px; font-family: 'Times New Roman'; text-anchor: start" x="73.417323" y="95.761112" transform="rotate(-0 73.417323 95.761112)">1 : 0..N</text>
+    <text style="font-size: 6.7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="73.417323" y="95.761112" transform="rotate(-0 73.417323 95.761112)">1 : 0..N</text>
    </g>
    <g id="text_49">
-    <text style="font-size: 6.6px; font-family: 'Times New Roman'; text-anchor: middle" x="143.149606" y="40.69747" transform="rotate(-0 143.149606 40.69747)">kind_id</text>
+    <text style="font-size: 6.6px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="143.149606" y="40.69747" transform="rotate(-0 143.149606 40.69747)">kind_id</text>
    </g>
    <g id="text_50">
-    <text style="font-size: 6.6px; font-family: 'Times New Roman'; text-anchor: middle" x="143.149606" y="129.988808" transform="rotate(-0 143.149606 129.988808)">slot_id</text>
+    <text style="font-size: 6.6px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="143.149606" y="129.988808" transform="rotate(-0 143.149606 129.988808)">slot_id</text>
    </g>
    <g id="text_51">
-    <text style="font-size: 6.6px; font-family: 'LXGW WenKai'; text-anchor: middle" x="143.149606" y="215.827913" transform="rotate(-0 143.149606 215.827913)">行锁串行</text>
+    <text style="font-size: 6.6px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="143.149606" y="215.827913" transform="rotate(-0 143.149606 215.827913)">行锁串行</text>
    </g>
    <g id="text_52">
-    <text style="font-size: 6.55px; font-family: 'Times New Roman'; text-anchor: middle" x="333.070866" y="26.228812" transform="rotate(-0 333.070866 26.228812)">student_id</text>
+    <text style="font-size: 6.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="333.070866" y="26.228812" transform="rotate(-0 333.070866 26.228812)">student_id</text>
    </g>
    <g id="text_53">
-    <text style="font-size: 6.55px; font-family: 'Times New Roman'; text-anchor: middle" x="333.070866" y="48.905977" transform="rotate(-0 333.070866 48.905977)">delegate_id</text>
+    <text style="font-size: 6.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="333.070866" y="48.905977" transform="rotate(-0 333.070866 48.905977)">delegate_id</text>
    </g>
    <g id="text_54">
-    <text style="font-size: 6.55px; font-family: 'Times New Roman'; text-anchor: middle" x="333.070866" y="71.583143" transform="rotate(-0 333.070866 71.583143)">picker_id</text>
+    <text style="font-size: 6.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="333.070866" y="71.583143" transform="rotate(-0 333.070866 71.583143)">picker_id</text>
    </g>
    <g id="text_55">
-    <text style="font-size: 6.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="333.070866" y="137.810165" transform="rotate(-0 333.070866 137.810165)">同事务写</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="333.070866" y="137.810165" transform="rotate(-0 333.070866 137.810165)">同事务写</text>
    </g>
    <g id="text_56">
-    <text style="font-size: 6.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="333.070866" y="215.76292" transform="rotate(-0 333.070866 215.76292)">同事务记</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="333.070866" y="215.76292" transform="rotate(-0 333.070866 215.76292)">同事务记</text>
    </g>
    <g id="text_57">
-    <text style="font-size: 6.5px; font-family: 'Times New Roman'; text-anchor: start" x="415.133858" y="105.019997" transform="rotate(-0 415.133858 105.019997)">student_id</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="415.133858" y="105.019997" transform="rotate(-0 415.133858 105.019997)">student_id</text>
    </g>
    <g id="text_58">
-    <text style="font-size: 6.5px; font-family: 'Times New Roman'" transform="translate(475.508186 152.380604) rotate(-90)">actor_id</text>
+    <text style="font-size: 6.5px; font-family: 'Times New Roman', 'LXGW WenKai'" transform="translate(475.508186 152.380604) rotate(-90)">actor_id</text>
    </g>
    <g id="text_59">
-    <text style="font-size: 6.85px; font-family: 'LXGW WenKai'; text-anchor: start" x="45.354331" y="268.888443" transform="rotate(-0 45.354331 268.888443)">强制外键（1 : 0..N）</text>
+    <text style="font-size: 6.85px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="45.354331" y="268.888443" transform="rotate(-0 45.354331 268.888443)">强制外键（1 : 0..N）</text>
    </g>
    <g id="text_60">
-    <text style="font-size: 6.85px; font-family: 'LXGW WenKai'; text-anchor: start" x="187.086614" y="268.905568" transform="rotate(-0 187.086614 268.905568)">可空外键（0..1 : 0..N）</text>
+    <text style="font-size: 6.85px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="187.086614" y="268.905568" transform="rotate(-0 187.086614 268.905568)">可空外键（0..1 : 0..N）</text>
    </g>
    <g id="text_61">
-    <text style="font-size: 6.85px; font-family: 'LXGW WenKai'; text-anchor: start" x="341.574803" y="268.908779" transform="rotate(-0 341.574803 268.908779)">伴生写 / 行锁</text>
+    <text style="font-size: 6.85px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="341.574803" y="268.908779" transform="rotate(-0 341.574803 268.908779)">伴生写 / 行锁</text>
    </g>
    <g id="text_62">
-    <text style="font-size: 6.75px; font-family: 'LXGW WenKai'; text-anchor: start" x="26.220472" y="285.351368" transform="rotate(-0 26.220472 285.351368)">基础字典表（users/kinds/slots）</text>
+    <text style="font-size: 6.75px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="26.220472" y="285.351368" transform="rotate(-0 26.220472 285.351368)">基础字典表（users/kinds/slots）</text>
    </g>
    <g id="text_63">
-    <text style="font-size: 6.75px; font-family: 'LXGW WenKai'; text-anchor: start" x="158.917323" y="285.111427" transform="rotate(-0 158.917323 285.111427)">核心台账表（parcels）</text>
+    <text style="font-size: 6.75px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="158.917323" y="284.970099" transform="rotate(-0 158.917323 284.970099)">核心台账表（parcels）</text>
    </g>
    <g id="text_64">
-    <text style="font-size: 6.75px; font-family: 'LXGW WenKai'; text-anchor: start" x="254.409449" y="285.337657" transform="rotate(-0 254.409449 285.337657)">事务伴生表（notices/events）</text>
+    <text style="font-size: 6.75px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="254.409449" y="285.337657" transform="rotate(-0 254.409449 285.337657)">事务伴生表（notices/events）</text>
    </g>
    <g id="text_65">
-    <text style="font-size: 6.75px; font-family: 'LXGW WenKai'; text-anchor: start" x="375.944882" y="285.108263" transform="rotate(-0 375.944882 285.108263)">写事务协调锁（station_lock）</text>
+    <text style="font-size: 6.75px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="375.944882" y="284.926857" transform="rotate(-0 375.944882 284.926857)">写事务协调锁（station_lock）</text>
    </g>
   </g>
  </g>

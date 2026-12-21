@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-19T15:34:59.637408</dc:date>
+    <dc:date>2026-12-21T14:41:28.877341</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -246,10 +246,10 @@ z
 " clip-path="url(#pb6284e157b)"/>
    </g>
    <g id="text_1">
-    <text style="font-weight: 700; font-size: 8.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="20.981064" transform="rotate(-0 243.779528 20.981064)">(a) 同一货位 B-06 的历史留存及当前在库唯一约束示例（SQL UNIQUE 允许多个 NULL）</text>
+    <text style="font-weight: 700; font-size: 8.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="20.832529" transform="rotate(-0 243.779528 20.832529)">(a) 同一货位 B-06 的历史留存与当前在库唯一约束示例（SQL UNIQUE 允许多个 NULL）</text>
    </g>
    <g id="text_2">
-    <text style="font-weight: 700; font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="49.606299" y="48.102413" transform="rotate(-0 49.606299 48.102413)">构造示例单</text>
+    <text style="font-weight: 700; font-size: 7.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="49.606299" y="48.102413" transform="rotate(-0 49.606299 48.102413)">构造示例单</text>
    </g>
    <g id="text_3">
     <text style="font-weight: 700; font-size: 7.55px; font-family: 'Times New Roman'; text-anchor: middle" x="104.88189" y="47.098499" transform="rotate(-0 104.88189 47.098499)">slot_id</text>
@@ -264,7 +264,7 @@ z
     <text style="font-weight: 700; font-size: 7.55px; font-family: 'Times New Roman'; text-anchor: middle" x="282.047244" y="47.098499" transform="rotate(-0 282.047244 47.098499)">live_slot (UNIQUE)</text>
    </g>
    <g id="text_7">
-    <text style="font-weight: 700; font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="395.433071" y="48.091206" transform="rotate(-0 395.433071 48.091206)">记录状态及唯一索引效果</text>
+    <text style="font-weight: 700; font-size: 7.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="395.433071" y="48.091206" transform="rotate(-0 395.433071 48.091206)">记录状态与唯一索引效果</text>
    </g>
    <g id="text_8">
     <text style="font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="49.606299" y="71.202392" transform="rotate(-0 49.606299 71.202392)">EXAMPLE-01</text>
@@ -282,7 +282,7 @@ z
     <text style="font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="282.047244" y="71.132439" transform="rotate(-0 282.047244 71.132439)">NULL</text>
    </g>
    <g id="text_13">
-    <text style="font-size: 7.4px; font-family: 'LXGW WenKai'; text-anchor: middle" x="395.433071" y="71.422657" transform="rotate(-0 395.433071 71.422657)">已出库记录：NULL 不触发唯一冲突</text>
+    <text style="font-size: 7.4px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="395.433071" y="71.422657" transform="rotate(-0 395.433071 71.422657)">已出库记录：NULL 不触发唯一冲突</text>
    </g>
    <g id="text_14">
     <text style="font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="49.606299" y="98.131526" transform="rotate(-0 49.606299 98.131526)">EXAMPLE-02</text>
@@ -300,7 +300,7 @@ z
     <text style="font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="282.047244" y="98.061573" transform="rotate(-0 282.047244 98.061573)">NULL</text>
    </g>
    <g id="text_19">
-    <text style="font-size: 7.4px; font-family: 'LXGW WenKai'; text-anchor: middle" x="395.433071" y="98.333291" transform="rotate(-0 395.433071 98.333291)">已出库记录：原货位 B-06 仍保留可查</text>
+    <text style="font-size: 7.4px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="395.433071" y="98.333291" transform="rotate(-0 395.433071 98.333291)">已出库记录：原货位 B-06 仍保留可查</text>
    </g>
    <g id="text_20">
     <text style="font-weight: 700; font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="49.606299" y="125.046206" transform="rotate(-0 49.606299 125.046206)">EXAMPLE-03</text>
@@ -318,49 +318,49 @@ z
     <text style="font-weight: 700; font-size: 7.4px; font-family: 'Times New Roman'; text-anchor: middle" x="282.047244" y="125.053144" transform="rotate(-0 282.047244 125.053144)">'B-06'</text>
    </g>
    <g id="text_25">
-    <text style="font-size: 7.4px; font-family: 'LXGW WenKai'; text-anchor: middle" x="395.433071" y="125.240456" transform="rotate(-0 395.433071 125.240456)">当前在库件：非空值独占 B-06 货位</text>
+    <text style="font-size: 7.4px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="395.433071" y="125.240456" transform="rotate(-0 395.433071 125.240456)">当前在库件：非空值独占 B-06 货位</text>
    </g>
    <g id="text_26">
-    <text style="font-weight: 700; font-size: 7.75px; font-family: 'LXGW WenKai'; text-anchor: middle" x="113.385827" y="184.538119" transform="rotate(-0 113.385827 184.538119)">(b) 在库待取时的表约束（picked IS NULL）</text>
+    <text style="font-weight: 700; font-size: 7.75px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="113.385827" y="184.398861" transform="rotate(-0 113.385827 184.398861)">(b) 在库待取时的表约束（picked IS NULL）</text>
    </g>
    <g id="text_27">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="113.385827" y="204.824705" transform="rotate(-0 113.385827 204.824705)">1. picker_id IS NULL 且 paid_cents = 0</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="113.385827" y="204.669393" transform="rotate(-0 113.385827 204.669393)">1. picker_id IS NULL 且 paid_cents = 0</text>
    </g>
    <g id="text_28">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="113.385827" y="225.907679" transform="rotate(-0 113.385827 225.907679)">2. live_slot 非空，且 live_slot = slot_id</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="113.385827" y="225.716866" transform="rotate(-0 113.385827 225.716866)">2. live_slot 非空，且 live_slot = slot_id</text>
    </g>
    <g id="text_29">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="113.385827" y="246.657285" transform="rotate(-0 113.385827 246.657285)">3. live_code 非空，且 live_code = code</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="113.385827" y="246.466472" transform="rotate(-0 113.385827 246.466472)">3. live_code 非空，且 live_code = code</text>
    </g>
    <g id="text_30">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="113.385827" y="267.393024" transform="rotate(-0 113.385827 267.393024)">4. 全局 CHECK：delegate_id 为空或 &lt;&gt; student_id</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="113.385827" y="267.24825" transform="rotate(-0 113.385827 267.24825)">4. 全局 CHECK：delegate_id 为空或 &lt;&gt; student_id</text>
    </g>
    <g id="text_31">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="113.385827" y="288.398341" transform="rotate(-0 113.385827 288.398341)">作用：同一时刻在库货位及有效取件码均不重号</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="113.385827" y="288.398341" transform="rotate(-0 113.385827 288.398341)">作用：同一时刻在库货位与有效取件码均不重号</text>
    </g>
    <g id="text_32">
-    <text style="font-weight: 700; font-size: 7.6px; font-family: 'LXGW WenKai'; text-anchor: middle" x="374.173228" y="184.488689" transform="rotate(-0 374.173228 184.488689)">(c) 已出库后的表约束及更新行为（picked 非空）</text>
+    <text style="font-weight: 700; font-size: 7.6px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="374.173228" y="184.352127" transform="rotate(-0 374.173228 184.352127)">(c) 已出库后的表约束与更新行为（picked 非空）</text>
    </g>
    <g id="text_33">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="374.173228" y="205.096935" transform="rotate(-0 374.173228 205.096935)">1. picked &gt;= arrived，picker_id 非空，paid_cents &gt;= 0</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="374.173228" y="204.943372" transform="rotate(-0 374.173228 204.943372)">1. picked &gt;= arrived，picker_id 非空，paid_cents &gt;= 0</text>
    </g>
    <g id="text_34">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="374.173228" y="225.86793" transform="rotate(-0 374.173228 225.86793)">2. picker_id = student_id 或等于非空 delegate_id</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="374.173228" y="225.724788" transform="rotate(-0 374.173228 225.724788)">2. picker_id = student_id 或等于非空 delegate_id</text>
    </g>
    <g id="text_35">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="374.173228" y="246.336736" transform="rotate(-0 374.173228 246.336736)">3. live_slot IS NULL 且 live_code IS NULL</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="374.173228" y="246.148074" transform="rotate(-0 374.173228 246.148074)">3. live_slot IS NULL 且 live_code IS NULL</text>
    </g>
    <g id="text_36">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="374.173228" y="267.367143" transform="rotate(-0 374.173228 267.367143)">4. 全局 CHECK：delegate_id 为空或 &lt;&gt; student_id</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="374.173228" y="267.224" transform="rotate(-0 374.173228 267.224)">4. 全局 CHECK：delegate_id 为空或 &lt;&gt; student_id</text>
    </g>
    <g id="text_37">
-    <text style="font-size: 7.02px; font-family: 'LXGW WenKai'; text-anchor: middle" x="374.173228" y="288.18311" transform="rotate(-0 374.173228 288.18311)">服务层处理：checkout() 仅清空 live_*，保留历史货位及码</text>
+    <text style="font-size: 7.02px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="374.173228" y="287.994447" transform="rotate(-0 374.173228 287.994447)">服务层处理：checkout() 仅清空 live_*，保留历史货位与码</text>
    </g>
    <g id="text_38">
     <text style="font-weight: 700; font-size: 7.75px; font-family: 'Times New Roman'; text-anchor: middle" x="243.779528" y="224.368181" transform="rotate(-0 243.779528 224.368181)">checkout()</text>
    </g>
    <g id="text_39">
-    <text style="font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="250.616152" transform="rotate(-0 243.779528 250.616152)">清空在库两列</text>
+    <text style="font-size: 7.3px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="250.616152" transform="rotate(-0 243.779528 250.616152)">清空在库两列</text>
    </g>
   </g>
  </g>

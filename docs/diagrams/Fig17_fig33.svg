@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-19T15:47:26.074246</dc:date>
+    <dc:date>2026-12-21T14:57:29.039605</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -2515,11 +2515,6 @@ L 263.622047 74.508661
 " clip-path="url(#ped415eb1db)" style="fill: none; stroke: #000000; stroke-width: 0.82; stroke-linejoin: miter"/>
    </g>
    <g id="patch_40">
-    <path d="M 405.354331 51.590551 
-L 405.354331 74.508661 
-" clip-path="url(#ped415eb1db)" style="fill: none; stroke: #000000; stroke-width: 0.94; stroke-linejoin: miter"/>
-   </g>
-   <g id="patch_41">
     <path d="M 199.84252 97.511811 
 L 197.62852 97.511811 
 M 196.31652 97.511811 
@@ -2530,68 +2525,105 @@ M 189.26452 97.511811
 L 188.829921 97.511811 
 " clip-path="url(#ped415eb1db)" style="fill: none; stroke: #000000; stroke-width: 0.82; stroke-linejoin: miter"/>
    </g>
-   <g id="patch_42">
+   <g id="patch_41">
     <path d="M 121.889764 117.354331 
 L 121.889764 143.95748 
 " clip-path="url(#ped415eb1db)" style="fill: none; stroke: #000000; stroke-width: 0.94; stroke-linejoin: miter"/>
    </g>
-   <g id="patch_43">
+   <g id="patch_42">
     <path d="M 263.622047 117.354331 
 L 263.622047 119.568331 
 M 263.622047 120.880331 
 L 263.622047 123.094331 
 M 263.622047 124.406331 
 L 263.622047 126.620331 
-M 263.622047 127.932331 
-L 263.622047 130.146331 
-M 263.622047 131.414173 
-L 263.622047 132.094488 
-L 262.044205 132.094488 
-M 260.732205 132.094488 
-L 258.518205 132.094488 
-M 257.206205 132.094488 
-L 254.992205 132.094488 
-M 253.680205 132.094488 
-L 251.466205 132.094488 
-M 250.154205 132.094488 
-L 247.940205 132.094488 
-M 246.628205 132.094488 
-L 244.414205 132.094488 
-M 243.102205 132.094488 
-L 240.888205 132.094488 
-M 239.576205 132.094488 
-L 237.362205 132.094488 
-M 236.050205 132.094488 
-L 233.836205 132.094488 
-M 232.524205 132.094488 
-L 230.310205 132.094488 
-M 228.998205 132.094488 
-L 226.784205 132.094488 
-M 225.472205 132.094488 
-L 223.258205 132.094488 
-M 221.946205 132.094488 
-L 219.732205 132.094488 
-M 218.420205 132.094488 
-L 216.206205 132.094488 
-M 214.894205 132.094488 
-L 212.680205 132.094488 
-M 211.368205 132.094488 
-L 209.154205 132.094488 
-M 207.842205 132.094488 
-L 206.929134 132.094488 
-L 206.929134 133.395417 
-M 206.929134 134.707417 
-L 206.929134 136.921417 
-M 206.929134 138.233417 
-L 206.929134 140.447417 
-M 206.929134 141.759417 
-L 206.929134 143.95748 
+M 263.622047 126.87874 
+L 263.622047 127.559055 
+L 261.034772 127.559055 
+M 259.722772 127.559055 
+L 257.508772 127.559055 
+M 256.196772 127.559055 
+L 253.982772 127.559055 
+M 252.670772 127.559055 
+L 250.456772 127.559055 
+M 249.144772 127.559055 
+L 246.930772 127.559055 
+M 245.618772 127.559055 
+L 243.404772 127.559055 
+M 242.092772 127.559055 
+L 239.878772 127.559055 
+M 238.566772 127.559055 
+L 236.352772 127.559055 
+M 235.040772 127.559055 
+L 232.826772 127.559055 
+M 231.514772 127.559055 
+L 229.300772 127.559055 
+M 227.988772 127.559055 
+L 225.774772 127.559055 
+M 224.462772 127.559055 
+L 222.248772 127.559055 
+M 220.936772 127.559055 
+L 218.722772 127.559055 
+M 217.410772 127.559055 
+L 215.196772 127.559055 
+M 213.884772 127.559055 
+L 211.670772 127.559055 
+M 210.358772 127.559055 
+L 208.144772 127.559055 
+M 206.832772 127.559055 
+L 204.618772 127.559055 
+M 203.306772 127.559055 
+L 201.092772 127.559055 
+M 199.780772 127.559055 
+L 197.566772 127.559055 
+M 196.254772 127.559055 
+L 194.040772 127.559055 
+M 192.728772 127.559055 
+L 190.514772 127.559055 
+M 189.202772 127.559055 
+L 186.988772 127.559055 
+M 185.676772 127.559055 
+L 184.251969 127.559055 
+L 184.251969 128.348252 
+M 184.251969 129.660252 
+L 184.251969 131.874252 
+M 184.251969 133.186252 
+L 184.251969 135.400252 
+M 184.251969 136.712252 
+L 184.251969 138.926252 
+M 184.251969 140.238252 
+L 184.251969 142.452252 
+M 184.251969 143.674016 
+L 184.251969 143.95748 
 " clip-path="url(#ped415eb1db)" style="fill: none; stroke: #000000; stroke-width: 0.82; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_43">
+    <path d="M 405.354331 51.590551 
+L 405.354331 62.362205 
+L 334.488189 62.362205 
+L 334.488189 136.062992 
+L 226.771654 136.062992 
+L 226.771654 143.95748 
+" clip-path="url(#ped415eb1db)" style="fill: none; stroke: #000000; stroke-width: 0.94; stroke-linejoin: miter"/>
    </g>
    <g id="patch_44">
     <path d="M 405.354331 117.354331 
+L 405.354331 119.568331 
+M 405.354331 120.880331 
+L 405.354331 123.094331 
+M 405.354331 124.406331 
+L 405.354331 126.620331 
+M 405.354331 127.932331 
+L 405.354331 130.146331 
+M 405.354331 131.458331 
+L 405.354331 133.672331 
+M 405.354331 134.984331 
+L 405.354331 137.198331 
+M 405.354331 138.510331 
+L 405.354331 140.724331 
+M 405.354331 142.036331 
 L 405.354331 143.95748 
-" clip-path="url(#ped415eb1db)" style="fill: none; stroke: #000000; stroke-width: 0.94; stroke-linejoin: miter"/>
+" clip-path="url(#ped415eb1db)" style="fill: none; stroke: #000000; stroke-width: 0.82; stroke-linejoin: miter"/>
    </g>
    <g id="patch_45">
     <path d="M 256.535433 164.976378 
@@ -2639,30 +2671,30 @@ z
 " clip-path="url(#ped415eb1db)"/>
    </g>
    <g id="patch_50">
-    <path d="M 405.354331 77.669291 
-L 403.823622 74.409449 
-L 406.885039 74.409449 
-z
-" clip-path="url(#ped415eb1db)"/>
-   </g>
-   <g id="patch_51">
     <path d="M 185.669291 97.511811 
 L 188.929134 95.981102 
 L 188.929134 99.04252 
 z
 " clip-path="url(#ped415eb1db)"/>
    </g>
-   <g id="patch_52">
+   <g id="patch_51">
     <path d="M 121.889764 147.11811 
 L 120.359055 143.858268 
 L 123.420472 143.858268 
 z
 " clip-path="url(#ped415eb1db)"/>
    </g>
+   <g id="patch_52">
+    <path d="M 184.251969 147.11811 
+L 182.72126 143.858268 
+L 185.782677 143.858268 
+z
+" clip-path="url(#ped415eb1db)"/>
+   </g>
    <g id="patch_53">
-    <path d="M 206.929134 147.11811 
-L 205.398425 143.858268 
-L 208.459843 143.858268 
+    <path d="M 226.771654 147.11811 
+L 225.240945 143.858268 
+L 228.302362 143.858268 
 z
 " clip-path="url(#ped415eb1db)"/>
    </g>
@@ -2719,100 +2751,100 @@ z
 " clip-path="url(#ped415eb1db)" style="fill: #fae0c8; stroke: #000000; stroke-width: 0.6; stroke-linejoin: miter"/>
    </g>
    <g id="text_1">
-    <text style="font-weight: 700; font-size: 7.6px; font-family: 'LXGW WenKai'" transform="translate(18.36378 30.318875)">接入及</text>
-    <text style="font-weight: 700; font-size: 7.6px; font-family: 'LXGW WenKai'" transform="translate(18.36378 38.409313)">回归层</text>
+    <text style="font-weight: 700; font-size: 7.6px; font-family: 'Times New Roman', 'LXGW WenKai'" transform="translate(18.36378 30.765449)">接入与</text>
+    <text style="font-weight: 700; font-size: 7.6px; font-family: 'Times New Roman', 'LXGW WenKai'" transform="translate(18.36378 37.970457)">回归层</text>
    </g>
    <g id="text_2">
-    <text style="font-weight: 700; font-size: 7.6px; font-family: 'LXGW WenKai'" transform="translate(18.36378 96.117092)">泛型及</text>
-    <text style="font-weight: 700; font-size: 7.6px; font-family: 'LXGW WenKai'" transform="translate(18.36378 104.138655)">回调层</text>
+    <text style="font-weight: 700; font-size: 7.6px; font-family: 'Times New Roman', 'LXGW WenKai'" transform="translate(18.36378 96.529229)">泛型与</text>
+    <text style="font-weight: 700; font-size: 7.6px; font-family: 'Times New Roman', 'LXGW WenKai'" transform="translate(18.36378 103.699799)">回调层</text>
    </g>
    <g id="text_3">
-    <text style="font-weight: 700; font-size: 7.6px; font-family: 'LXGW WenKai'" transform="translate(18.36378 163.559097)">核心及</text>
-    <text style="font-weight: 700; font-size: 7.6px; font-family: 'LXGW WenKai'" transform="translate(18.36378 171.656659)">双库层</text>
+    <text style="font-weight: 700; font-size: 7.6px; font-family: 'Times New Roman', 'LXGW WenKai'" transform="translate(18.36378 163.993796)">核心与</text>
+    <text style="font-weight: 700; font-size: 7.6px; font-family: 'Times New Roman', 'LXGW WenKai'" transform="translate(18.36378 171.217804)">双库层</text>
    </g>
    <g id="text_4">
-    <text style="font-weight: 700; font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="121.889764" y="21.699419" transform="rotate(-0 121.889764 21.699419)">桌面工作台 (StationFrame)</text>
+    <text style="font-weight: 700; font-size: 7.3px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="121.889764" y="21.571098" transform="rotate(-0 121.889764 21.571098)">桌面工作台 (StationFrame)</text>
    </g>
    <g id="text_5">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="121.889764" y="35.804235" transform="rotate(-0 121.889764 35.804235)">Swing 八页视图 · 响应缩放</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="121.889764" y="35.66252" transform="rotate(-0 121.889764 35.66252)">Swing 八页视图 · 响应缩放</text>
    </g>
    <g id="text_6">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="121.889764" y="46.859353" transform="rotate(-0 121.889764 46.859353)">SwingWorker 两步异步刷新</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="121.889764" y="46.717638" transform="rotate(-0 121.889764 46.717638)">SwingWorker 两步异步刷新</text>
    </g>
    <g id="text_7">
-    <text style="font-weight: 700; font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="263.622047" y="21.699419" transform="rotate(-0 263.622047 21.699419)">界面自动回归 (GuiTest)</text>
+    <text style="font-weight: 700; font-size: 7.3px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="263.622047" y="21.571098" transform="rotate(-0 263.622047 21.571098)">界面自动回归 (GuiTest)</text>
    </g>
    <g id="text_8">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="263.622047" y="36.078977" transform="rotate(-0 263.622047 36.078977)">注入弹窗接管 · 无阻塞驱动</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="263.622047" y="36.078977" transform="rotate(-0 263.622047 36.078977)">注入弹窗接管 · 无阻塞驱动</text>
    </g>
    <g id="text_9">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="263.622047" y="47.157986" transform="rotate(-0 263.622047 47.157986)">四账号全链路组件断言核验</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="263.622047" y="47.157986" transform="rotate(-0 263.622047 47.157986)">四账号全链路组件断言核验</text>
    </g>
    <g id="text_10">
-    <text style="font-weight: 700; font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="21.652083" transform="rotate(-0 405.354331 21.652083)">在线工作台 (ExpressWeb)</text>
+    <text style="font-weight: 700; font-size: 7.3px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="21.571098" transform="rotate(-0 405.354331 21.571098)">在线工作台 (WebServer)</text>
    </g>
    <g id="text_11">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="35.814551" transform="rotate(-0 405.354331 35.814551)">轻量 HTTP 接口 · /express/</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="35.669036" transform="rotate(-0 405.354331 35.669036)">轻量 HTTP 接口 · /express/</text>
    </g>
    <g id="text_12">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="47.161244" transform="rotate(-0 405.354331 47.161244)">多标签协同演示 · 复用核心</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="47.140611" transform="rotate(-0 405.354331 47.140611)">纯白工程界面 · 复用核心</text>
    </g>
    <g id="text_13">
-    <text style="font-weight: 700; font-size: 7.25px; font-family: 'LXGW WenKai'; text-anchor: middle" x="121.889764" y="87.464722" transform="rotate(-0 121.889764 87.464722)">泛型表格 (StationTable&lt;T&gt;)</text>
+    <text style="font-weight: 700; font-size: 7.25px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="121.889764" y="87.33728" transform="rotate(-0 121.889764 87.33728)">泛型表格 (StationTable&lt;T&gt;)</text>
    </g>
    <g id="text_14">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="121.889764" y="101.85253" transform="rotate(-0 121.889764 101.85253)">Consumer&lt;T&gt; 强类型选行动作</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="121.889764" y="101.85253" transform="rotate(-0 121.889764 101.85253)">Consumer&lt;T&gt; 强类型选行动作</text>
    </g>
    <g id="text_15">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="121.889764" y="112.675257" transform="rotate(-0 121.889764 112.675257)">BiPredicate&lt;T,String&gt; 筛选</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="121.889764" y="112.533543" transform="rotate(-0 121.889764 112.533543)">BiPredicate&lt;T,String&gt; 筛选</text>
    </g>
    <g id="text_16">
-    <text style="font-weight: 700; font-size: 7.25px; font-family: 'LXGW WenKai'; text-anchor: middle" x="263.622047" y="87.59103" transform="rotate(-0 263.622047 87.59103)">弹窗及校验注入接口</text>
+    <text style="font-weight: 700; font-size: 7.25px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="263.622047" y="87.59103" transform="rotate(-0 263.622047 87.59103)">弹窗与校验注入接口</text>
    </g>
    <g id="text_17">
-    <text style="font-size: 6.85px; font-family: 'Times New Roman'; text-anchor: middle" x="263.622047" y="100.993514" transform="rotate(-0 263.622047 100.993514)">BiConsumer&lt;String,JOptionPane&gt;</text>
+    <text style="font-size: 6.85px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="263.622047" y="100.993514" transform="rotate(-0 263.622047 100.993514)">BiConsumer&lt;String,JOptionPane&gt;</text>
    </g>
    <g id="text_18">
-    <text style="font-size: 6.85px; font-family: 'LXGW WenKai'; text-anchor: middle" x="263.622047" y="112.645867" transform="rotate(-0 263.622047 112.645867)">Supplier&lt;String&gt; 顺序校验链</text>
+    <text style="font-size: 6.85px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="263.622047" y="112.506191" transform="rotate(-0 263.622047 112.506191)">Supplier&lt;String&gt; 顺序校验链</text>
    </g>
    <g id="text_19">
-    <text style="font-weight: 700; font-size: 7.25px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="87.377495" transform="rotate(-0 405.354331 87.377495)">事务及映射 (Work / Mapper)</text>
+    <text style="font-weight: 700; font-size: 7.25px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="87.247222" transform="rotate(-0 405.354331 87.247222)">事务与映射 (Work / Mapper)</text>
    </g>
    <g id="text_20">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="101.863389" transform="rotate(-0 405.354331 101.863389)">Work&lt;T&gt; 统管行锁及提交回滚</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="101.863389" transform="rotate(-0 405.354331 101.863389)">Work&lt;T&gt; 统管行锁与提交回滚</text>
    </g>
    <g id="text_21">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="112.647566" transform="rotate(-0 405.354331 112.647566)">Sql.Mapper&lt;T&gt; 行集泛型映射</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="112.515625" transform="rotate(-0 405.354331 112.515625)">Sql.Mapper&lt;T&gt; 行集泛型映射</text>
    </g>
    <g id="text_22">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="157.322835" y="157.132939" transform="rotate(-0 157.322835 157.132939)">StationService 共享业务内核</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="157.322835" y="157.132939" transform="rotate(-0 157.322835 157.132939)">StationService 共享业务内核</text>
    </g>
    <g id="text_23">
-    <text style="font-size: 6.9px; font-family: 'LXGW WenKai'; text-anchor: middle" x="157.322835" y="174.588957" transform="rotate(-0 157.322835 174.588957)">SlotStrategy 选位 · FeePolicy 计费 · WeakReference 鉴权</text>
+    <text style="font-size: 6.9px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="157.322835" y="174.448261" transform="rotate(-0 157.322835 174.448261)">SlotStrategy 选位 · FeePolicy 计费 · WeakReference 鉴权</text>
    </g>
    <g id="text_24">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="369.92126" y="156.912931" transform="rotate(-0 369.92126 156.912931)">Sql / Db 双库持久化底座</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="369.92126" y="156.794197" transform="rotate(-0 369.92126 156.794197)">Sql / Db 双库持久化底座</text>
    </g>
    <g id="text_25">
-    <text style="font-size: 6.9px; font-family: 'LXGW WenKai'; text-anchor: middle" x="369.92126" y="174.675207" transform="rotate(-0 369.92126 174.675207)">腾讯云 MySQL 8.0 (TLS) · 本地嵌入 H2 (离线/自动单测)</text>
+    <text style="font-size: 6.9px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="369.92126" y="174.496777" transform="rotate(-0 369.92126 174.496777)">腾讯云 MySQL 8.0 (TLS) · 本地嵌入 H2 (离线/自动单测)</text>
    </g>
    <g id="text_26">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: start" x="52.440945" y="204.300537" transform="rotate(-0 52.440945 204.300537)">业务调用流</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="52.440945" y="204.300537" transform="rotate(-0 52.440945 204.300537)">业务调用流</text>
    </g>
    <g id="text_27">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: start" x="222.519685" y="204.318455" transform="rotate(-0 222.519685 204.318455)">回调接口注入</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="222.519685" y="204.318455" transform="rotate(-0 222.519685 204.318455)">回调接口注入</text>
    </g>
    <g id="text_28">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: end" x="476.220472" y="204.391756" transform="rotate(-0 476.220472 204.391756)">复用单一业务内核</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: end" x="476.220472" y="204.391756" transform="rotate(-0 476.220472 204.391756)">复用单一业务内核</text>
    </g>
    <g id="text_29">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: start" x="144.410433" y="219.383343" transform="rotate(-0 144.410433 219.383343)">多端接入层</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="144.410433" y="219.383343" transform="rotate(-0 144.410433 219.383343)">多端接入层</text>
    </g>
    <g id="text_30">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: start" x="216.856299" y="219.32796" transform="rotate(-0 216.856299 219.32796)">回调 / 业务内核</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="216.856299" y="219.32796" transform="rotate(-0 216.856299 219.32796)">回调 / 业务内核</text>
    </g>
    <g id="text_31">
-    <text style="font-size: 6.95px; font-family: 'LXGW WenKai'; text-anchor: start" x="307.771654" y="219.297011" transform="rotate(-0 307.771654 219.297011)">双库持久化底座</text>
+    <text style="font-size: 6.95px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="307.771654" y="219.297011" transform="rotate(-0 307.771654 219.297011)">双库持久化底座</text>
    </g>
   </g>
  </g>

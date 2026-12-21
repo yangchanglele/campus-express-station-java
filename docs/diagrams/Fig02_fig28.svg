@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-19T15:47:20.286639</dc:date>
+    <dc:date>2026-12-21T14:37:13.049334</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -1093,73 +1093,73 @@ z
 " clip-path="url(#p3aada5e8bc)"/>
    </g>
    <g id="text_1">
-    <text style="font-weight: 700; font-size: 8.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="19.195777" transform="rotate(-0 243.779528 19.195777)">校园快递驿站管理系统（StationService / Swing &amp; Web）</text>
+    <text style="font-weight: 700; font-size: 8.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="19.048562" transform="rotate(-0 243.779528 19.048562)">校园快递驿站管理系统（StationService / Swing &amp; Web）</text>
    </g>
    <g id="text_2">
-    <text style="font-weight: 700; font-size: 7.25px; font-family: 'LXGW WenKai'; text-anchor: start" x="83.622047" y="38.326535" transform="rotate(-0 83.622047 38.326535)">基础资料维护域（管理员）</text>
+    <text style="font-weight: 700; font-size: 7.25px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="83.622047" y="38.326535" transform="rotate(-0 83.622047 38.326535)">基础资料维护域（管理员）</text>
    </g>
    <g id="text_3">
-    <text style="font-weight: 700; font-size: 7.25px; font-family: 'LXGW WenKai'; text-anchor: end" x="403.937008" y="38.297082" transform="rotate(-0 403.937008 38.297082)">学生查件及委托域（收件学生）</text>
+    <text style="font-weight: 700; font-size: 7.25px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: end" x="403.937008" y="38.297082" transform="rotate(-0 403.937008 38.297082)">学生查件与委托域（收件学生）</text>
    </g>
    <g id="text_4">
-    <text style="font-weight: 700; font-size: 7.25px; font-family: 'LXGW WenKai'; text-anchor: start" x="83.622047" y="173.259068" transform="rotate(-0 83.622047 173.259068)">站务柜台流转及代取核验域（站员 / 管理员 / 代取学生）</text>
+    <text style="font-weight: 700; font-size: 7.25px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="83.622047" y="173.259068" transform="rotate(-0 83.622047 173.259068)">站务柜台流转与代取核验域（站员 / 管理员 / 代取学生）</text>
    </g>
    <g id="text_5">
-    <text style="font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="144.566929" y="65.02822" transform="rotate(-0 144.566929 65.02822)">维护学生档案</text>
+    <text style="font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="144.566929" y="65.02822" transform="rotate(-0 144.566929 65.02822)">维护学生档案</text>
    </g>
    <g id="text_6">
-    <text style="font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="144.566929" y="101.904981" transform="rotate(-0 144.566929 101.904981)">管理货架货位</text>
+    <text style="font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="144.566929" y="101.904981" transform="rotate(-0 144.566929 101.904981)">管理货架货位</text>
    </g>
    <g id="text_7">
-    <text style="font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="144.566929" y="138.755375" transform="rotate(-0 144.566929 138.755375)">配置类型费率</text>
+    <text style="font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="144.566929" y="138.755375" transform="rotate(-0 144.566929 138.755375)">配置类型费率</text>
    </g>
    <g id="text_8">
-    <text style="font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="342.992126" y="65.126072" transform="rotate(-0 342.992126 65.126072)">查询包裹及通知</text>
+    <text style="font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="342.992126" y="65.069822" transform="rotate(-0 342.992126 65.069822)">查询包裹与通知</text>
    </g>
    <g id="text_9">
-    <text style="font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="342.992126" y="101.923731" transform="rotate(-0 342.992126 101.923731)">发起委托及改派</text>
+    <text style="font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="342.992126" y="101.871583" transform="rotate(-0 342.992126 101.871583)">发起委托与改派</text>
    </g>
    <g id="text_10">
-    <text style="font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="342.992126" y="138.703227" transform="rotate(-0 342.992126 138.703227)">撤销代取委托</text>
+    <text style="font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="342.992126" y="138.703227" transform="rotate(-0 342.992126 138.703227)">撤销代取委托</text>
    </g>
    <g id="text_11">
-    <text style="font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="144.566929" y="198.275317" transform="rotate(-0 144.566929 198.275317)">包裹入库上架</text>
+    <text style="font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="144.566929" y="198.275317" transform="rotate(-0 144.566929 198.275317)">包裹入库上架</text>
    </g>
    <g id="text_12">
-    <text style="font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="144.566929" y="235.114578" transform="rotate(-0 144.566929 235.114578)">柜台核验出库</text>
+    <text style="font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="144.566929" y="235.114578" transform="rotate(-0 144.566929 235.114578)">柜台核验出库</text>
    </g>
    <g id="text_13">
-    <text style="font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="144.566929" y="271.99544" transform="rotate(-0 144.566929 271.99544)">预警统计及日志</text>
+    <text style="font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="144.566929" y="271.99544" transform="rotate(-0 144.566929 271.99544)">预警统计与日志</text>
    </g>
    <g id="text_14">
-    <text style="font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="342.992126" y="198.298168" transform="rotate(-0 342.992126 198.298168)">最小负载选位</text>
+    <text style="font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="342.992126" y="198.298168" transform="rotate(-0 342.992126 198.298168)">最小负载选位</text>
    </g>
    <g id="text_15">
-    <text style="font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="342.992126" y="235.144461" transform="rotate(-0 342.992126 235.144461)">核费及权限核验</text>
+    <text style="font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="342.992126" y="235.144461" transform="rotate(-0 342.992126 235.144461)">核费与权限核验</text>
    </g>
    <g id="text_16">
-    <text style="font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="342.992126" y="271.980206" transform="rotate(-0 342.992126 271.980206)">查询代取任务及码</text>
+    <text style="font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="342.992126" y="271.961456" transform="rotate(-0 342.992126 271.961456)">查询代取任务与码</text>
    </g>
    <g id="text_17">
-    <text style="font-weight: 700; font-size: 7.65px; font-family: 'LXGW WenKai'; text-anchor: middle" x="32.598425" y="126.777518" transform="rotate(-0 32.598425 126.777518)">管理员</text>
+    <text style="font-weight: 700; font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="32.598425" y="126.777518" transform="rotate(-0 32.598425 126.777518)">管理员</text>
    </g>
    <g id="text_18">
     <text style="font-size: 6.95px; font-family: 'Times New Roman'; text-anchor: middle" x="32.598425" y="134.601392" transform="rotate(-0 32.598425 134.601392)">admin</text>
    </g>
    <g id="text_19">
-    <text style="font-weight: 700; font-size: 7.65px; font-family: 'LXGW WenKai'; text-anchor: middle" x="32.598425" y="259.867805" transform="rotate(-0 32.598425 259.867805)">站员</text>
+    <text style="font-weight: 700; font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="32.598425" y="259.867805" transform="rotate(-0 32.598425 259.867805)">站员</text>
    </g>
    <g id="text_20">
     <text style="font-size: 6.95px; font-family: 'Times New Roman'; text-anchor: middle" x="32.598425" y="267.826481" transform="rotate(-0 32.598425 267.826481)">staff</text>
    </g>
    <g id="text_21">
-    <text style="font-weight: 700; font-size: 7.65px; font-family: 'LXGW WenKai'; text-anchor: middle" x="454.96063" y="126.731498" transform="rotate(-0 454.96063 126.731498)">收件学生</text>
+    <text style="font-weight: 700; font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="454.96063" y="126.731498" transform="rotate(-0 454.96063 126.731498)">收件学生</text>
    </g>
    <g id="text_22">
     <text style="font-size: 6.95px; font-family: 'Times New Roman'; text-anchor: middle" x="454.96063" y="134.601392" transform="rotate(-0 454.96063 134.601392)">studentId</text>
    </g>
    <g id="text_23">
-    <text style="font-weight: 700; font-size: 7.65px; font-family: 'LXGW WenKai'; text-anchor: middle" x="454.96063" y="278.369502" transform="rotate(-0 454.96063 278.369502)">代取学生</text>
+    <text style="font-weight: 700; font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="454.96063" y="278.369502" transform="rotate(-0 454.96063 278.369502)">代取学生</text>
    </g>
    <g id="text_24">
     <text style="font-size: 6.95px; font-family: 'Times New Roman'; text-anchor: middle" x="454.96063" y="285.552877" transform="rotate(-0 454.96063 285.552877)">delegateId</text>
@@ -1171,22 +1171,22 @@ z
     <text style="font-size: 7px; font-family: 'Times New Roman'; text-anchor: middle" x="243.779528" y="226.886125" transform="rotate(-0 243.779528 226.886125)">«include»</text>
    </g>
    <g id="text_27">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="41.102362" y="314.987203" transform="rotate(-0 41.102362 314.987203)">关联</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="41.102362" y="314.987203" transform="rotate(-0 41.102362 314.987203)">关联</text>
    </g>
    <g id="text_28">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="103.464567" y="314.856297" transform="rotate(-0 103.464567 314.856297)">继承</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="103.464567" y="314.856297" transform="rotate(-0 103.464567 314.856297)">继承</text>
    </g>
    <g id="text_29">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="165.826772" y="314.997742" transform="rotate(-0 165.826772 314.997742)">«include» 必选</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="165.826772" y="314.997742" transform="rotate(-0 165.826772 314.997742)">«include» 必选</text>
    </g>
    <g id="text_30">
-    <text style="font-size: 7.05px; font-family: 'LXGW WenKai'; text-anchor: start" x="265.322835" y="314.923113" transform="rotate(-0 265.322835 314.923113)">站务/管理</text>
+    <text style="font-size: 7.05px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="265.322835" y="314.923113" transform="rotate(-0 265.322835 314.923113)">站务/管理</text>
    </g>
    <g id="text_31">
-    <text style="font-size: 7.05px; font-family: 'LXGW WenKai'; text-anchor: start" x="343.275591" y="314.874093" transform="rotate(-0 343.275591 314.874093)">学生端</text>
+    <text style="font-size: 7.05px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="343.275591" y="314.874093" transform="rotate(-0 343.275591 314.874093)">学生端</text>
    </g>
    <g id="text_32">
-    <text style="font-size: 7.05px; font-family: 'LXGW WenKai'; text-anchor: start" x="407.055118" y="314.898328" transform="rotate(-0 407.055118 314.898328)">内部包含</text>
+    <text style="font-size: 7.05px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="407.055118" y="314.898328" transform="rotate(-0 407.055118 314.898328)">内部包含</text>
    </g>
   </g>
  </g>

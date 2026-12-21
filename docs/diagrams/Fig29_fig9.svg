@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-19T15:34:47.335644</dc:date>
+    <dc:date>2026-12-21T14:41:15.868862</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -1014,79 +1014,79 @@ z
 " clip-path="url(#p6e9c5a04a5)" style="fill: #f0d1d4; stroke: #000000; stroke-width: 0.6; stroke-linejoin: miter"/>
    </g>
    <g id="text_1">
-    <text style="font-weight: 700; font-size: 7.9px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="17.529228" transform="rotate(-0 243.779528 17.529228)">同类空闲货位仅剩 TEST-01 时，两台客户端同时提交入库的一种串行化顺序（设甲先拿到行锁）</text>
+    <text style="font-weight: 700; font-size: 7.9px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="17.529228" transform="rotate(-0 243.779528 17.529228)">同类空闲货位仅剩 TEST-01 时，两台客户端同时提交入库的一种串行化顺序（设甲先拿到行锁）</text>
    </g>
    <g id="text_2">
-    <text style="font-weight: 700; font-size: 8.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="68.031496" y="45.477185" transform="rotate(-0 68.031496 45.477185)">客户端甲（请求 1）</text>
+    <text style="font-weight: 700; font-size: 8.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="68.031496" y="45.477185" transform="rotate(-0 68.031496 45.477185)">客户端甲（请求 1）</text>
    </g>
    <g id="text_3">
-    <text style="font-weight: 700; font-size: 8.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="45.28706" transform="rotate(-0 243.779528 45.28706)">数据库事务及 station_lock</text>
+    <text style="font-weight: 700; font-size: 8.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="45.085052" transform="rotate(-0 243.779528 45.085052)">数据库事务与 station_lock</text>
    </g>
    <g id="text_4">
-    <text style="font-weight: 700; font-size: 8.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="419.527559" y="45.477185" transform="rotate(-0 419.527559 45.477185)">客户端乙（请求 2）</text>
+    <text style="font-weight: 700; font-size: 8.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="419.527559" y="45.477185" transform="rotate(-0 419.527559 45.477185)">客户端乙（请求 2）</text>
    </g>
    <g id="text_5">
     <text style="font-size: 7.8px; font-family: 'Times New Roman'; text-anchor: middle" x="155.905512" y="75.072322" transform="rotate(-0 155.905512 75.072322)">SELECT id … WHERE id=1 FOR UPDATE</text>
    </g>
    <g id="text_6">
-    <text style="font-size: 7.8px; font-family: 'LXGW WenKai'; text-anchor: middle" x="155.905512" y="96.449774" transform="rotate(-0 155.905512 96.449774)">获得协调行排他锁</text>
+    <text style="font-size: 7.8px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="155.905512" y="96.449774" transform="rotate(-0 155.905512 96.449774)">获得协调行排他锁</text>
    </g>
    <g id="text_7">
-    <text style="font-size: 7.8px; font-family: 'LXGW WenKai'; text-anchor: middle" x="331.653543" y="96.496696" transform="rotate(-0 331.653543 96.496696)">请求同一行排他锁</text>
+    <text style="font-size: 7.8px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="331.653543" y="96.496696" transform="rotate(-0 331.653543 96.496696)">请求同一行排他锁</text>
    </g>
    <g id="text_8">
-    <text style="font-size: 7.8px; font-family: 'LXGW WenKai'; text-anchor: middle" x="155.905512" y="118.580119" transform="rotate(-0 155.905512 118.580119)">查询当前在库已占货位</text>
+    <text style="font-size: 7.8px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="155.905512" y="118.580119" transform="rotate(-0 155.905512 118.580119)">查询当前在库已占货位</text>
    </g>
    <g id="text_9">
-    <text style="font-size: 7.8px; font-family: 'LXGW WenKai'; text-anchor: middle" x="155.905512" y="140.662934" transform="rotate(-0 155.905512 140.662934)">读到 TEST-01 仍空闲</text>
+    <text style="font-size: 7.8px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="155.905512" y="140.662934" transform="rotate(-0 155.905512 140.662934)">读到 TEST-01 仍空闲</text>
    </g>
    <g id="text_10">
-    <text style="font-size: 7.8px; font-family: 'LXGW WenKai'; text-anchor: middle" x="155.905512" y="162.398404" transform="rotate(-0 155.905512 162.398404)">写入 parcels · notices · events</text>
+    <text style="font-size: 7.8px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="155.905512" y="162.235092" transform="rotate(-0 155.905512 162.235092)">写入 parcels · notices · events</text>
    </g>
    <g id="text_11">
-    <text style="font-size: 7.8px; font-family: 'LXGW WenKai'; text-anchor: middle" x="155.905512" y="184.320133" transform="rotate(-0 155.905512 184.320133)">COMMIT 提交并释放行锁</text>
+    <text style="font-size: 7.8px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="155.905512" y="184.320133" transform="rotate(-0 155.905512 184.320133)">COMMIT 提交并释放行锁</text>
    </g>
    <g id="text_12">
-    <text style="font-weight: 700; font-size: 7.8px; font-family: 'LXGW WenKai'; text-anchor: middle" x="331.653543" y="145.382755" transform="rotate(-0 331.653543 145.382755)">乙等待甲释放协调行锁</text>
+    <text style="font-weight: 700; font-size: 7.8px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="331.653543" y="145.382755" transform="rotate(-0 331.653543 145.382755)">乙等待甲释放协调行锁</text>
    </g>
    <g id="text_13">
-    <text style="font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: middle" x="331.653543" y="167.211537" transform="rotate(-0 331.653543 167.211537)">拿到锁前尚未查询业务表</text>
+    <text style="font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="331.653543" y="167.211537" transform="rotate(-0 331.653543 167.211537)">拿到锁前尚未查询业务表</text>
    </g>
    <g id="text_14">
-    <text style="font-size: 7.8px; font-family: 'LXGW WenKai'; text-anchor: middle" x="331.653543" y="222.591506" transform="rotate(-0 331.653543 222.591506)">获得排他锁并继续执行</text>
+    <text style="font-size: 7.8px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="331.653543" y="222.591506" transform="rotate(-0 331.653543 222.591506)">获得排他锁并继续执行</text>
    </g>
    <g id="text_15">
-    <text style="font-size: 7.8px; font-family: 'LXGW WenKai'; text-anchor: middle" x="331.653543" y="244.71393" transform="rotate(-0 331.653543 244.71393)">在 READ COMMITTED 下查已占货位</text>
+    <text style="font-size: 7.8px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="331.653543" y="244.71393" transform="rotate(-0 331.653543 244.71393)">在 READ COMMITTED 下查已占货位</text>
    </g>
    <g id="text_16">
-    <text style="font-size: 7.8px; font-family: 'LXGW WenKai'; text-anchor: middle" x="331.653543" y="266.808322" transform="rotate(-0 331.653543 266.808322)">读到 TEST-01 已被甲占用</text>
+    <text style="font-size: 7.8px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="331.653543" y="266.808322" transform="rotate(-0 331.653543 266.808322)">读到 TEST-01 已被甲占用</text>
    </g>
    <g id="text_17">
-    <text style="font-size: 7.8px; font-family: 'LXGW WenKai'; text-anchor: middle" x="331.653543" y="288.969137" transform="rotate(-0 331.653543 288.969137)">选位为空抛错 → ROLLBACK 回滚</text>
+    <text style="font-size: 7.8px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="331.653543" y="288.969137" transform="rotate(-0 331.653543 288.969137)">选位为空抛错 → ROLLBACK 回滚</text>
    </g>
    <g id="text_18">
-    <text style="font-weight: 700; font-size: 7.75px; font-family: 'LXGW WenKai'; text-anchor: middle" x="102.047244" y="242.329063" transform="rotate(-0 102.047244 242.329063)">并发抢位结果断言（#83–84）</text>
+    <text style="font-weight: 700; font-size: 7.75px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="102.047244" y="242.329063" transform="rotate(-0 102.047244 242.329063)">并发抢位结果断言（#83–84）</text>
    </g>
    <g id="text_19">
-    <text style="font-size: 7.15px; font-family: 'LXGW WenKai'; text-anchor: middle" x="102.047244" y="263.339616" transform="rotate(-0 102.047244 263.339616)">两个入库请求中恰有一个成功（#83）</text>
+    <text style="font-size: 7.15px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="102.047244" y="263.339616" transform="rotate(-0 102.047244 263.339616)">两个入库请求中恰有一个成功（#83）</text>
    </g>
    <g id="text_20">
-    <text style="font-size: 7.15px; font-family: 'LXGW WenKai'; text-anchor: middle" x="102.047244" y="286.056442" transform="rotate(-0 102.047244 286.056442)">两竞争运单中仅一件入库且仍在库（#84）</text>
+    <text style="font-size: 7.15px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="102.047244" y="286.056442" transform="rotate(-0 102.047244 286.056442)">两竞争运单中仅一件入库且仍在库（#84）</text>
    </g>
    <g id="text_21">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="72.627165" y="334.181254" transform="rotate(-0 72.627165 334.181254)">先获锁并提交（甲）</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="72.627165" y="334.181254" transform="rotate(-0 72.627165 334.181254)">先获锁并提交（甲）</text>
    </g>
    <g id="text_22">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="176.935039" y="334.212871" transform="rotate(-0 176.935039 334.212871)">后获锁并回滚（乙）</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="176.935039" y="334.212871" transform="rotate(-0 176.935039 334.212871)">后获锁并回滚（乙）</text>
    </g>
    <g id="text_23">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="281.242913" y="334.159621" transform="rotate(-0 281.242913 334.159621)">数据库协调行锁</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="281.242913" y="334.159621" transform="rotate(-0 281.242913 334.159621)">数据库协调行锁</text>
    </g>
    <g id="text_24">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="371.127165" y="334.202332" transform="rotate(-0 371.127165 334.202332)">阻塞等待行锁释放</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="371.127165" y="334.202332" transform="rotate(-0 371.127165 334.202332)">阻塞等待行锁释放</text>
    </g>
    <g id="text_25">
-    <text style="font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="352.702346" transform="rotate(-0 243.779528 352.702346)">注：#83–84 断言竞争结果；图中展示甲先获锁的一种可能执行顺序（乙回滚后再向界面报错）</text>
+    <text style="font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="352.702346" transform="rotate(-0 243.779528 352.702346)">注：#83–84 断言竞争结果；图中展示甲先获锁的一种可能执行顺序（乙回滚后再向界面报错）</text>
    </g>
   </g>
  </g>

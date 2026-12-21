@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-19T15:34:50.267102</dc:date>
+    <dc:date>2026-12-21T14:41:18.890347</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -675,115 +675,115 @@ z
 " clip-path="url(#p472944071a)" style="fill: #fae0c8; stroke: #000000; stroke-width: 0.6; stroke-linejoin: miter"/>
    </g>
    <g id="text_1">
-    <text style="font-weight: 700; font-size: 8.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="85.03937" y="23.884749" transform="rotate(-0 85.03937 23.884749)">后台工作线程 · SwingWorker</text>
+    <text style="font-weight: 700; font-size: 8.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="85.03937" y="23.743632" transform="rotate(-0 85.03937 23.743632)">后台工作线程 · SwingWorker</text>
    </g>
    <g id="text_2">
-    <text style="font-weight: 700; font-size: 8.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="23.860069" transform="rotate(-0 243.779528 23.860069)">界面事件线程 · Swing EDT</text>
+    <text style="font-weight: 700; font-size: 8.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="23.718952" transform="rotate(-0 243.779528 23.718952)">界面事件线程 · Swing EDT</text>
    </g>
    <g id="text_3">
-    <text style="font-weight: 700; font-size: 8.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="402.519685" y="24.115093" transform="rotate(-0 402.519685 24.115093)">失败提示及原快照保护 · EDT</text>
+    <text style="font-weight: 700; font-size: 8.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="402.519685" y="24.115093" transform="rotate(-0 402.519685 24.115093)">失败提示与原快照保护 · EDT</text>
    </g>
    <g id="text_4">
-    <text style="font-weight: 700; font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="56.956318" transform="rotate(-0 243.779528 56.956318)">第一步 · write(operation)</text>
+    <text style="font-weight: 700; font-size: 7.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="56.820654" transform="rotate(-0 243.779528 56.820654)">第一步 · write(operation)</text>
    </g>
    <g id="text_5">
-    <text style="font-size: 7.2px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="75.239433" transform="rotate(-0 243.779528 75.239433)">记下 epoch，置 busy 并开遮罩</text>
+    <text style="font-size: 7.2px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="75.081933" transform="rotate(-0 243.779528 75.081933)">记下 epoch，置 busy 并开遮罩</text>
    </g>
    <g id="text_6">
     <text style="font-weight: 700; font-size: 7.95px; font-family: 'Times New Roman'; text-anchor: middle" x="83.622047" y="56.344326" transform="rotate(-0 83.622047 56.344326)">doInBackground()</text>
    </g>
    <g id="text_7">
-    <text style="font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: middle" x="83.622047" y="75.552148" transform="rotate(-0 83.622047 75.552148)">执行写事务并提交数据库</text>
+    <text style="font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="83.622047" y="75.552148" transform="rotate(-0 83.622047 75.552148)">执行写事务并提交数据库</text>
    </g>
    <g id="text_8">
-    <text style="font-size: 7.4px; font-family: 'LXGW WenKai'; text-anchor: middle" x="171.779528" y="58.831031" transform="rotate(-0 171.779528 58.831031)">启动</text>
+    <text style="font-size: 7.4px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="171.779528" y="58.831031" transform="rotate(-0 171.779528 58.831031)">启动</text>
    </g>
    <g id="text_9">
-    <text style="font-weight: 700; font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="176.060393" transform="rotate(-0 243.779528 176.060393)">第二步 · () -&gt; service.load(actor)</text>
+    <text style="font-weight: 700; font-size: 7.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="175.927679" transform="rotate(-0 243.779528 175.927679)">第二步 · () -&gt; service.load(actor)</text>
    </g>
    <g id="text_10">
-    <text style="font-size: 7.2px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="194.567926" transform="rotate(-0 243.779528 194.567926)">写提交成功，重新查询快照</text>
+    <text style="font-size: 7.2px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="194.567926" transform="rotate(-0 243.779528 194.567926)">写提交成功，重新查询快照</text>
    </g>
    <g id="text_11">
     <text style="font-weight: 700; font-size: 7.95px; font-family: 'Times New Roman'; text-anchor: middle" x="83.622047" y="175.399444" transform="rotate(-0 83.622047 175.399444)">doInBackground()</text>
    </g>
    <g id="text_12">
-    <text style="font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: middle" x="83.622047" y="194.360926" transform="rotate(-0 83.622047 194.360926)">查询事务读取最新 Snapshot</text>
+    <text style="font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="83.622047" y="194.207036" transform="rotate(-0 83.622047 194.207036)">查询事务读取最新 Snapshot</text>
    </g>
    <g id="text_13">
-    <text style="font-size: 7.4px; font-family: 'LXGW WenKai'; text-anchor: middle" x="171.779528" y="177.886149" transform="rotate(-0 171.779528 177.886149)">启动</text>
+    <text style="font-size: 7.4px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="171.779528" y="177.886149" transform="rotate(-0 171.779528 177.886149)">启动</text>
    </g>
    <g id="text_14">
-    <text style="font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="122.456693" y="118.375809" transform="rotate(-0 122.456693 118.375809)">写事务结束</text>
+    <text style="font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="122.456693" y="118.375809" transform="rotate(-0 122.456693 118.375809)">写事务结束</text>
    </g>
    <g id="text_15">
-    <text style="font-weight: 700; font-size: 7.65px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="116.570065" transform="rotate(-0 243.779528 116.570065)">done() 复位遮罩后核对</text>
+    <text style="font-weight: 700; font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="116.435592" transform="rotate(-0 243.779528 116.435592)">done() 复位遮罩后核对</text>
    </g>
    <g id="text_16">
     <text style="font-size: 7.05px; font-family: 'Times New Roman'; text-anchor: middle" x="243.779528" y="134.150035" transform="rotate(-0 243.779528 134.150035)">token==epoch &amp;&amp; isDisplayable()</text>
    </g>
    <g id="text_17">
-    <text style="font-size: 7.4px; font-family: 'LXGW WenKai'; text-anchor: middle" x="316.062992" y="118.314075" transform="rotate(-0 316.062992 118.314075)">报错</text>
+    <text style="font-size: 7.4px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="316.062992" y="118.314075" transform="rotate(-0 316.062992 118.314075)">报错</text>
    </g>
    <g id="text_18">
-    <text style="font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="259.370079" y="157.206939" transform="rotate(-0 259.370079 157.206939)">成功</text>
+    <text style="font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="259.370079" y="157.206939" transform="rotate(-0 259.370079 157.206939)">成功</text>
    </g>
    <g id="text_19">
-    <text style="font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="122.456693" y="237.449677" transform="rotate(-0 122.456693 237.449677)">读快照结束</text>
+    <text style="font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="122.456693" y="237.449677" transform="rotate(-0 122.456693 237.449677)">读快照结束</text>
    </g>
    <g id="text_20">
-    <text style="font-weight: 700; font-size: 7.65px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="235.625183" transform="rotate(-0 243.779528 235.625183)">done() 复位遮罩后核对</text>
+    <text style="font-weight: 700; font-size: 7.65px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="235.49071" transform="rotate(-0 243.779528 235.49071)">done() 复位遮罩后核对</text>
    </g>
    <g id="text_21">
     <text style="font-size: 7.05px; font-family: 'Times New Roman'; text-anchor: middle" x="243.779528" y="253.205153" transform="rotate(-0 243.779528 253.205153)">token==epoch &amp;&amp; isDisplayable()</text>
    </g>
    <g id="text_22">
-    <text style="font-size: 7.4px; font-family: 'LXGW WenKai'; text-anchor: middle" x="316.062992" y="237.369193" transform="rotate(-0 316.062992 237.369193)">报错</text>
+    <text style="font-size: 7.4px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="316.062992" y="237.369193" transform="rotate(-0 316.062992 237.369193)">报错</text>
    </g>
    <g id="text_23">
-    <text style="font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="259.370079" y="276.262057" transform="rotate(-0 259.370079 276.262057)">成功</text>
+    <text style="font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="259.370079" y="276.262057" transform="rotate(-0 259.370079 276.262057)">成功</text>
    </g>
    <g id="text_24">
-    <text style="font-weight: 700; font-size: 7.6px; font-family: 'LXGW WenKai'; text-anchor: middle" x="403.937008" y="101.691853" transform="rotate(-0 403.937008 101.691853)">第一步写操作未成功返回</text>
+    <text style="font-weight: 700; font-size: 7.6px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="403.937008" y="101.691853" transform="rotate(-0 403.937008 101.691853)">第一步写操作未成功返回</text>
    </g>
    <g id="text_25">
-    <text style="font-size: 7.2px; font-family: 'LXGW WenKai'; text-anchor: middle" x="403.937008" y="119.252851" transform="rotate(-0 403.937008 119.252851)">弹窗显示原因或提示刷新核对</text>
+    <text style="font-size: 7.2px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="403.937008" y="119.252851" transform="rotate(-0 403.937008 119.252851)">弹窗显示原因或提示刷新核对</text>
    </g>
    <g id="text_26">
-    <text style="font-size: 7.2px; font-family: 'LXGW WenKai'; text-anchor: middle" x="403.937008" y="135.324257" transform="rotate(-0 403.937008 135.324257)">不进入第二步 load(actor)</text>
+    <text style="font-size: 7.2px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="403.937008" y="135.126819" transform="rotate(-0 403.937008 135.126819)">不进入第二步 load(actor)</text>
    </g>
    <g id="text_27">
-    <text style="font-size: 7.2px; font-family: 'LXGW WenKai'; text-anchor: middle" x="403.937008" y="151.558225" transform="rotate(-0 403.937008 151.558225)">保留原 Snapshot 及当前列表</text>
+    <text style="font-size: 7.2px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="403.937008" y="151.407475" transform="rotate(-0 403.937008 151.407475)">保留原 Snapshot 与当前列表</text>
    </g>
    <g id="text_28">
-    <text style="font-weight: 700; font-size: 7.6px; font-family: 'LXGW WenKai'; text-anchor: middle" x="403.937008" y="220.704814" transform="rotate(-0 403.937008 220.704814)">第一步已提交，第二步失败</text>
+    <text style="font-weight: 700; font-size: 7.6px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="403.937008" y="220.704814" transform="rotate(-0 403.937008 220.704814)">第一步已提交，第二步失败</text>
    </g>
    <g id="text_29">
-    <text style="font-size: 7.25px; font-family: 'LXGW WenKai'; text-anchor: middle" x="403.937008" y="238.32518" transform="rotate(-0 403.937008 238.32518)">明确告知业务更改已经提交</text>
+    <text style="font-size: 7.25px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="403.937008" y="238.32518" transform="rotate(-0 403.937008 238.32518)">明确告知业务更改已经提交</text>
    </g>
    <g id="text_30">
-    <text style="font-size: 7.25px; font-family: 'LXGW WenKai'; text-anchor: middle" x="403.937008" y="254.584512" transform="rotate(-0 403.937008 254.584512)">提示按 F5 重新读取最新台账</text>
+    <text style="font-size: 7.25px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="403.937008" y="254.584512" transform="rotate(-0 403.937008 254.584512)">提示按 F5 重新读取最新台账</text>
    </g>
    <g id="text_31">
-    <text style="font-size: 7.25px; font-family: 'LXGW WenKai'; text-anchor: middle" x="403.937008" y="270.80023" transform="rotate(-0 403.937008 270.80023)">避免站员误判失败而重复提交</text>
+    <text style="font-size: 7.25px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="403.937008" y="270.80023" transform="rotate(-0 403.937008 270.80023)">避免站员误判失败而重复提交</text>
    </g>
    <g id="text_32">
-    <text style="font-weight: 700; font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="301.034375" transform="rotate(-0 243.779528 301.034375)">更新 data 引用、重建索引并重绘</text>
+    <text style="font-weight: 700; font-size: 7.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="301.034375" transform="rotate(-0 243.779528 301.034375)">更新 data 引用、重建索引并重绘</text>
    </g>
    <g id="text_33">
-    <text style="font-size: 7.4px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="335.497835" transform="rotate(-0 243.779528 335.497835)">登录切换保护：退出登录递增 epoch、关窗注销会话；done() 若见 token != epoch 或窗口已关闭则忽略旧回调</text>
+    <text style="font-size: 7.4px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="335.342897" transform="rotate(-0 243.779528 335.342897)">登录切换保护：退出登录递增 epoch、关窗注销会话；done() 若见 token != epoch 或窗口已关闭则忽略旧回调</text>
    </g>
    <g id="text_34">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="42.130709" y="363.132933" transform="rotate(-0 42.130709 363.132933)">后台线程 SwingWorker</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="42.130709" y="362.988159" transform="rotate(-0 42.130709 362.988159)">后台线程 SwingWorker</text>
    </g>
    <g id="text_35">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="158.011024" y="363.378105" transform="rotate(-0 158.011024 363.378105)">界面事件线程 EDT</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="158.011024" y="363.378105" transform="rotate(-0 158.011024 363.378105)">界面事件线程 EDT</text>
    </g>
    <g id="text_36">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="256.56063" y="363.441894" transform="rotate(-0 256.56063 363.441894)">写失败回滚（未提交）</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="256.56063" y="363.441894" transform="rotate(-0 256.56063 363.441894)">写失败回滚（未提交）</text>
    </g>
    <g id="text_37">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="368.080315" y="363.378105" transform="rotate(-0 368.080315 363.378105)">写已提交但读失败（需 F5）</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="368.080315" y="363.378105" transform="rotate(-0 368.080315 363.378105)">写已提交但读失败（需 F5）</text>
    </g>
   </g>
  </g>

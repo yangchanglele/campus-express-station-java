@@ -642,15 +642,21 @@
 
     const topBar = el('header', { className: 'login-topbar' },
       el('div', { className: 'login-inst' },
-        el('img', { className: 'login-emblem', src: 'assets/zzu-emblem.png', alt: '郑州大学校徽' }),
-        el('img', { className: 'login-emblem', src: 'assets/csai-emblem.png', alt: '计算机与人工智能学院院徽' }),
+        el('img', { className: 'login-emblem', src: 'assets/zzu-emblem.png?v=8', alt: '郑州大学校徽' }),
+        el('img', { className: 'login-emblem', src: 'assets/csai-emblem.png?v=8', alt: '计算机与人工智能学院院徽' }),
         el('span', { className: 'login-inst-name', text: '郑州大学 · 计算机与人工智能学院' })
       ),
       buildDbHealthBadge()
     );
 
     const stage = el('div', { className: 'login-stage' },
-      el('img', { className: 'login-skyline-bg', src: 'assets/zzu-skyline.png', alt: '郑州大学校园天际线' }),
+      el('img', {
+        className: 'login-skyline-bg',
+        src: 'assets/zzu-skyline-uhd.svg?v=8',
+        alt: '郑州大学校园天际线',
+        decoding: 'sync',
+        fetchpriority: 'high',
+      }),
       el('section', { className: 'login-card' },
         el('h1', { className: 'login-card-title', text: '校园快递驿站系统' }),
         el('div', { className: 'login-card-sub', text: '面向对象原理与语言 · 统一身份核验' }),
@@ -722,7 +728,7 @@
 
     const top = el('div', null,
       el('div', { className: 'drawer-brand' },
-        el('img', { src: 'assets/zzu-emblem.png', alt: '' }),
+        el('img', { src: 'assets/zzu-emblem.png?v=8', alt: '' }),
         el('span', { text: '校园快递驿站' })
       ),
       list
@@ -779,7 +785,7 @@
       },
     }, icon('menu', 15, '#000000'), '导航');
 
-    // Nav-3: Ultra-slim 68px ZZU Deep-Teal Vertical Left Rail
+    // Nav-3: Ultra-slim 72px CSAI Deep-Navy Vertical Left Rail
     const railItems = availablePages().map((key) => {
       const active = state.page === key;
       const badge = key === 'OVERDUE' && counts.warning > 0 ? `(${counts.warning})` : '';
@@ -804,16 +810,16 @@
       el('div', { className: 'rail-top' },
         el('div', { className: 'rail-emblem-stack' },
           el('div', { className: 'rail-emblem-wrap', title: '郑州大学' },
-            el('img', { src: 'assets/zzu-emblem.png', alt: '郑州大学校徽' })
+            el('img', { src: 'assets/zzu-emblem.png?v=8', alt: '郑州大学校徽' })
           ),
           el('div', { className: 'rail-emblem-wrap', title: '计算机与人工智能学院' },
-            el('img', { src: 'assets/csai-emblem.png', alt: '计算机与人工智能学院院徽' })
+            el('img', { src: 'assets/csai-emblem.png?v=8', alt: '计算机与人工智能学院院徽' })
           )
         ),
         el('nav', { className: 'rail-nav-list' }, ...railItems)
       ),
       el('div', { className: 'rail-motto-wrap', title: '院训：计往开来 智行合一' },
-        el('img', { className: 'rail-motto-img', src: 'assets/csai-motto-vertical-white.png', alt: '计往开来 智行合一' })
+        el('img', { className: 'rail-motto-img', src: 'assets/csai-motto-vertical-white.png?v=8', alt: '计往开来 智行合一' })
       )
     );
 

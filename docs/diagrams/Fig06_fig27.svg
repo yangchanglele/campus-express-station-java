@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-19T15:47:18.373165</dc:date>
+    <dc:date>2026-12-21T14:41:41.045578</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -700,112 +700,112 @@ z
 " clip-path="url(#p8ef8607762)"/>
    </g>
    <g id="text_1">
-    <text style="font-weight: 700; font-size: 8.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="18.616305" transform="rotate(-0 82.204724 18.616305)">(a) Swing 界面及布局导航架构</text>
+    <text style="font-weight: 700; font-size: 8.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="18.46909" transform="rotate(-0 82.204724 18.46909)">(a) Swing 界面与布局导航架构</text>
    </g>
    <g id="text_2">
-    <text style="font-weight: 700; font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="41.54361" transform="rotate(-0 82.204724 41.54361)">五种布局及四处 doLayout</text>
+    <text style="font-weight: 700; font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="41.375364" transform="rotate(-0 82.204724 41.375364)">五种布局与四处 doLayout</text>
    </g>
    <g id="text_3">
     <text style="font-size: 6.88px; font-family: 'Times New Roman'; text-anchor: middle" x="82.204724" y="59.756599" transform="rotate(-0 82.204724 59.756599)">Border / GridBag / Grid / Flow / Card</text>
    </g>
    <g id="text_4">
-    <text style="font-size: 6.88px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="80.77611" transform="rotate(-0 82.204724 80.77611)">登录居中 · 960px 折叠 · 图表翻页</text>
+    <text style="font-size: 6.88px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="80.63206" transform="rotate(-0 82.204724 80.63206)">登录居中 · 960px 折叠 · 图表翻页</text>
    </g>
    <g id="text_5">
-    <text style="font-weight: 700; font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="109.265427" transform="rotate(-0 82.204724 109.265427)">快捷导航及预置角色入口</text>
+    <text style="font-weight: 700; font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="109.265427" transform="rotate(-0 82.204724 109.265427)">快捷导航与预置角色入口</text>
    </g>
    <g id="text_6">
-    <text style="font-size: 6.88px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="128.079553" transform="rotate(-0 82.204724 128.079553)">宽窗左侧分组栏 · 窄窗顶栏弹出菜单</text>
+    <text style="font-size: 6.88px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="128.079553" transform="rotate(-0 82.204724 128.079553)">宽窗左侧分组栏 · 窄窗顶栏弹出菜单</text>
    </g>
    <g id="text_7">
-    <text style="font-size: 6.88px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="148.436864" transform="rotate(-0 82.204724 148.436864)">4 预置账号填入 · F5 / Ctrl+F 快捷键</text>
+    <text style="font-size: 6.88px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="148.436864" transform="rotate(-0 82.204724 148.436864)">4 预置账号填入 · F5 / Ctrl+F 快捷键</text>
    </g>
    <g id="text_8">
-    <text style="font-weight: 700; font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="176.729994" transform="rotate(-0 82.204724 176.729994)">泛型表格及三联统计模板</text>
+    <text style="font-weight: 700; font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="176.711619" transform="rotate(-0 82.204724 176.711619)">泛型表格与三联统计模板</text>
    </g>
    <g id="text_9">
-    <text style="font-size: 6.88px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="195.519395" transform="rotate(-0 82.204724 195.519395)">StationTable&lt;T&gt; 全信息模糊检索</text>
+    <text style="font-size: 6.88px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="195.519395" transform="rotate(-0 82.204724 195.519395)">StationTable&lt;T&gt; 全信息模糊检索</text>
    </g>
    <g id="text_10">
-    <text style="font-size: 6.88px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="215.918631" transform="rotate(-0 82.204724 215.918631)">抽象 Chart 模板 → 折线/滞留/利用率</text>
+    <text style="font-size: 6.88px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="215.918631" transform="rotate(-0 82.204724 215.918631)">抽象 Chart 模板 → 折线/滞留/利用率</text>
    </g>
    <g id="text_11">
-    <text style="font-weight: 700; font-size: 8.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="18.717309" transform="rotate(-0 243.779528 18.717309)">(b) 面向对象模型及多态核心</text>
+    <text style="font-weight: 700; font-size: 8.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="18.568774" transform="rotate(-0 243.779528 18.568774)">(b) 面向对象模型与多态核心</text>
    </g>
    <g id="text_12">
-    <text style="font-weight: 700; font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="41.723915" transform="rotate(-0 243.779528 41.723915)">不可变 record 及学号关联</text>
+    <text style="font-weight: 700; font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="41.712431" transform="rotate(-0 243.779528 41.712431)">不可变 record 与学号关联</text>
    </g>
    <g id="text_13">
-    <text style="font-size: 6.88px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="60.356449" transform="rotate(-0 243.779528 60.356449)">7 个 record · List.copyOf 冻结快照</text>
+    <text style="font-size: 6.88px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="60.205949" transform="rotate(-0 243.779528 60.205949)">7 个 record · List.copyOf 冻结快照</text>
    </g>
    <g id="text_14">
-    <text style="font-size: 6.88px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="80.992723" transform="rotate(-0 243.779528 80.992723)">Parcel 三学号关联替代用户子类继承</text>
+    <text style="font-size: 6.88px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="80.992723" transform="rotate(-0 243.779528 80.992723)">Parcel 三学号关联替代用户子类继承</text>
    </g>
    <g id="text_15">
-    <text style="font-weight: 700; font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="109.214322" transform="rotate(-0 243.779528 109.214322)">构造器注入、策略及装饰器</text>
+    <text style="font-weight: 700; font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="109.214322" transform="rotate(-0 243.779528 109.214322)">构造器注入、策略与装饰器</text>
    </g>
    <g id="text_16">
-    <text style="font-size: 6.88px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="128.044616" transform="rotate(-0 243.779528 128.044616)">LeastLoadedZone 64 位交叉相乘选位</text>
+    <text style="font-size: 6.88px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="128.044616" transform="rotate(-0 243.779528 128.044616)">LeastLoadedZone 64 位交叉相乘选位</text>
    </g>
    <g id="text_17">
-    <text style="font-size: 6.88px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="148.203052" transform="rotate(-0 243.779528 148.203052)">StartedDayFee 周期进位 + 封顶装饰</text>
+    <text style="font-size: 6.88px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="148.025139" transform="rotate(-0 243.779528 148.025139)">StartedDayFee 周期进位 + 封顶装饰</text>
    </g>
    <g id="text_18">
-    <text style="font-weight: 700; font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="176.708174" transform="rotate(-0 243.779528 176.708174)">会话防伪及业务不变量守护</text>
+    <text style="font-weight: 700; font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="176.708174" transform="rotate(-0 243.779528 176.708174)">会话防伪与业务不变量守护</text>
    </g>
    <g id="text_19">
-    <text style="font-size: 6.88px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="195.49897" transform="rotate(-0 243.779528 195.49897)">PBKDF2 60万轮 · WeakReference 鉴权</text>
+    <text style="font-size: 6.88px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="195.49897" transform="rotate(-0 243.779528 195.49897)">PBKDF2 60万轮 · WeakReference 鉴权</text>
    </g>
    <g id="text_20">
-    <text style="font-size: 6.88px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="215.918631" transform="rotate(-0 243.779528 215.918631)">撤销改派换码 · 费率快照 · 依赖检查</text>
+    <text style="font-size: 6.88px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="215.918631" transform="rotate(-0 243.779528 215.918631)">撤销改派换码 · 费率快照 · 依赖检查</text>
    </g>
    <g id="text_21">
-    <text style="font-weight: 700; font-size: 8.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="18.696184" transform="rotate(-0 405.354331 18.696184)">(c) 云数据库及双引擎持久架构</text>
+    <text style="font-weight: 700; font-size: 8.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="18.547649" transform="rotate(-0 405.354331 18.547649)">(c) 云数据库与双引擎持久架构</text>
    </g>
    <g id="text_22">
-    <text style="font-weight: 700; font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="41.551075" transform="rotate(-0 405.354331 41.551075)">腾讯云 MySQL 远程主链路</text>
+    <text style="font-weight: 700; font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="41.382829" transform="rotate(-0 405.354331 41.382829)">腾讯云 MySQL 远程主链路</text>
    </g>
    <g id="text_23">
-    <text style="font-size: 6.88px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="60.573061" transform="rotate(-0 405.354331 60.573061)">TLS 证书核验 · 1049 自动建专用库</text>
+    <text style="font-size: 6.88px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="60.573061" transform="rotate(-0 405.354331 60.573061)">TLS 证书核验 · 1049 自动建专用库</text>
    </g>
    <g id="text_24">
-    <text style="font-size: 6.88px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="80.81051" transform="rotate(-0 405.354331 80.81051)">station_lock 远端行锁串行化并发写</text>
+    <text style="font-size: 6.88px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="80.62561" transform="rotate(-0 405.354331 80.62561)">station_lock 远端行锁串行化并发写</text>
    </g>
    <g id="text_25">
-    <text style="font-weight: 700; font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="109.202837" transform="rotate(-0 405.354331 109.202837)">可空唯一列及双向 CHECK</text>
+    <text style="font-weight: 700; font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="109.202837" transform="rotate(-0 405.354331 109.202837)">可空唯一列与双向 CHECK</text>
    </g>
    <g id="text_26">
-    <text style="font-size: 6.88px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="127.831228" transform="rotate(-0 405.354331 127.831228)">live_slot / live_code 在库唯一占位</text>
+    <text style="font-size: 6.88px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="127.646328" transform="rotate(-0 405.354331 127.646328)">live_slot / live_code 在库唯一占位</text>
    </g>
    <g id="text_27">
-    <text style="font-size: 6.88px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="148.468039" transform="rotate(-0 405.354331 148.468039)">出库置 NULL 释放货位且留存历史记录</text>
+    <text style="font-size: 6.88px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="148.468039" transform="rotate(-0 405.354331 148.468039)">出库置 NULL 释放货位且留存历史记录</text>
    </g>
    <g id="text_28">
-    <text style="font-weight: 700; font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="176.623189" transform="rotate(-0 405.354331 176.623189)">本地轻量库及自动化验证</text>
+    <text style="font-weight: 700; font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="176.623189" transform="rotate(-0 405.354331 176.623189)">本地轻量库与自动化验证</text>
    </g>
    <g id="text_29">
-    <text style="font-size: 6.88px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="195.523158" transform="rotate(-0 405.354331 195.523158)">本地轻量库同套 SQL 免配置离线运行</text>
+    <text style="font-size: 6.88px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="195.21087" transform="rotate(-0 405.354331 195.21087)">本地轻量库同套 SQL 免配置离线运行</text>
    </g>
    <g id="text_30">
-    <text style="font-size: 6.88px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="215.863806" transform="rotate(-0 405.354331 215.863806)">88 项断言 + GuiTest + 云端重连核验</text>
+    <text style="font-size: 6.88px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="215.863806" transform="rotate(-0 405.354331 215.863806)">88 项断言 + GuiTest + 云端重连核验</text>
    </g>
    <g id="text_31">
-    <text style="font-weight: 700; font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="263.339329" transform="rotate(-0 82.204724 263.339329)">1. EDT 模态校验及异步派发</text>
+    <text style="font-weight: 700; font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="263.3244" transform="rotate(-0 82.204724 263.3244)">1. EDT 模态校验与异步派发</text>
    </g>
    <g id="text_32">
-    <text style="font-size: 6.92px; font-family: 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="285.015177" transform="rotate(-0 82.204724 285.015177)">红框保留输入 · 两步 SwingWorker</text>
+    <text style="font-size: 6.92px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="82.204724" y="284.874074" transform="rotate(-0 82.204724 284.874074)">红框保留输入 · 两步 SwingWorker</text>
    </g>
    <g id="text_33">
-    <text style="font-weight: 700; font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="263.320954" transform="rotate(-0 243.779528 263.320954)">2. 权限复核及策略多态计算</text>
+    <text style="font-weight: 700; font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="263.320954" transform="rotate(-0 243.779528 263.320954)">2. 权限复核与策略多态计算</text>
    </g>
    <g id="text_34">
-    <text style="font-size: 6.92px; font-family: 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="285.257377" transform="rotate(-0 243.779528 285.257377)">弱引用鉴权 · 选位算费 · 二次核费</text>
+    <text style="font-size: 6.92px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="243.779528" y="285.257377" transform="rotate(-0 243.779528 285.257377)">弱引用鉴权 · 选位算费 · 二次核费</text>
    </g>
    <g id="text_35">
-    <text style="font-weight: 700; font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="263.181419" transform="rotate(-0 405.354331 263.181419)">3. 云端原子落库及快照回传</text>
+    <text style="font-weight: 700; font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="263.181419" transform="rotate(-0 405.354331 263.181419)">3. 云端原子落库与快照回传</text>
    </g>
    <g id="text_36">
-    <text style="font-size: 6.92px; font-family: 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="284.987606" transform="rotate(-0 405.354331 284.987606)">参数化事务提交 · 重拉冻结 Snapshot</text>
+    <text style="font-size: 6.92px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="405.354331" y="284.842718" transform="rotate(-0 405.354331 284.842718)">参数化事务提交 · 重拉冻结 Snapshot</text>
    </g>
   </g>
  </g>

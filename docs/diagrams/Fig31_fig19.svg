@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-19T15:35:00.643326</dc:date>
+    <dc:date>2026-12-21T14:41:30.101784</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -527,10 +527,10 @@ z
 " clip-path="url(#pd4cb613131)" style="fill: #f0d1d4; stroke: #000000; stroke-width: 0.6; stroke-linejoin: miter"/>
    </g>
    <g id="text_1">
-    <text style="font-weight: 700; font-size: 8.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="123.307087" y="20.968521" transform="rotate(-0 123.307087 20.968521)">(a) StationTable&lt;T&gt; 模糊检索、排序换算及导出</text>
+    <text style="font-weight: 700; font-size: 8.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="123.307087" y="20.819986" transform="rotate(-0 123.307087 20.819986)">(a) StationTable&lt;T&gt; 模糊检索、排序换算与导出</text>
    </g>
    <g id="text_2">
-    <text style="font-weight: 700; font-size: 7.6px; font-family: 'LXGW WenKai'; text-anchor: middle" x="123.307087" y="48.735881" transform="rotate(-0 123.307087 48.735881)">1. 装入表格行 · record(object, extra, cells)</text>
+    <text style="font-weight: 700; font-size: 7.6px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="123.307087" y="48.554193" transform="rotate(-0 123.307087 48.554193)">1. 装入表格行 · record(object, extra, cells)</text>
    </g>
    <g id="text_3">
     <!-- DefaultTableModel 存展示字符串（共 $n$ 行） -->
@@ -571,97 +571,97 @@ z
     </g>
    </g>
    <g id="text_4">
-    <text style="font-size: 7.15px; font-family: 'LXGW WenKai'; text-anchor: middle" x="123.307087" y="85.364979" transform="rotate(-0 123.307087 85.364979)">objects 存业务对象，matches 存小写检索串</text>
+    <text style="font-size: 7.15px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="123.307087" y="85.172822" transform="rotate(-0 123.307087 85.172822)">objects 存业务对象，matches 存小写检索串</text>
    </g>
    <g id="text_5">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="123.307087" y="123.777842" transform="rotate(-0 123.307087 123.777842)">2. 即时模糊过滤及列排序 · RowFilter + Comparator</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="123.307087" y="123.643975" transform="rotate(-0 123.307087 123.643975)">2. 即时模糊过滤与列排序 · RowFilter + Comparator</text>
    </g>
    <g id="text_6">
-    <text style="font-size: 7.12px; font-family: 'LXGW WenKai'; text-anchor: middle" x="123.307087" y="143.306584" transform="rotate(-0 123.307087 143.306584)">RowFilter 按状态及子串筛选（[.* 不抛错，#22）</text>
+    <text style="font-size: 7.12px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="123.307087" y="143.13804" transform="rotate(-0 123.307087 143.13804)">RowFilter 按状态与子串筛选（[.* 不抛错，#22）</text>
    </g>
    <g id="text_7">
-    <text style="font-size: 7.12px; font-family: 'LXGW WenKai'; text-anchor: middle" x="123.307087" y="163.883464" transform="rotate(-0 123.307087 163.883464)">列比较器剥离货币及单位，按数值比较金额及时长</text>
+    <text style="font-size: 7.12px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="123.307087" y="163.883464" transform="rotate(-0 123.307087 163.883464)">列比较器剥离货币与单位，按数值比较金额及时长</text>
    </g>
    <g id="text_8">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="68.740157" y="207.463032" transform="rotate(-0 68.740157 207.463032)">3a. 操作当前选中行</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="68.740157" y="207.463032" transform="rotate(-0 68.740157 207.463032)">3a. 操作当前选中行</text>
    </g>
    <g id="text_9">
     <text style="font-size: 7px; font-family: 'Times New Roman'; text-anchor: middle" x="68.740157" y="225.964865" transform="rotate(-0 68.740157 225.964865)">convertRowIndexToModel</text>
    </g>
    <g id="text_10">
-    <text style="font-size: 7px; font-family: 'LXGW WenKai'; text-anchor: middle" x="68.740157" y="245.225598" transform="rotate(-0 68.740157 245.225598)">把屏幕行换回模型行下标</text>
+    <text style="font-size: 7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="68.740157" y="245.225598" transform="rotate(-0 68.740157 245.225598)">把屏幕行换回模型行下标</text>
    </g>
    <g id="text_11">
-    <text style="font-size: 7px; font-family: 'LXGW WenKai'; text-anchor: middle" x="68.740157" y="264.174066" transform="rotate(-0 68.740157 264.174066)">从 objects 取出原对象</text>
+    <text style="font-size: 7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="68.740157" y="263.985941" transform="rotate(-0 68.740157 263.985941)">从 objects 取出原对象</text>
    </g>
    <g id="text_12">
-    <text style="font-size: 7px; font-family: 'LXGW WenKai'; text-anchor: middle" x="68.740157" y="283.476361" transform="rotate(-0 68.740157 283.476361)">（断言 #23）</text>
+    <text style="font-size: 7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="68.740157" y="283.476361" transform="rotate(-0 68.740157 283.476361)">（断言 #23）</text>
    </g>
    <g id="text_13">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="177.874016" y="207.380966" transform="rotate(-0 177.874016 207.380966)">3b. 导出可见行 CSV</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="177.874016" y="207.380966" transform="rotate(-0 177.874016 207.380966)">3b. 导出可见行 CSV</text>
    </g>
    <g id="text_14">
-    <text style="font-size: 6.98px; font-family: 'LXGW WenKai'; text-anchor: middle" x="177.874016" y="226.067666" transform="rotate(-0 177.874016 226.067666)">预警页及日志页开放导出</text>
+    <text style="font-size: 6.98px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="177.874016" y="226.067666" transform="rotate(-0 177.874016 226.067666)">预警页与日志页开放导出</text>
    </g>
    <g id="text_15">
-    <text style="font-size: 6.98px; font-family: 'LXGW WenKai'; text-anchor: middle" x="177.874016" y="245.051018" transform="rotate(-0 177.874016 245.051018)">按可见顺序转义逗号 (#24)</text>
+    <text style="font-size: 6.98px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="177.874016" y="244.859614" transform="rotate(-0 177.874016 244.859614)">按可见顺序转义逗号 (#24)</text>
    </g>
    <g id="text_16">
-    <text style="font-size: 6.98px; font-family: 'LXGW WenKai'; text-anchor: middle" x="177.874016" y="263.905677" transform="rotate(-0 177.874016 263.905677)">exportCsv 写 UTF-8 BOM</text>
+    <text style="font-size: 6.98px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="177.874016" y="263.759533" transform="rotate(-0 177.874016 263.759533)">exportCsv 写 UTF-8 BOM</text>
    </g>
    <g id="text_17">
-    <text style="font-size: 6.98px; font-family: 'LXGW WenKai'; text-anchor: middle" x="177.874016" y="283.475785" transform="rotate(-0 177.874016 283.475785)">无需预先选中某一行</text>
+    <text style="font-size: 6.98px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="177.874016" y="283.475785" transform="rotate(-0 177.874016 283.475785)">无需预先选中某一行</text>
    </g>
    <g id="text_18">
-    <text style="font-weight: 700; font-size: 8.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="364.251969" y="20.917689" transform="rotate(-0 364.251969 20.917689)">(b) StationDialogs.Form 模态校验及异步提交</text>
+    <text style="font-weight: 700; font-size: 8.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="364.251969" y="20.770474" transform="rotate(-0 364.251969 20.770474)">(b) StationDialogs.Form 模态校验与异步提交</text>
    </g>
    <g id="text_19">
-    <text style="font-weight: 700; font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="364.251969" y="48.543285" transform="rotate(-0 364.251969 48.543285)">模态表单提交 · StationDialogs.Form</text>
+    <text style="font-weight: 700; font-size: 7.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="364.251969" y="48.41175" transform="rotate(-0 364.251969 48.41175)">模态表单提交 · StationDialogs.Form</text>
    </g>
    <g id="text_20">
-    <text style="font-size: 7.15px; font-family: 'LXGW WenKai'; text-anchor: middle" x="364.251969" y="70.590973" transform="rotate(-0 364.251969 70.590973)">入库上架 · 资料维护 · 委托代取 · 核验出库</text>
+    <text style="font-size: 7.15px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="364.251969" y="70.590973" transform="rotate(-0 364.251969 70.590973)">入库上架 · 资料维护 · 委托代取 · 核验出库</text>
    </g>
    <g id="text_21">
-    <text style="font-weight: 700; font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="364.251969" y="117.211482" transform="rotate(-0 364.251969 117.211482)">validInput() 通过？</text>
+    <text style="font-weight: 700; font-size: 7.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="364.251969" y="117.075818" transform="rotate(-0 364.251969 117.075818)">validInput() 通过？</text>
    </g>
    <g id="text_22">
-    <text style="font-weight: 700; font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="378.425197" y="162.112194" transform="rotate(-0 378.425197 162.112194)">校验未过：保留输入并标红聚焦</text>
+    <text style="font-weight: 700; font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="378.425197" y="162.112194" transform="rotate(-0 378.425197 162.112194)">校验未过：保留输入并标红聚焦</text>
    </g>
    <g id="text_23">
-    <text style="font-size: 7px; font-family: 'LXGW WenKai'; text-anchor: middle" x="378.425197" y="180.007966" transform="rotate(-0 378.425197 180.007966)">不关闭弹窗；showError 描红边框并提示原因</text>
+    <text style="font-size: 7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="378.425197" y="180.007966" transform="rotate(-0 378.425197 180.007966)">不关闭弹窗；showError 描红边框并提示原因</text>
    </g>
    <g id="text_24">
-    <text style="font-size: 7px; font-family: 'LXGW WenKai'; text-anchor: middle" x="378.425197" y="197.521611" transform="rotate(-0 378.425197 197.521611)">validInput 将输入焦点移回首个出错控件</text>
+    <text style="font-size: 7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="378.425197" y="197.375049" transform="rotate(-0 378.425197 197.375049)">validInput 将输入焦点移回首个出错控件</text>
    </g>
    <g id="text_25">
-    <text style="font-weight: 700; font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="430.299213" y="108.740228" transform="rotate(-0 430.299213 108.740228)">否</text>
+    <text style="font-weight: 700; font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="430.299213" y="108.740228" transform="rotate(-0 430.299213 108.740228)">否</text>
    </g>
    <g id="text_26">
-    <text style="font-weight: 700; font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="364.251969" y="231.541388" transform="rotate(-0 364.251969 231.541388)">校验通过：关闭弹窗并转入异步事务</text>
+    <text style="font-weight: 700; font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="364.251969" y="231.541388" transform="rotate(-0 364.251969 231.541388)">校验通过：关闭弹窗并转入异步事务</text>
    </g>
    <g id="text_27">
-    <text style="font-size: 7px; font-family: 'LXGW WenKai'; text-anchor: middle" x="364.251969" y="249.135784" transform="rotate(-0 364.251969 249.135784)">frame.write() 在 SwingWorker 串接写及重读</text>
+    <text style="font-size: 7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="364.251969" y="248.99305" transform="rotate(-0 364.251969 248.99305)">frame.write() 在 SwingWorker 串接写与重读</text>
    </g>
    <g id="text_28">
-    <text style="font-size: 7px; font-family: 'LXGW WenKai'; text-anchor: middle" x="364.251969" y="266.847427" transform="rotate(-0 364.251969 266.847427)">若后台复核发现货位满、码失效或金额跨期变化：</text>
+    <text style="font-size: 7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="364.251969" y="266.847427" transform="rotate(-0 364.251969 266.847427)">若后台复核发现货位满、码失效或金额跨期变化：</text>
    </g>
    <g id="text_29">
-    <text style="font-size: 7px; font-family: 'LXGW WenKai'; text-anchor: middle" x="364.251969" y="284.106805" transform="rotate(-0 364.251969 284.106805)">回滚事务并弹窗报错，保留主窗口原 Snapshot</text>
+    <text style="font-size: 7px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="364.251969" y="283.960242" transform="rotate(-0 364.251969 283.960242)">回滚事务并弹窗报错，保留主窗口原 Snapshot</text>
    </g>
    <g id="text_30">
-    <text style="font-weight: 700; font-size: 7.5px; font-family: 'LXGW WenKai'; text-anchor: middle" x="290.551181" y="108.833978" transform="rotate(-0 290.551181 108.833978)">是</text>
+    <text style="font-weight: 700; font-size: 7.5px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="290.551181" y="108.833978" transform="rotate(-0 290.551181 108.833978)">是</text>
    </g>
    <g id="text_31">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="119.503937" y="323.696393" transform="rotate(-0 119.503937 323.696393)">表格检索导出</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="119.503937" y="323.696393" transform="rotate(-0 119.503937 323.696393)">表格检索导出</text>
    </g>
    <g id="text_32">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="202.176378" y="323.785698" transform="rotate(-0 202.176378 323.785698)">表单异步提交</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="202.176378" y="323.785698" transform="rotate(-0 202.176378 323.785698)">表单异步提交</text>
    </g>
    <g id="text_33">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="284.848819" y="323.746315" transform="rotate(-0 284.848819 323.746315)">校验分支</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="284.848819" y="323.746315" transform="rotate(-0 284.848819 323.746315)">校验分支</text>
    </g>
    <g id="text_34">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="353.097638" y="323.732448" transform="rotate(-0 353.097638 323.732448)">拦截标红</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="353.097638" y="323.732448" transform="rotate(-0 353.097638 323.732448)">拦截标红</text>
    </g>
   </g>
  </g>

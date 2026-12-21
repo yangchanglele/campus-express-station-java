@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-12-19T15:34:38.100785</dc:date>
+    <dc:date>2026-12-21T14:42:38.817683</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -792,13 +792,13 @@ z
     <text style="font-size: 7.25px; font-family: 'Times New Roman'; text-anchor: start" x="340.15748" y="149.845139" transform="rotate(-0 340.15748 149.845139)">~ verify(String, String) : boolean  {static}</text>
    </g>
    <g id="text_18">
-    <text style="font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="314.645669" y="33.223923" transform="rotate(-0 314.645669 33.223923)">获取连接</text>
+    <text style="font-size: 7.3px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="314.645669" y="33.223923" transform="rotate(-0 314.645669 33.223923)">获取连接</text>
    </g>
    <g id="text_19">
     <text style="font-size: 7.65px; font-family: 'Times New Roman'; text-anchor: middle" x="328.251969" y="50.77384" transform="rotate(-0 328.251969 50.77384)">1</text>
    </g>
    <g id="text_20">
-    <text style="font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="314.645669" y="118.306637" transform="rotate(-0 314.645669 118.306637)">口令校验</text>
+    <text style="font-size: 7.3px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="314.645669" y="118.306637" transform="rotate(-0 314.645669 118.306637)">口令校验</text>
    </g>
    <g id="text_21">
     <text style="font-size: 7.15px; font-family: 'Times New Roman'; text-anchor: middle" x="66.614173" y="206.527723" transform="rotate(-0 66.614173 206.527723)">«interface»</text>
@@ -828,19 +828,19 @@ z
     <text style="font-weight: 700; font-size: 7.95px; font-family: 'Times New Roman'; text-anchor: middle" x="66.614173" y="304.750767" transform="rotate(-0 66.614173 304.750767)">LeastLoadedZone</text>
    </g>
    <g id="text_30">
-    <text style="font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="66.614173" y="325.718206" transform="rotate(-0 66.614173 325.718206)">整数交叉相乘比占用率</text>
+    <text style="font-size: 7.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="66.614173" y="325.718206" transform="rotate(-0 66.614173 325.718206)">整数交叉相乘比占用率</text>
    </g>
    <g id="text_31">
-    <text style="font-size: 7.55px; font-family: 'LXGW WenKai'; text-anchor: middle" x="66.614173" y="340.741828" transform="rotate(-0 66.614173 340.741828)">同率时选编号最小货位</text>
+    <text style="font-size: 7.55px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="66.614173" y="340.741828" transform="rotate(-0 66.614173 340.741828)">同率时选编号最小货位</text>
    </g>
    <g id="text_32">
     <text style="font-weight: 700; font-size: 7.85px; font-family: 'Times New Roman'; text-anchor: middle" x="184.251969" y="303.984248" transform="rotate(-0 184.251969 303.984248)">StartedDayFee</text>
    </g>
    <g id="text_33">
-    <text style="font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="184.251969" y="325.712573" transform="rotate(-0 184.251969 325.712573)">超期按 24h 向上取整</text>
+    <text style="font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="184.251969" y="325.712573" transform="rotate(-0 184.251969 325.712573)">超期按 24h 向上取整</text>
    </g>
    <g id="text_34">
-    <text style="font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="184.251969" y="340.70593" transform="rotate(-0 184.251969 340.70593)">天数乘日费率并防溢出</text>
+    <text style="font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="184.251969" y="340.70593" transform="rotate(-0 184.251969 340.70593)">天数乘日费率并防溢出</text>
    </g>
    <g id="text_35">
     <text style="font-weight: 700; font-size: 7.85px; font-family: 'Times New Roman'; text-anchor: middle" x="289.133858" y="303.984248" transform="rotate(-0 289.133858 303.984248)">CappedDayFee</text>
@@ -849,28 +849,28 @@ z
     <text style="font-size: 7.45px; font-family: 'Times New Roman'; text-anchor: start" x="246.614173" y="324.790636" transform="rotate(-0 246.614173 324.790636)">− base : FeePolicy</text>
    </g>
    <g id="text_37">
-    <text style="font-size: 7.45px; font-family: 'LXGW WenKai'; text-anchor: middle" x="289.133858" y="340.374172" transform="rotate(-0 289.133858 340.374172)">按 maxDays 天数封顶</text>
+    <text style="font-size: 7.45px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="289.133858" y="340.18152" transform="rotate(-0 289.133858 340.18152)">按 maxDays 天数封顶</text>
    </g>
    <g id="text_38">
-    <text style="font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: start" x="72.850394" y="181.228677" transform="rotate(-0 72.850394 181.228677)">选位策略</text>
+    <text style="font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="72.850394" y="181.228677" transform="rotate(-0 72.850394 181.228677)">选位策略</text>
    </g>
    <g id="text_39">
     <text style="font-size: 7.7px; font-family: 'Times New Roman'; text-anchor: middle" x="60.944882" y="190.538766" transform="rotate(-0 60.944882 190.538766)">1</text>
    </g>
    <g id="text_40">
-    <text style="font-size: 7.35px; font-family: 'LXGW WenKai'; text-anchor: start" x="227.338583" y="181.232122" transform="rotate(-0 227.338583 181.232122)">计费策略</text>
+    <text style="font-size: 7.35px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="227.338583" y="181.232122" transform="rotate(-0 227.338583 181.232122)">计费策略</text>
    </g>
    <g id="text_41">
     <text style="font-size: 7.7px; font-family: 'Times New Roman'; text-anchor: middle" x="215.433071" y="190.538766" transform="rotate(-0 215.433071 190.538766)">1</text>
    </g>
    <g id="text_42">
-    <text style="font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: start" x="72.850394" y="277.548708" transform="rotate(-0 72.850394 277.548708)">实现</text>
+    <text style="font-size: 7.3px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="72.850394" y="277.548708" transform="rotate(-0 72.850394 277.548708)">实现</text>
    </g>
    <g id="text_43">
-    <text style="font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: start" x="189.92126" y="277.548708" transform="rotate(-0 189.92126 277.548708)">实现</text>
+    <text style="font-size: 7.3px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="189.92126" y="277.548708" transform="rotate(-0 189.92126 277.548708)">实现</text>
    </g>
    <g id="text_44">
-    <text style="font-size: 7.25px; font-family: 'LXGW WenKai'; text-anchor: start" x="288.566929" y="277.577993" transform="rotate(-0 288.566929 277.577993)">持有 1</text>
+    <text style="font-size: 7.25px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="288.566929" y="277.577993" transform="rotate(-0 288.566929 277.577993)">持有 1</text>
    </g>
    <g id="text_45">
     <text style="font-size: 7.15px; font-family: 'Times New Roman'; text-anchor: middle" x="413.858268" y="206.527723" transform="rotate(-0 413.858268 206.527723)">«record»</text>
@@ -906,22 +906,22 @@ z
     <text style="font-size: 7.55px; font-family: 'Times New Roman'; text-anchor: start" x="354.330709" y="340.767321" transform="rotate(-0 354.330709 340.767321)">+ fee(LocalDateTime, FeePolicy) : int</text>
    </g>
    <g id="text_56">
-    <text style="font-size: 7.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="345.826772" y="173.032427" transform="rotate(-0 345.826772 173.032427)">构造 Parcel 并调用 fee()</text>
+    <text style="font-size: 7.3px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="345.826772" y="172.832247" transform="rotate(-0 345.826772 172.832247)">构造 Parcel 并调用 fee()</text>
    </g>
    <g id="text_57">
-    <text style="font-size: 7.25px; font-family: 'LXGW WenKai'; text-anchor: middle" x="318.897638" y="221.125193" transform="rotate(-0 318.897638 221.125193)">调 calculate()</text>
+    <text style="font-size: 7.25px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: middle" x="318.897638" y="220.799509" transform="rotate(-0 318.897638 220.799509)">调 calculate()</text>
    </g>
    <g id="text_58">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="106.869291" y="369.075685" transform="rotate(-0 106.869291 369.075685)">服务 / 策略接口</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="106.869291" y="369.075685" transform="rotate(-0 106.869291 369.075685)">服务 / 策略接口</text>
    </g>
    <g id="text_59">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="201.449606" y="369.075685" transform="rotate(-0 201.449606 369.075685)">具体策略类</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="201.449606" y="369.075685" transform="rotate(-0 201.449606 369.075685)">具体策略类</text>
    </g>
    <g id="text_60">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="276.910236" y="369.050724" transform="rotate(-0 276.910236 369.050724)">领域 record</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="276.910236" y="369.050724" transform="rotate(-0 276.910236 369.050724)">领域 record</text>
    </g>
    <g id="text_61">
-    <text style="font-size: 7.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="358.520472" y="369.107857" transform="rotate(-0 358.520472 369.107857)">底层工具类</text>
+    <text style="font-size: 7.1px; font-family: 'Times New Roman', 'LXGW WenKai'; text-anchor: start" x="358.520472" y="369.107857" transform="rotate(-0 358.520472 369.107857)">底层工具类</text>
    </g>
   </g>
  </g>
