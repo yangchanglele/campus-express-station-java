@@ -176,20 +176,17 @@ final class AnalyticsPanel extends JPanel {
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
                 g.setColor(WHITE);
-                g.fillRoundRect(0, 0, w - 1, h - 1, 6, 6);
-                g.setColor(HEAD);
-                g.fillRoundRect(1, 1, w - 2, 37, 6, 6);
-                g.fillRect(1, 20, w - 2, 18);
-                g.setColor(RULE);
-                g.drawLine(1, 38, w - 2, 38);
+                g.fillRect(0, 0, w - 1, h - 1);
+                g.setColor(Color.BLACK);
+                g.drawLine(1, 37, w - 2, 37);
                 if (isFocusOwner()) {
-                    g.setColor(FOCUS);
-                    g.setStroke(new BasicStroke(1.6f));
-                    g.drawRoundRect(1, 1, w - 3, h - 3, 6, 6);
+                    g.setColor(CRIMSON);
+                    g.setStroke(new BasicStroke(1.8f));
+                    g.drawRect(1, 1, w - 3, h - 3);
                     g.setStroke(new BasicStroke(1f));
                 } else {
-                    g.setColor(EDGE);
-                    g.drawRoundRect(0, 0, w - 1, h - 1, 6, 6);
+                    g.setColor(Color.BLACK);
+                    g.drawRect(0, 0, w - 1, h - 1);
                 }
                 hits.clear();
                 if (w < 230 || h < 125) return;
@@ -197,12 +194,12 @@ final class AnalyticsPanel extends JPanel {
                 plot(g, w, h);
                 g.setColor(INK);
                 g.setFont(TITLE);
-                g.drawString(title, 14, 25);
+                g.drawString(title, 14, 24);
                 int available = w - 36 - reserved - g.getFontMetrics().stringWidth(title);
                 boolean active = selected >= 0 && selected < hits.size();
-                g.setColor(active ? FOREST : DIM);
+                g.setColor(active ? CRIMSON : INK);
                 g.setFont(active ? VALUE : summaryFont());
-                right(g, fit(g, active ? hits.get(selected).label : summary, available), w - 14 - reserved, 25);
+                right(g, fit(g, active ? hits.get(selected).label : summary, available), w - 14 - reserved, 24);
             } finally {
                 g.dispose();
             }
@@ -254,14 +251,27 @@ final class AnalyticsPanel extends JPanel {
         }
 
         static void grid(Graphics2D g, int left, int right, int top, int bottom, int step, String unit) {
+            Stroke prev = g.getStroke();
+            Stroke dashed = new BasicStroke(0.8f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, new float[]{3f, 3f}, 0f);
             g.setFont(AXIS);
             for (int i = 0; i <= 4; i += bottom - top < 72 ? 2 : 1) {
                 int y = bottom - Math.round((bottom - top) * i / 4f);
-                g.setColor(RULE);
-                g.drawLine(left, y, right, y);
-                g.setColor(DIM);
-                right(g, step * i + unit, left - 9, y + 5);
+                if (i > 0 && i < 4) {
+                    g.setStroke(dashed);
+                    g.setColor(RULE);
+                    g.drawLine(left + 1, y, right - 1, y);
+                }
+                g.setStroke(prev);
+                g.setColor(Color.BLACK);
+                g.drawLine(left, y, left + 4, y);
+                g.drawLine(right - 4, y, right, y);
+                right(g, step * i + unit, left - 8, y + 4);
             }
+            // 四边封闭纯黑学术轴框
+            g.setStroke(new BasicStroke(1.1f));
+            g.setColor(Color.BLACK);
+            g.drawRect(left, top, right - left, bottom - top);
+            g.setStroke(prev);
         }
     }
 
@@ -281,7 +291,7 @@ final class AnalyticsPanel extends JPanel {
             if (step > 5) step = ((step + 4) / 5) * 5;
             g.setFont(AXIS);
             int l = Math.max(45, g.getFontMetrics().stringWidth("" + 4 * step) + 25);
-            int r = w - 40, t = 55, b = h - 36;
+            int r = w - 36, t = 54, b = h - 36;
             grid(g, l, r, t, b, step, "");
             Path2D.Double line = new Path2D.Double();
             int[] xs = new int[30], ys = new int[30];
@@ -296,9 +306,13 @@ final class AnalyticsPanel extends JPanel {
                 int start = l + (int) Math.round((i - .5) * stride);
                 int end = l + (int) Math.round((i + .5) * stride);
                 hit(new Rectangle(start, t - 8, end - start, h - t), count, count);
-                if (i % 5 == 0 || i == 29) center(g, DATE.format(date), x, h - 12);
+                if (i % 5 == 0 || i == 29) {
+                    g.setColor(Color.BLACK);
+                    g.drawLine(x, b, x, b - 4);
+                    g.drawLine(x, t, x, t + 4);
+                    center(g, DATE.format(date), x, h - 12);
+                }
             }
-            // 默认指示今日。柔色面积底衬与逐日采样点帮助快速读取峰谷趋势。
             int cursor = selected < 0 ? days.length - 1 : selected;
             int x = xs[cursor], y = ys[cursor];
             if (peak > 0) {
@@ -306,32 +320,32 @@ final class AnalyticsPanel extends JPanel {
                 area.lineTo(xs[days.length - 1], b);
                 area.lineTo(xs[0], b);
                 area.closePath();
-                g.setColor(new Color(31, 75, 142, 18));
+                g.setColor(new Color(14, 47, 86, 18));
                 g.fill(area);
             }
             if (selected >= 0) {
-                g.setColor(DIM);
-                g.drawLine(x, t, x, b);
+                g.setColor(CRIMSON);
+                g.drawLine(x, t + 1, x, b - 1);
             } else if (peak == 0) {
                 g.setColor(WHITE);
                 g.fillRect(w / 2 - 94, (t + b) / 2 - 12, 188, 24);
-                g.setColor(DIM);
+                g.setColor(INK);
                 g.setFont(LABEL);
                 center(g, "近 30 天暂无入库记录", w / 2, (t + b) / 2 + 5);
             }
-            g.setColor(TEAL);
-            g.setStroke(new BasicStroke(1.9f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.setColor(CSAI_NAVY);
+            g.setStroke(new BasicStroke(2.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g.draw(line);
             for (int i = 0; i < days.length; i++) {
                 if (i == cursor) continue;
                 g.setColor(WHITE);
                 g.fillOval(xs[i] - 3, ys[i] - 3, 6, 6);
-                g.setColor(TEAL);
-                g.fillOval(xs[i] - 2, ys[i] - 2, 4, 4);
+                g.setColor(CSAI_NAVY);
+                g.drawOval(xs[i] - 3, ys[i] - 3, 6, 6);
             }
             g.setColor(WHITE);
             g.fillOval(x - 6, y - 6, 12, 12);
-            g.setColor(FOREST);
+            g.setColor(CRIMSON);
             g.fillOval(x - 4, y - 4, 8, 8);
         }
     }
@@ -374,24 +388,28 @@ final class AnalyticsPanel extends JPanel {
                         "运单 " + p.tracking() + "，货位 " + p.slotId() + "，已滞留 " +
                                 age / 60 + " 小时 " + age % 60 + " 分钟，" + mark);
                 if (selected == i) {
-                    g.setColor(PALE);
+                    g.setColor(ICE);
                     g.fillRect(8, top, w - 16, height);
                 }
-                g.setFont(AXIS);
-                g.setColor(DIM);
-                right(g, Integer.toString(i + 1), 30, y + 5);
+                g.setFont(NUMBER);
                 g.setColor(INK);
+                right(g, Integer.toString(i + 1), 30, y + 5);
                 g.setFont(LABEL);
                 g.drawString(shortCode(g, p.tracking(), start - 46), 38, y + 5);
-                g.setColor(TRACK);
-                g.fillRoundRect(start, y - 3, Math.max(4, end - start), 7, 3, 3);
-                g.setColor(overdue ? RED : TEAL);
-                int width = (int) Math.round((double) age * (end - start) / max);
-                if (age > 0) g.fillRoundRect(start, y - 3, Math.max(4, width), 7, 3, 3);
-                g.setColor(overdue ? RED : DIM);
+                int trackW = Math.max(4, end - start);
+                g.setColor(WHITE);
+                g.fillRect(start, y - 4, trackW, 9);
+                g.setColor(overdue ? CRIMSON : CSAI_NAVY);
+                int width = (int) Math.round((double) age * trackW / max);
+                if (age > 0) g.fillRect(start, y - 4, Math.max(4, width), 9);
+                g.setColor(Color.BLACK);
+                g.drawRect(start, y - 4, trackW, 9);
+                g.setColor(overdue ? CRIMSON : INK);
+                g.setFont(font(12, overdue));
                 g.drawString(mark, end + 9, y + 5);
                 g.setColor(INK);
-                right(g, fit(g, duration, 88), w - 16, y + 5);
+                g.setFont(font(12, true));
+                right(g, fit(g, duration, 92), w - 16, y + 5);
             }
         }
     }
@@ -425,7 +443,6 @@ final class AnalyticsPanel extends JPanel {
         @Override public void doLayout() {
             int capacity = Math.max(1, (getWidth() - 76) / 66);
             if (capacity != perPage) {
-                // 改变窗口尺寸后，保持当前页第一个货区可见。
                 page = page * perPage / capacity;
                 perPage = capacity;
                 select(-1);
@@ -436,7 +453,7 @@ final class AnalyticsPanel extends JPanel {
             next.setVisible(pages > 1);
             next.setText((page + 1) + "/" + pages + "  下页");
             next.getAccessibleContext().setAccessibleName("货区第 " + (page + 1) + " 页，共 " + pages + " 页，切换到下一页");
-            next.setBounds(getWidth() - 106, 6, 94, 36);
+            next.setBounds(getWidth() - 106, 5, 94, 28);
         }
 
         @Override void plot(Graphics2D g, int w, int h) {
@@ -444,11 +461,11 @@ final class AnalyticsPanel extends JPanel {
                 empty(g, w, h, "暂无已启用货位", "管理员可在货架管理中启用货位。");
                 return;
             }
-            int l = 58, r = w - 18, t = 69, b = h - 54;
+            int l = 58, r = w - 18, t = 64, b = h - 54;
             grid(g, l, r, t, b, 25, "%");
             int offset = page * perPage, n = Math.min(zones.size() - offset, perPage);
             double stride = (double) (r - l) / n;
-            int bar = Math.min(24, (int) Math.round(stride * .45));
+            int bar = Math.min(34, (int) Math.round(stride * .48));
             for (int i = 0; i < n; i++) {
                 Zone z = zones.get(offset + i);
                 int x = l + (int) Math.round((i + .5) * stride);
@@ -460,24 +477,34 @@ final class AnalyticsPanel extends JPanel {
                         z.name + "  " + percent, "货区 " + z.name + "，占用 " + z.occupied +
                                 " / 启用 " + z.capacity + "，利用率 " + percent);
                 if (selected == i) {
-                    g.setColor(PALE);
+                    g.setColor(ICE);
                     g.fillRect(start + 2, b + 1, end - start - 4, 48);
                 }
-                Color barColor = selected == i ? FOREST : TEAL;
-                g.setColor(barColor);
-                if (z.occupied > 0) g.fillRoundRect(x - bar / 2, b - Math.max(height, 3), bar, Math.max(height, 3), 3, 3);
-                // 百分比可能恰好落在水平网格线上，提前留白避免线条穿字。
+                int barH = Math.max(height, 3);
+                Color barColor = (selected == i || z.ratio() >= 0.75) ? CRIMSON : CSAI_NAVY;
+                if (z.occupied > 0) {
+                    g.setColor(barColor);
+                    g.fillRect(x - bar / 2, b - barH, bar, barH);
+                    g.setColor(Color.BLACK);
+                    g.drawRect(x - bar / 2, b - barH, bar, barH);
+                }
                 g.setFont(NUMBER);
-                int labelWidth = g.getFontMetrics().stringWidth(percent) + 6;
-                g.setColor(WHITE);
-                g.fillRect(x - labelWidth / 2, b - height - 22, labelWidth, 19);
+                if (z.occupied > 0 && barH >= 24 && g.getFontMetrics().stringWidth(percent) <= bar - 4) {
+                    g.setColor(WHITE);
+                    center(g, percent, x, b - barH + 17);
+                } else {
+                    int labelWidth = g.getFontMetrics().stringWidth(percent) + 6;
+                    g.setColor(WHITE);
+                    g.fillRect(x - labelWidth / 2, Math.max(t + 2, b - height - 21), labelWidth, 18);
+                    g.setColor(INK);
+                    center(g, percent, x, Math.max(t + 15, b - height - 7));
+                }
                 g.setColor(INK);
-                center(g, percent, x, b - height - 8);
-                g.setFont(LABEL);
-                center(g, shortCode(g, z.name, (int) stride - 5), x, b + 21);
-                g.setColor(DIM);
+                g.setFont(font(13, true));
+                center(g, shortCode(g, z.name, (int) stride - 5), x, b + 20);
+                g.setColor(INK);
                 g.setFont(AXIS);
-                center(g, fit(g, z.count(), (int) stride - 5), x, b + 41);
+                center(g, fit(g, z.count(), (int) stride - 5), x, b + 39);
             }
         }
     }

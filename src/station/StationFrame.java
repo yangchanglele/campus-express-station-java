@@ -179,8 +179,8 @@ public final class StationFrame extends JFrame {
         StationTable<?> old=table;
         table=null;
         JPanel nav=navigation();
-        JButton menu=new JButton("导航",icon("menu",FOREST,17));
-        menu.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        JButton menu=button("导航","menu",false,() -> {});
+        menu.removeActionListener(menu.getActionListeners()[0]);
         menu.addActionListener(e -> showMenu(menu));
         menu.setToolTipText("打开页面导航和账号操作");
         JPanel body=panel(new BorderLayout(0,12));
@@ -201,6 +201,7 @@ public final class StationFrame extends JFrame {
             }
         };
         shell.setBackground(WHITE);
+        shell.add(ribbon(),BorderLayout.NORTH);
         shell.add(nav,BorderLayout.WEST);
         switch(page) {
             case PARCEL, DELEGATED, OVERDUE -> body.add(parcels());
@@ -264,54 +265,60 @@ public final class StationFrame extends JFrame {
 
     private JPanel navigation() {
         JPanel bar=new JPanel(new BorderLayout(0,10));
-        bar.setBackground(RAIL);
-        bar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0,0,0,1,EDGE),gap(16,10,12,10)));
+        bar.setBackground(CSAI_NAVY);
+        bar.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0,0,0,1,Color.BLACK),gap(14,10,12,10)));
         JPanel links=panel(new GridBagLayout());
         GridBagConstraints k=new GridBagConstraints();
         k.gridx=0; k.weightx=1; k.fill=GridBagConstraints.HORIZONTAL;
-        JLabel mark=text("校园快递驿站",16,true,INK);
-        mark.setIcon(icon("logo",TEAL,21)); mark.setIconTextGap(8);
-        mark.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0,0,1,0,RULE),gap(0,8,12,4)));
-        links.add(mark,k);
+        JPanel brandBox=panel(new BorderLayout(0,2));
+        brandBox.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0,0,1,0,color(0x2D5380)),gap(0,6,11,4)));
+        JLabel mark=text("校园快递驿站",16,true,WHITE);
+        mark.setIcon(icon("logo",WHITE,20)); mark.setIconTextGap(8);
+        brandBox.add(mark,BorderLayout.NORTH);
+        brandBox.add(text("郑州大学 · 计算机与人工智能学院",11,false,color(0xC6E1EC)),BorderLayout.SOUTH);
+        links.add(brandBox,k);
         group(links,k,student() ? "学生端功能" : "站务工作台");
         for(Page target:pages()) {
             if(target==Page.STUDENT) group(links,k,admin() ? "基础资料维护" : "基础资料查阅");
             links.add(link(target),k);
         }
         bar.add(links,BorderLayout.NORTH);
-        JPanel user=panel(new BorderLayout(0,6));
-        user.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1,0,0,0,EDGE),gap(12,0,0,0)));
+        JPanel user=panel(new BorderLayout(0,8));
+        user.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1,0,0,0,color(0x2D5380)),gap(10,0,0,0)));
         JPanel identity=panel(new BorderLayout(8,0));
-        identity.setBorder(gap(0,8,2,8));
-        JLabel account=text(name(actor.id()),13,true,INK);
+        identity.setBorder(gap(0,6,2,6));
+        JLabel account=text(name(actor.id()),13,true,WHITE);
         account.setToolTipText(who(actor.id()));
-        identity.add(account); identity.add(text(student() ? role() : actor.id(),12,false,DIM),BorderLayout.EAST);
+        identity.add(account); identity.add(text(student() ? role() : actor.id(),12,false,color(0xC6E1EC)),BorderLayout.EAST);
         user.add(identity);
-        JPanel bottom=panel(new GridLayout(1,2,4,0));
+        JPanel bottom=panel(new GridLayout(1,2,6,0));
         bottom.add(footButton("修改密码",dialogs::password));
         bottom.add(footButton("退出登录",this::loginScreen)); user.add(bottom,BorderLayout.SOUTH);
         bar.add(user,BorderLayout.SOUTH);
-        bar.setPreferredSize(new Dimension(194,bar.getPreferredSize().height));
+        bar.setPreferredSize(new Dimension(202,bar.getPreferredSize().height));
         return bar;
     }
     private JButton footButton(String caption,Runnable action) {
         JButton b=button(caption,null,false,action);
-        b.setMargin(new Insets(5,0,5,0)); b.setFont(font(12,false));
-        quiet(b,false);
+        b.setMargin(new Insets(5,0,5,0)); b.setFont(font(12,true));
+        b.setBackground(color(0x163D6B)); b.setForeground(WHITE);
+        b.putClientProperty("FlatLaf.style", java.util.Map.of(
+                "arc", 0, "borderWidth", 1f, "borderColor", color(0x46709E),
+                "hoverBackground", CRIMSON, "pressedBackground", CRIMSON_HOVER));
         return b;
     }
     private void group(JPanel links,GridBagConstraints k,String label) {
-        JLabel group=text(label,12,false,DIM);
-        group.setBorder(gap(12,10,4,0)); links.add(group,k);
+        JLabel group=text(label,11,true,color(0xC6E1EC));
+        group.setBorder(gap(11,8,4,0)); links.add(group,k);
     }
     private JButton link(Page target) {
         boolean active=page==target;
         JButton b=button(title(target),null,false,() -> navigate(target));
         b.setHorizontalAlignment(SwingConstants.LEADING);
-        b.setFont(font(14,active)); b.setMargin(new Insets(6,10,6,8));
-        b.setIcon(icon(target.glyph,active ? FOREST : DIM,16)); b.setIconTextGap(9);
-        b.setPreferredSize(new Dimension(170,37));
+        b.setFont(font(13,true)); b.setMargin(new Insets(6,10,6,8));
+        b.setIcon(icon(target.glyph,active ? INK : WHITE,15)); b.setIconTextGap(9);
+        b.setPreferredSize(new Dimension(178,36));
         if(active) b.getAccessibleContext().setAccessibleDescription("当前页面");
         quiet(b,active);
         return b;
@@ -320,18 +327,23 @@ public final class StationFrame extends JFrame {
     private JPanel header(JButton menu) {
         JPanel p=panel(new BorderLayout());
         p.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0,0,1,0,EDGE),gap(0,0,10,0)));
+                BorderFactory.createMatteBorder(0,0,2,0,Color.BLACK),gap(0,0,9,0)));
         JPanel titles=panel(new BorderLayout(10,0));
         titles.add(menu,BorderLayout.WEST);
-        titles.add(text(title(page),20,true,INK));
+        titles.add(text(title(page),19,true,INK));
         p.add(titles,BorderLayout.WEST);
-        JLabel env=text(mode.replace(" · "," / "),12,true,FOREST);
-        JLabel time=text("同步于 "+data.now().format(DateTimeFormatter.ofPattern("MM-dd HH:mm:ss")),12,false,DIM);
+        JLabel env=text("  ■ "+mode.replace(" · "," / ")+"  ",12,true,CSAI_NAVY);
+        env.setOpaque(true); env.setBackground(PALE);
+        env.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Color.BLACK,1),gap(2,5,2,5)));
+        JLabel timeLabel=text("同步于",12,false,DIM);
+        JLabel timeVal=text(data.now().format(DateTimeFormatter.ofPattern("MM-dd HH:mm:ss")),13,true,INK);
+        timeVal.setFont(digits(13,false));
+        JPanel time=row(4,timeLabel,timeVal);
         JButton refresh=button("刷新","refresh",false,this::refresh);
-        refresh.setFont(font(13,false));
-        refresh.setPreferredSize(new Dimension(refresh.getPreferredSize().width + 6, 32));
+        refresh.setFont(font(13,true));
+        refresh.setPreferredSize(new Dimension(refresh.getPreferredSize().width + 6, 30));
         refresh.setToolTipText("重新读取数据和超时状态  F5");
-        JPanel meta=row(12,env,time,refresh);
+        JPanel meta=row(10,env,time,refresh);
         p.add(meta,BorderLayout.EAST);
         return p;
     }
@@ -340,13 +352,13 @@ public final class StationFrame extends JFrame {
         JPanel pair=row(6);
         if (!first) {
             pair.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createMatteBorder(0,1,0,0,EDGE),gap(0,14,0,4)));
+                    BorderFactory.createMatteBorder(0,1,0,0,Color.BLACK),gap(0,14,0,4)));
         } else {
-            pair.setBorder(gap(0,2,0,4));
+            pair.setBorder(gap(0,4,0,4));
         }
-        JLabel label=text(caption,13,false,DIM);
-        JLabel figure=text(Integer.toString(count),14,true,ink);
-        figure.setFont(digits(14,true));
+        JLabel label=text(caption,13,true,INK);
+        JLabel figure=text(Integer.toString(count),15,true,ink);
+        figure.setFont(digits(15,true));
         label.setLabelFor(figure);
         pair.add(label); pair.add(figure);
         return pair;
@@ -361,9 +373,11 @@ public final class StationFrame extends JFrame {
         }
         JPanel stack=panel(new BorderLayout(0,10));
         JPanel stats=new JPanel(new FlowLayout(FlowLayout.LEADING,8,0));
-        stats.setBackground(HEAD);
+        stats.setBackground(WHITE);
         stats.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(EDGE,1),gap(7,10,7,10)));
+                BorderFactory.createLineBorder(Color.BLACK,1),
+                BorderFactory.createCompoundBorder(
+                        BorderFactory.createMatteBorder(0,4,0,0,CSAI_NAVY),gap(6,10,6,10))));
         stats.add(metric("今日入库",today,INK,true));
         stats.add(metric("在库待取",pending,INK,false));
         stats.add(metric("委托中",delegated,INK,false));

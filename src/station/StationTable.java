@@ -271,7 +271,7 @@ final class StationTable<T> extends JPanel {
     }
     private static Color statusDot(String state) {
         return switch(state) {
-            case "待取件", "使用中", "已启用" -> TEAL;
+            case "待取件", "使用中", "已启用" -> CSAI_NAVY;
             case "已委托" -> AMBER;
             default -> null;
         };
@@ -283,11 +283,11 @@ final class StationTable<T> extends JPanel {
         @Override public Component getTableCellRendererComponent(JTable t,Object value,boolean selected,boolean focus,int row,int col) {
             super.getTableCellRendererComponent(t,value,selected,focus,row,col);
             String colName = t.getColumnName(col);
-            setForeground(NAVY); setFont(font(13,true));
-            setBackground(HEAD);
+            setForeground(INK); setFont(font(13,true));
+            setBackground(WHITE);
             boolean rightAlign = amount(colName);
             setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createMatteBorder(0,0,1,0,EDGE),gap(0,8,0,rightAlign ? 18 : 8)));
+                    BorderFactory.createMatteBorder(0,0,2,0,Color.BLACK),gap(0,8,0,rightAlign ? 18 : 8)));
             setHorizontalAlignment(rightAlign ? RIGHT : LEFT);
             setToolTipText("费用".equals(colName) ? "在库包裹显示按刷新时间估算的费用，已出库包裹显示实收金额" : "点击列名按升序或降序排列");
             setIcon(null);
@@ -295,33 +295,36 @@ final class StationTable<T> extends JPanel {
             if(!order.isEmpty() && order.get(0).getColumn()==t.convertColumnIndexToModel(col)) {
                 setIcon(UIManager.getIcon(order.get(0).getSortOrder()==SortOrder.ASCENDING
                         ? "Table.ascendingSortIcon" : "Table.descendingSortIcon"));
-                setForeground(FOREST);
+                setForeground(CRIMSON);
             }
             return this;
         }
     }
     private final class Cell extends DefaultTableCellRenderer {
-        private Color tagFill, dotColor, rowBg;
+        private Color tagFill, tagBorder, dotColor, rowBg;
         Cell() { putClientProperty("html.disable", Boolean.TRUE); }
         @Override public Component getTableCellRendererComponent(JTable t,Object value,boolean sel,boolean focus,int row,int col) {
             super.getTableCellRendererComponent(t,value,sel,false,row,col);
             String title=t.getColumnName(col);
             String raw=value==null ? "" : value.toString();
-            rowBg = sel ? MINT : (row % 2 == 1 ? ZEBRA : WHITE);
+            String rowState = (status >= 0 && status < t.getColumnCount()) ? String.valueOf(t.getValueAt(row, status)) : "";
+            rowBg = sel ? ICE : "已超时".equals(rowState) ? ROW_OVERDUE : "即将超时".equals(rowState) ? ROW_WARN : WHITE;
             boolean isStatus = col==status && !raw.isEmpty();
-            tagFill = (isStatus && !sel) ? exceptionFill(raw) : null;
+            boolean isLiveCode = "取件码".equals(title) && !raw.isEmpty() && !"已失效".equals(raw) && !"—".equals(raw);
+            tagFill = isLiveCode ? MARKER : (isStatus && !sel) ? exceptionFill(raw) : null;
+            tagBorder = isLiveCode ? Color.BLACK : ("已超时".equals(raw) || "已停用".equals(raw)) ? CRIMSON : "即将超时".equals(raw) ? AMBER : null;
             dotColor = isStatus ? statusDot(raw) : null;
             boolean customPaint = tagFill != null || dotColor != null;
             setOpaque(!customPaint);
             boolean rightAlign = amount(title);
             int padLeft = tagFill != null ? 10 : (dotColor != null ? 18 : 8);
             int padRight = rightAlign ? 18 : 8;
-            setBorder(focus ? BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(FOCUS,1),
+            setBorder(focus ? BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(CRIMSON,1),
                     gap(0,padLeft-1,0,padRight-1)) : gap(0,padLeft,0,padRight));
             setToolTipText(raw);
             if(("入库时间".equals(title) || "免费截止".equals(title)) && raw.length()==19)
                 setText(raw.substring(5,16));
-            boolean strong=col==0 || tagFill!=null || ("取件码".equals(title) && !"已失效".equals(raw));
+            boolean strong=col==0 || tagFill!=null || isLiveCode;
             boolean numeric=switch(title) {
                 case "运单号", "取件码", "学号", "费用", "货位", "联系电话", "发送时间", "操作时间", "入库时间", "免费截止" -> true;
                 default -> false;
@@ -330,8 +333,7 @@ final class StationTable<T> extends JPanel {
             setHorizontalAlignment(amount(title) ? RIGHT : LEFT);
             setFont(numeric && digits(size,strong).canDisplayUpTo(raw)==-1 ? digits(size,strong) : font(size,strong));
             setBackground(rowBg);
-            setForeground(isStatus ? tone(raw) : "—".equals(raw) || "已失效".equals(raw) ? DIM :
-                    "取件码".equals(title) ? FOREST : INK);
+            setForeground(isLiveCode ? INK : isStatus ? tone(raw) : "—".equals(raw) || "已失效".equals(raw) ? DIM : INK);
             return this;
         }
         @Override protected void paintComponent(Graphics g) {
@@ -341,12 +343,16 @@ final class StationTable<T> extends JPanel {
                 Graphics2D d = smooth(g);
                 if (tagFill != null) {
                     int pw = Math.min(getWidth() - 8, getFontMetrics(getFont()).stringWidth(getText()) + 12);
-                    int ph = 21, py = (getHeight() - ph) / 2;
+                    int ph = 22, py = (getHeight() - ph) / 2;
                     d.setColor(tagFill);
-                    d.fillRoundRect(5, py, pw, ph, 4, 4);
+                    d.fillRect(5, py, pw, ph);
+                    if (tagBorder != null) {
+                        d.setColor(tagBorder);
+                        d.drawRect(5, py, pw, ph);
+                    }
                 } else if (dotColor != null) {
                     d.setColor(dotColor);
-                    d.fillOval(7, (getHeight() - 6) / 2, 6, 6);
+                    d.fillRect(7, (getHeight() - 6) / 2, 6, 6);
                 }
                 d.dispose();
             }

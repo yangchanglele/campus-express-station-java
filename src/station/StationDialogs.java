@@ -146,18 +146,23 @@ final class StationDialogs {
         }
         void highlight(String title,JComponent detail) {
             JPanel row=new JPanel(new BorderLayout(10,0));
-            row.setBackground(PALE);
-            row.setBorder(gap(7,11,7,11));
-            detail.setForeground(FOREST);
+            row.setBackground(MARKER);
+            row.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(Color.BLACK,1),
+                    BorderFactory.createCompoundBorder(
+                            BorderFactory.createMatteBorder(0,4,0,0,CRIMSON),gap(7,11,7,11))));
+            detail.setForeground(INK);
             detail.getAccessibleContext().setAccessibleName(title);
             row.add(text(title,14,true,INK),BorderLayout.WEST);
             row.add(detail,BorderLayout.EAST);
-            line(row,6,3);
+            line(row,6,4);
         }
         void number(String title,String content) {
-            JLabel figure=text(content,21,true,FOREST);
+            boolean charge = content.startsWith("¥") && !content.equals("¥0.00");
+            JLabel figure=text(content,21,true,charge ? CRIMSON : INK);
             figure.setFont(digits(21,true));
             highlight(title,figure);
+            if(charge) figure.setForeground(CRIMSON);
         }
         void tip(String content) {
             JTextArea note=value(content,width);
