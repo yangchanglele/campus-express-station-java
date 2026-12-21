@@ -642,8 +642,8 @@
 
     const topBar = el('header', { className: 'login-topbar' },
       el('div', { className: 'login-inst' },
-        el('img', { className: 'login-emblem', src: 'assets/zzu-emblem.png?v=8', alt: '郑州大学校徽' }),
-        el('img', { className: 'login-emblem', src: 'assets/csai-emblem.png?v=8', alt: '计算机与人工智能学院院徽' }),
+        el('img', { className: 'login-emblem', src: 'assets/zzu-emblem.png?v=9', alt: '郑州大学校徽' }),
+        el('img', { className: 'login-emblem', src: 'assets/csai-emblem.png?v=9', alt: '计算机与人工智能学院院徽' }),
         el('span', { className: 'login-inst-name', text: '郑州大学 · 计算机与人工智能学院' })
       ),
       buildDbHealthBadge()
@@ -652,7 +652,7 @@
     const stage = el('div', { className: 'login-stage' },
       el('img', {
         className: 'login-skyline-bg',
-        src: 'assets/zzu-skyline-uhd.svg?v=8',
+        src: 'assets/zzu-skyline-uhd.svg?v=9',
         alt: '郑州大学校园天际线',
         decoding: 'sync',
         fetchpriority: 'high',
@@ -728,7 +728,7 @@
 
     const top = el('div', null,
       el('div', { className: 'drawer-brand' },
-        el('img', { src: 'assets/zzu-emblem.png?v=8', alt: '' }),
+        el('img', { src: 'assets/zzu-emblem.png?v=9', alt: '' }),
         el('span', { text: '校园快递驿站' })
       ),
       list
@@ -810,16 +810,16 @@
       el('div', { className: 'rail-top' },
         el('div', { className: 'rail-emblem-stack' },
           el('div', { className: 'rail-emblem-wrap', title: '郑州大学' },
-            el('img', { src: 'assets/zzu-emblem.png?v=8', alt: '郑州大学校徽' })
+            el('img', { src: 'assets/zzu-emblem.png?v=9', alt: '郑州大学校徽' })
           ),
           el('div', { className: 'rail-emblem-wrap', title: '计算机与人工智能学院' },
-            el('img', { src: 'assets/csai-emblem.png?v=8', alt: '计算机与人工智能学院院徽' })
+            el('img', { src: 'assets/csai-emblem.png?v=9', alt: '计算机与人工智能学院院徽' })
           )
         ),
         el('nav', { className: 'rail-nav-list' }, ...railItems)
       ),
       el('div', { className: 'rail-motto-wrap', title: '院训：计往开来 智行合一' },
-        el('img', { className: 'rail-motto-img', src: 'assets/csai-motto-vertical-white.png?v=8', alt: '计往开来 智行合一' })
+        el('img', { className: 'rail-motto-img', src: 'assets/csai-motto-vertical-white.png?v=9', alt: '计往开来 智行合一' })
       )
     );
 
@@ -1787,12 +1787,16 @@
       g.appendChild(svgEl('rect', { x: L, y: yy, width: bw, height: 12, fill: col, stroke: '#000000', 'stroke-width': 0.9 }));
       g.appendChild(svgEl('text', { x: R + 8, y: yy + 10.2, fill: p.overdue ? '#9B1C1C' : '#000000', 'font-family': 'LXGW WenKai, serif', 'font-size': 11.5, 'font-weight': 700 }, durTxt));
       g.addEventListener('mouseenter', () => {
-        summaryEl.textContent = `货位 ${p.slotId} · ${p.overdue ? '已超时' : '免费期内'}`;
+        summaryEl.textContent = `货位 ${p.slotId} · ${p.overdue ? '已超时' : '免费期内'} · 点击查详情`;
         summaryEl.className = 'stat2-panel-sub is-active';
       });
       g.addEventListener('mouseleave', () => {
         summaryEl.textContent = defaultSummary;
         summaryEl.className = 'stat2-panel-sub';
+      });
+      g.addEventListener('click', () => {
+        const full = (state.snapshot.parcels || []).find((x) => x.tracking === p.tracking);
+        if (full) openParcelDetail(full);
       });
       svg.appendChild(g);
     });
@@ -1867,13 +1871,20 @@
 
       g.addEventListener('mouseenter', () => {
         if (barRect) barRect.setAttribute('fill', '#880000');
-        summaryEl.textContent = `${z.name}  ${z.occupied}/${z.capacity}（${pctText}）`;
+        summaryEl.textContent = `${z.name}  ${z.occupied}/${z.capacity}（${pctText}）· 点击查货架`;
         summaryEl.className = 'stat2-panel-sub is-active';
       });
       g.addEventListener('mouseleave', () => {
         if (barRect) barRect.setAttribute('fill', '#1A1A1A');
         summaryEl.textContent = defaultSummary;
         summaryEl.className = 'stat2-panel-sub';
+      });
+      g.addEventListener('click', () => {
+        if (!isStudent()) {
+          getUiState('SLOT').q = z.name;
+          state.page = 'SLOT';
+          renderShell();
+        }
       });
       svg.appendChild(g);
     });

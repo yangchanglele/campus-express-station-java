@@ -480,6 +480,9 @@ public final class WebServer {
         Headers h = ex.getResponseHeaders();
         h.set("Content-Type", mime);
         h.set("ETag", etag);
+        h.set("X-Content-Type-Options", "nosniff");
+        h.set("Referrer-Policy", "same-origin");
+        h.set("X-Frame-Options", "SAMEORIGIN");
         boolean versioned = hasNonEmptyQueryParam(ex.getRequestURI().getRawQuery(), "v");
         boolean cacheableAsset = versioned && (".woff".equals(ext) || ".woff2".equals(ext) || ".png".equals(ext) || ".svg".equals(ext) || ".webp".equals(ext) || ".ico".equals(ext));
         h.set("Cache-Control", cacheableAsset ? "public, max-age=604800" : "no-cache");
