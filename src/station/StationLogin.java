@@ -3,125 +3,197 @@ package station;
 import javax.swing.*;
 import javax.swing.event.*;
 import java.awt.*;
+import java.awt.image.BufferedImage;
 import java.util.Arrays;
 import java.util.function.BiConsumer;
+import java.util.function.LongSupplier;
 import static station.StationStyle.*;
 
-/** 桌面端账号登录面板。纯白机构级入口画布 + 矢量郑大钟楼天际线 + 居中锐角核验卡。 */
+/**
+ * 桌面端账号登录面板（1:1 复刻 Login-1A 构图 A · 零遮挡钟楼 + 实时数据库在线方块）。
+ * 全程采用超高清预渲染 PNG 栅格资产（zzu-skyline-uhd.png + 官方校徽/院徽），零 SVG 依赖。
+ */
 final class StationLogin extends JPanel {
-    private static final String SUBMIT = "登录";
+    private static final String SUBMIT = "登录系统 →";
     private final JTextField account = new JTextField();
     private final JPasswordField password = new JPasswordField();
-    private final JLabel hint = text(" ", 13, true, CRIMSON);
+    private final JLabel hint = text(" ", 12.5f, true, ALERT_RED);
     private final JButton submit;
     private final JComponent topRibbon;
     private final JPanel topBar;
-    private final JPanel sheet;
+    private final JPanel stage;
+    private final JPanel card;
     private final JPanel bottomBar;
-    private final JPanel presets = panel(new GridLayout(1, 4, 6, 0));
+    private final DbHealthBadge healthBadge;
+    private final LongSupplier pingAction;
+    private final JPanel presetsRow = panel(new BorderLayout(8, 0));
+    private final JPanel presetLinks = panel(new GridLayout(1, 4, 8, 0));
+    private final BufferedImage skyline = loadImage("zzu-skyline-uhd.png");
 
     StationLogin(String mode, BiConsumer<String, String> login) {
-        super(null);
-        setBackground(WHITE);
+        this(mode, login, () -> 3L);
+    }
 
+    StationLogin(String mode, BiConsumer<String, String> login, LongSupplier pingAction) {
+        super(new BorderLayout());
+        this.pingAction = pingAction != null ? pingAction : () -> 3L;
+        setBackground(STAGE_BG);
+
+        // 顶部容器：4px 郑大绛红+深海蓝双色丝带 + 机构顶栏
+        JPanel north = new JPanel(new BorderLayout());
+        north.setBackground(WHITE);
         topRibbon = ribbon();
-        add(topRibbon);
+        north.add(topRibbon, BorderLayout.NORTH);
 
-        // 顶部机构栏（郑州大学 · 计算机与人工智能学院 + 当前连接引擎徽标）
-        topBar = new JPanel(new BorderLayout());
+        topBar = new JPanel(new BorderLayout(16, 0));
         topBar.setBackground(WHITE);
         topBar.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 0, 1, 0, Color.BLACK),
-                gap(8, 22, 8, 22)));
-        JLabel school = text("郑州大学 · 计算机与人工智能学院", 14, true, INK);
-        school.setIcon(icon("logo", CSAI_NAVY, 18));
-        school.setIconTextGap(8);
-        topBar.add(school, BorderLayout.WEST);
+                gap(10, 26, 10, 26)));
 
-        JLabel envPill = text("  ■ " + mode.replace(" · ", " / ") + "  ", 12, true, CSAI_NAVY);
-        envPill.setOpaque(true);
-        envPill.setBackground(PALE);
-        envPill.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(Color.BLACK, 1), gap(3, 6, 3, 6)));
-        topBar.add(envPill, BorderLayout.EAST);
-        add(topBar);
+        JPanel inst = panel(new FlowLayout(FlowLayout.LEADING, 10, 0));
+        inst.add(emblemView("zzu-emblem.png", 26, false));
+        inst.add(emblemView("csai-emblem.png", 26, false));
+        JLabel instName = text("郑州大学 · 计算机与人工智能学院", 15.5f, true, INK);
+        inst.add(instName);
+        topBar.add(inst, BorderLayout.WEST);
 
-        // 居中锐角白底黑框登录卡
-        sheet = new JPanel(new BorderLayout());
-        sheet.setBackground(WHITE);
-        sheet.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(Color.BLACK, 1),
-                BorderFactory.createMatteBorder(3, 0, 0, 0, CRIMSON)));
+        healthBadge = new DbHealthBadge(mode, this::probeHealth);
+        JPanel rightWrap = panel(new GridBagLayout());
+        rightWrap.add(healthBadge);
+        topBar.add(rightWrap, BorderLayout.EAST);
+        north.add(topBar, BorderLayout.CENTER);
+        add(north, BorderLayout.NORTH);
 
-        JPanel top = new JPanel(new BorderLayout(0, 4));
-        top.setBackground(WHITE);
-        top.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, 1, 0, RULE),
-                gap(18, 26, 13, 26)));
-        JLabel title = text("校园快递驿站系统", 20, true, INK);
-        top.add(title, BorderLayout.NORTH);
-        top.add(text("面向对象原理与语言 · 统一身份核验", 13, false, DIM), BorderLayout.SOUTH);
-        sheet.add(top, BorderLayout.NORTH);
+        // 中央舞台（#FAFBFD 底色 + 超高清 4K 郑大校园天际线 PNG + 居中黑框锐角核验卡）
+        stage = new JPanel(null) {
+            @Override protected void paintComponent(Graphics graphics) {
+                super.paintComponent(graphics);
+                int w = getWidth(), h = getHeight();
+                if (skyline == null || w < 860 || h < 340) return;
+                int maxH = Math.round(h * 0.82f);
+                double aspect = (double) skyline.getWidth() / skyline.getHeight();
+                int drawW = w;
+                int drawH = (int) Math.round(drawW / aspect);
+                if (drawH > maxH) {
+                    drawH = maxH;
+                    drawW = (int) Math.round(drawH * aspect);
+                }
+                int drawX = (w - drawW) / 2;
+                int drawY = h - drawH;
+                Graphics2D g = smooth(graphics);
+                try {
+                    g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.46f));
+                    drawImageHiDPI(g, "zzu-skyline-uhd.png", skyline, drawX, drawY, drawW, drawH);
+                } finally {
+                    g.dispose();
+                }
+            }
+
+            @Override public void doLayout() {
+                int sw = getWidth(), sh = getHeight();
+                int cw = Math.min(382, Math.max(304, sw - 40));
+                int ch = Math.max(388, card.getPreferredSize().height);
+                int cx = (sw - cw) / 2;
+                int cy = Math.max(16, (sh - ch) / 2 - 8);
+                card.setBounds(cx, cy, cw, ch);
+            }
+        };
+        stage.setBackground(STAGE_BG);
+
+        // 居中纯白黑框登录卡（4px 4px 0 rgba(0,0,0,0.08) 锐角硬影 + 1.6px 纯黑描边）
+        card = new JPanel(new BorderLayout()) {
+            @Override protected void paintComponent(Graphics graphics) {
+                Graphics2D g = smooth(graphics);
+                try {
+                    int w = getWidth() - 4, h = getHeight() - 4;
+                    g.setColor(new Color(0, 0, 0, 22));
+                    g.fillRect(4, 4, w, h);
+                    g.setColor(WHITE);
+                    g.fillRect(0, 0, w, h);
+                    g.setColor(Color.BLACK);
+                    g.setStroke(new BasicStroke(1.6f));
+                    g.drawRect(0, 0, w - 1, h - 1);
+                } finally {
+                    g.dispose();
+                }
+            }
+        };
+        card.setOpaque(false);
+        card.setBorder(gap(24, 28, 24, 32));
+
+        JPanel head = panel(new BorderLayout(0, 4));
+        head.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, Color.BLACK),
+                gap(0, 0, 12, 0)));
+        head.add(text("校园快递驿站系统", 22f, true, INK), BorderLayout.NORTH);
+        head.add(text("面向对象原理与语言 · 统一身份核验", 13f, true, INK), BorderLayout.SOUTH);
+        card.add(head, BorderLayout.NORTH);
 
         JPanel form = panel(new GridBagLayout());
-        form.setBorder(gap(16, 26, 12, 26));
+        form.setBorder(gap(16, 0, 0, 0));
         GridBagConstraints k = new GridBagConstraints();
         k.gridx = 0; k.fill = GridBagConstraints.HORIZONTAL;
         k.weightx = 1; k.insets = new Insets(0, 0, 0, 0);
 
-        account.putClientProperty("JTextField.placeholderText", "请输入学号或工作账号");
-        password.putClientProperty("JTextField.placeholderText", "请输入登录密码");
+        styleInput(account, "请输入学号或工作账号");
         account.putClientProperty("JTextField.showClearButton", true);
+        styleInput(password, "请输入登录口令");
 
-        field(form, "学号 / 工作账号", account, k, 2);
-        field(form, "登录口令", password, k, 12);
+        addField(form, "学号 / 工作账号", account, k, 0);
+        addField(form, "登录口令", password, k, 12);
 
-        k.insets.top = 5;
-        hint.setPreferredSize(new Dimension(240, 21));
+        k.insets = new Insets(6, 0, 6, 0);
+        hint.setPreferredSize(new Dimension(240, 18));
         hint.getAccessibleContext().setAccessibleName("登录提示");
         form.add(hint, k);
 
-        submit = button(SUBMIT, null, true, () -> {
+        submit = tactilePrimaryButton(SUBMIT, null, 3, () -> {
             String id = account.getText().strip();
             if (id.isEmpty()) { fail(account, "请输入学号或工作账号"); return; }
             char[] secret = password.getPassword();
             try {
-                if (secret.length == 0) { fail(password, "请输入密码"); return; }
+                if (secret.length == 0) { fail(password, "请输入登录口令"); return; }
                 busy(true);
                 login.accept(id, new String(secret));
             } finally { Arrays.fill(secret, '\0'); }
         });
-        submit.setFont(font(14, true));
-        submit.setPreferredSize(new Dimension(240, 38));
+        submit.setFont(trackedFont(15f, true, 0.14f));
+        submit.setPreferredSize(new Dimension(240, 45));
         submit.getAccessibleContext().setAccessibleName("登录");
-        k.insets.top = 3;
+        k.insets = new Insets(2, 0, 0, 0);
         form.add(submit, k);
-        sheet.add(form, BorderLayout.CENTER);
 
-        JPanel foot = new JPanel(new BorderLayout(0, 7));
-        foot.setBackground(PALE);
-        foot.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(1, 0, 0, 0, Color.BLACK), gap(11, 26, 14, 26)));
-        foot.add(text("快捷填入演示账号（修改过密码的账号请手动输入）", 12, true, INK), BorderLayout.NORTH);
-        presets.add(preset("学生 01", "20250001", "Student123"));
-        presets.add(preset("学生 02", "20250002", "Student123"));
-        presets.add(preset("站员", "staff", "Staff123"));
-        presets.add(preset("管理员", "admin", "Admin123"));
-        foot.add(presets, BorderLayout.CENTER);
-        sheet.add(foot, BorderLayout.SOUTH);
-        add(sheet);
+        // 底部单行下划线演示账号快捷填入（无灰底块，1:1 匹配 .login-presets-row）
+        presetsRow.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, DIVIDER),
+                gap(11, 0, 0, 0)));
+        presetsRow.add(text("快捷填入：", 12.5f, true, INK), BorderLayout.WEST);
+        presetLinks.add(preset("学生 01", "20250001", "Student123"));
+        presetLinks.add(preset("学生 02", "20250002", "Student123"));
+        presetLinks.add(preset("站员", "staff", "Staff123"));
+        presetLinks.add(preset("管理员", "admin", "Admin123"));
+        presetsRow.add(presetLinks, BorderLayout.CENTER);
+        k.insets = new Insets(16, 0, 0, 0);
+        form.add(presetsRow, k);
 
-        // 底部学号署名栏
+        card.add(form, BorderLayout.CENTER);
+        stage.add(card);
+        add(stage, BorderLayout.CENTER);
+
+        // 纯净底部署名栏（右侧唯一署名，左下零赘余标签）
         bottomBar = new JPanel(new BorderLayout());
         bottomBar.setBackground(WHITE);
         bottomBar.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, Color.BLACK),
-                gap(5, 22, 5, 22)));
-        JLabel leftFoot = text("Java 17 · Swing + JDBC 双引擎桌面工作台", 12, false, DIM);
-        JLabel rightFoot = text("202515040128 杨常乐 · 软件工程（卓越工程师）1班", 12, true, INK);
-        bottomBar.add(leftFoot, BorderLayout.WEST);
-        bottomBar.add(rightFoot, BorderLayout.EAST);
-        add(bottomBar);
+                gap(8, 26, 8, 26)));
+        JPanel sign = panel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
+        sign.add(numLabel("202515040128", 12.5f, true, INK));
+        sign.add(text(" 杨常乐 · 软件工程（卓越工程师）", 12.5f, true, INK));
+        sign.add(numLabel("1", 12.5f, true, INK));
+        sign.add(text("班", 12.5f, true, INK));
+        bottomBar.add(sign, BorderLayout.EAST);
+        add(bottomBar, BorderLayout.SOUTH);
 
         account.addActionListener(e -> password.requestFocusInWindow());
         password.addActionListener(e -> submit.doClick());
@@ -132,122 +204,89 @@ final class StationLogin extends JPanel {
         };
         account.getDocument().addDocumentListener(changes);
         password.getDocument().addDocumentListener(changes);
+        probeHealth();
     }
 
-    /** 在纯白背景底层绘制极简郑大求是担当钟楼与建筑天际线机械线稿（零外部图片依赖，任意 HiDPI 无损锐利）。 */
-    @Override protected void paintComponent(Graphics graphics) {
-        super.paintComponent(graphics);
-        int w = getWidth(), h = getHeight();
-        if (w < 680 || h < 420) return;
-        Graphics2D g = smooth(graphics);
-        try {
-            int baseY = h - 38;
-            g.setColor(color(0xE2E8F0));
-            g.setStroke(new BasicStroke(1.25f, BasicStroke.CAP_SQUARE, BasicStroke.JOIN_MITER));
-
-            // 广场地平线与弧形步道
-            g.drawLine(24, baseY, w - 24, baseY);
-            g.setColor(color(0xEDF2F7));
-            g.drawArc(-w / 6, baseY - 26, (int) (w * 1.15), 90, 12, 156);
-
-            // 左侧低层教学楼群线稿
-            g.setColor(color(0xDFE6EF));
-            int lx = Math.max(46, w / 2 - 440);
-            g.drawRect(lx, baseY - 122, 92, 122);
-            g.drawRect(lx + 92, baseY - 94, 72, 94);
-            for (int r = 0; r < 6; r++) {
-                int wy = baseY - 108 + r * 17;
-                for (int c = 0; c < 4; c++) g.drawRect(lx + 10 + c * 19, wy, 12, 9);
-            }
-            for (int r = 0; r < 4; r++) {
-                int wy = baseY - 80 + r * 18;
-                for (int c = 0; c < 3; c++) g.drawRect(lx + 102 + c * 19, wy, 12, 10);
-            }
-
-            // 右侧标志性郑大钟楼线稿
-            int tx = Math.min(w - 175, w / 2 + 275);
-            int tw = 74, th = 278;
-            // 基座裙楼
-            g.drawRect(tx - 64, baseY - 68, 206, 68);
-            g.drawLine(tx - 64, baseY - 42, tx + 142, baseY - 42);
-            for (int i = 0; i < 9; i++) g.drawRect(tx - 54 + i * 21, baseY - 32, 12, 22);
-            // 钟楼塔身
-            g.setColor(color(0xCFD9E6));
-            g.drawRect(tx, baseY - th, tw, th);
-            g.drawRect(tx + 9, baseY - th - 26, tw - 18, 26);
-            g.drawLine(tx + tw / 2, baseY - th - 58, tx + tw / 2, baseY - th - 26);
-            // 圆形钟面与指针
-            int cx = tx + tw / 2, cy = baseY - th + 36;
-            g.drawOval(cx - 19, cy - 19, 38, 38);
-            g.drawOval(cx - 15, cy - 15, 30, 30);
-            g.drawLine(cx, cy, cx, cy - 11);
-            g.drawLine(cx, cy, cx + 8, cy + 4);
-            // 塔身竖向窗格
-            for (int r = 0; r < 7; r++) {
-                int wy = baseY - th + 72 + r * 26;
-                g.drawRect(tx + 14, wy, tw - 28, 13);
-            }
-            // 钟楼右侧副楼
-            g.setColor(color(0xDFE6EF));
-            g.drawRect(tx + tw + 18, baseY - 104, 86, 104);
-            for (int r = 0; r < 4; r++) {
-                int wy = baseY - 90 + r * 20;
-                for (int c = 0; c < 3; c++) g.drawRect(tx + tw + 28 + c * 23, wy, 14, 11);
-            }
-        } finally {
-            g.dispose();
-        }
+    private void styleInput(JTextField field, String placeholder) {
+        field.setFont(digits(14f, true));
+        field.setForeground(INK);
+        field.setBackground(WHITE);
+        field.putClientProperty("JTextField.placeholderText", placeholder);
+        field.putClientProperty("FlatLaf.style", java.util.Map.of(
+                "arc", 0,
+                "borderWidth", 1.3f,
+                "borderColor", Color.BLACK,
+                "focusedBorderColor", CRIMSON));
     }
 
-    private void field(JPanel target, String caption, JTextField field, GridBagConstraints k, int above) {
-        JLabel l = text(caption, 13, true, INK);
+    private void addField(JPanel target, String caption, JTextField field, GridBagConstraints k, int above) {
+        JLabel l = text(caption, 13.5f, true, INK);
         l.setLabelFor(field);
         field.getAccessibleContext().setAccessibleName(caption);
         field.setPreferredSize(new Dimension(240, 38));
-        k.insets.top = above; target.add(l, k);
-        k.insets.top = 5; target.add(field, k);
+        k.insets = new Insets(above, 0, 5, 0);
+        target.add(l, k);
+        k.insets = new Insets(0, 0, 0, 0);
+        target.add(field, k);
     }
 
-    @Override public void doLayout() {
-        int gw = getWidth(), gh = getHeight();
-        int topH = 42, footH = 30;
-        topRibbon.setBounds(0, 0, gw, 3);
-        topBar.setBounds(0, 3, gw, topH);
-        bottomBar.setBounds(0, Math.max(topH + 3, gh - footH), gw, footH);
+    private void probeHealth() {
+        healthBadge.setChecking();
+        new SwingWorker<Long, Void>() {
+            @Override protected Long doInBackground() { return pingAction.getAsLong(); }
+            @Override protected void done() {
+                try { healthBadge.setStatus(get()); }
+                catch (Exception e) { healthBadge.setStatus(-1); }
+            }
+        }.execute();
+    }
 
-        int availH = Math.max(360, gh - topH - footH - 16);
-        int w = Math.min(438, Math.max(320, gw - 40));
-        int h = Math.min(450, Math.max(390, sheet.getPreferredSize().height));
-        int y = topH + 3 + Math.max(8, (availH - h) / 2);
-        sheet.setBounds((gw - w) / 2, y, w, h);
+    /** 供离线截图与演示直接设定实测延迟显示。 */
+    void setHealthLatency(long ms) { healthBadge.setStatus(ms); }
+
+    /** 供演示截图预设输入值。 */
+    void prefill(String id, String secret) {
+        account.setText(id);
+        password.setText(secret);
     }
 
     private void busy(boolean flag) {
-        submit.setEnabled(!flag); submit.setText(flag ? "正在验证…" : SUBMIT);
-        account.setEditable(!flag); password.setEditable(!flag);
-        for (Component c : presets.getComponents()) c.setEnabled(!flag);
+        submit.setEnabled(!flag);
+        submit.setText(flag ? "正在验证…" : SUBMIT);
+        account.setEditable(!flag);
+        password.setEditable(!flag);
+        for (Component c : presetLinks.getComponents()) c.setEnabled(!flag);
     }
 
     private void resetHint() {
-        hint.setText(" "); hint.setToolTipText(null);
+        hint.setText(" ");
+        hint.setToolTipText(null);
         account.putClientProperty("JComponent.outline", null);
         password.putClientProperty("JComponent.outline", null);
+        account.setBackground(WHITE);
+        password.setBackground(WHITE);
     }
 
     private void fail(JTextField field, String message) {
-        resetHint(); hint.setText(message); hint.setToolTipText(message);
+        resetHint();
+        hint.setText(message);
+        hint.setToolTipText(message);
         field.putClientProperty("JComponent.outline", "error");
-        field.requestFocusInWindow(); field.selectAll();
+        field.setBackground(ROW_OVERDUE);
+        field.requestFocusInWindow();
+        field.selectAll();
     }
 
     private JButton preset(String label, String id, String secret) {
-        JButton b = button(label, null, false, () -> {
-            account.setText(id); password.setText(secret);
-            resetHint(); password.requestFocusInWindow(); password.selectAll();
+        JButton b = linkButton(label, true, () -> {
+            account.setText(id);
+            password.setText(secret);
+            resetHint();
+            password.requestFocusInWindow();
+            password.selectAll();
         });
-        b.setFont(font(12, true)); b.setMargin(new Insets(4, 2, 4, 2));
-        b.setPreferredSize(new Dimension(68, 30));
-        b.setToolTipText(id);
+        b.setFont(font(12.5f, true));
+        b.setToolTipText("填入账号 " + id);
         b.getAccessibleContext().setAccessibleDescription("填入账号 " + id);
         return b;
     }
@@ -255,6 +294,7 @@ final class StationLogin extends JPanel {
     void error(String detail) { busy(false); fail(password, detail); }
 
     @Override public void addNotify() {
-        super.addNotify(); SwingUtilities.invokeLater(account::requestFocusInWindow);
+        super.addNotify();
+        SwingUtilities.invokeLater(account::requestFocusInWindow);
     }
 }

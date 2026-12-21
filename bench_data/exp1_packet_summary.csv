@@ -1,0 +1,11 @@
+mode,op,tcp_connect_ms,total_span_ms,rtts,c2s_pkts,s2c_pkts,total_pkts,c2s_bytes,s2c_bytes,total_bytes,tls_hs_pkts,tls_app_pkts,sql_query_count
+STRICT_TLS,verify_identity_reject,70.78,129.39,1,0,2,2,0,150,150,0,0,0
+PREFERRED_RSA,db_open,91.15,294.96,5,5,5,10,1212,1215,2427,0,0,3
+PREFERRED_RSA,login_staff,48.98,660.44,10,10,10,20,1410,1803,3213,0,0,8
+PREFERRED_RSA,login_admin,39.5,498.48,10,10,10,20,1410,1809,3219,0,0,8
+PREFERRED_RSA,login_student,60.03,664.82,10,10,10,20,1413,1808,3221,0,0,8
+PREFERRED_RSA,load_admin,45.58,809.02,16,16,18,34,1722,31273,32995,0,0,14
+PREFERRED_RSA,load_student,45.62,667.58,14,14,14,28,1795,6364,8159,0,0,12
+PREFERRED_RSA,receive,316.0,1473.84,21,21,21,42,2498,5044,7542,0,0,19
+PREFERRED_RSA,delegate,57.87,898.95,17,17,17,34,2242,3536,5778,0,0,15
+PREFERRED_RSA,checkout,53.55,842.16,17,17,17,34,2253,3539,5792,0,0,15

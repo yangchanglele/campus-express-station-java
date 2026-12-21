@@ -1,0 +1,46 @@
+{
+  "exp1_packet_readable.txt": {
+    "bytes": 19320,
+    "sha256": "c3722cb9dfeea48ec8c195c8005dc986fd97e7572f78d8abf6222dbd1309b0e5"
+  },
+  "exp1_packet_summary.csv": {
+    "bytes": 866,
+    "sha256": "9bd9d4196a2743536b72e0780dba450c30adc633a685312d26fbc9b12a0b98e6"
+  },
+  "exp1_wire_packets.json": {
+    "bytes": 95314,
+    "sha256": "5ad56bc8dfca5da518b1605ca43532769237c8e52806ffb01f78646391cbbc86"
+  },
+  "exp2_hotspot.csv": {
+    "bytes": 544,
+    "sha256": "a85fd7d10ef3a637f4482d21142ceffcaace289b3071bd350b7199a6140bed61"
+  },
+  "exp2_stress_raw.csv": {
+    "bytes": 111904,
+    "sha256": "d3f15c2a2d41c44f3084e9cc85e5c0e92dcd52ba916c7cf190289071a4089a14"
+  },
+  "exp2_stress_summary.csv": {
+    "bytes": 1286,
+    "sha256": "0ccb19a74d8ffab7e34101ead6c6936dac6a2fd6ed52d9283d96f30ae5b6b61c"
+  },
+  "exp3_lock_gantt.csv": {
+    "bytes": 926,
+    "sha256": "6cd2fe0f0ec47d13d96d8c693c3bc9fc309e3369887d38f5a9db44fd7390d207"
+  },
+  "exp4_swing_edt_summary.csv": {
+    "bytes": 697,
+    "sha256": "7cd95437042b3712e7d66b5d1ae5d81795a47078c7b8676f1570dea19644efa1"
+  },
+  "exp4_swing_edt_trace.csv": {
+    "bytes": 44193,
+    "sha256": "318e0f88f0d94774a0da4dfb54539f185a2c4812e84a3b0cbe34077f08b4a5a9"
+  },
+  "exp5_cloud_vs_local_raw.csv": {
+    "bytes": 12522,
+    "sha256": "89a8552cec0f801ce8606b5351fec3767c4719b234a218788a331ae0e8815c7f"
+  },
+  "exp5_cloud_vs_local_summary.csv": {
+    "bytes": 1701,
+    "sha256": "2efc81a0f94e1911e3e4418ddf7338ad01b01f4a92b4c9ea43bcb77982636586"
+  }
+}

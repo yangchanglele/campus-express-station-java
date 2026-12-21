@@ -41,6 +41,17 @@ public final class StationService {
     public SlotStrategy slotStrategy() { return allocation; }
     public FeePolicy feePolicy() { return fees; }
 
+    /** 检测数据库连通性并返回实测往返耗时（毫秒）；不可达时返回 -1，保持界面层零 java.sql 导入。 */
+    public long pingMs() {
+        long t0 = System.nanoTime();
+        try (Connection c = db.open(); Statement st = c.createStatement(); ResultSet rs = st.executeQuery("SELECT 1")) {
+            rs.next();
+            return Math.max(1L, Math.round((System.nanoTime() - t0) / 1_000_000.0));
+        } catch (SQLException e) {
+            return -1L;
+        }
+    }
+
     /** User 是值对象。必须用引用相等区分登录凭证和通讯录中内容相同的普通记录。 */
     public User login(String id, String password) {
         String loginId = text(id, "账号", 32);

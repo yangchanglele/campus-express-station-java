@@ -1,0 +1,11 @@
+scenario,threads,rounds,exact_one_winner,double_success,deadlocks,mean_winner_ms,mean_loser_ms,p95_loser_ms
+slot_race,2,10,10,0,0,1.136,1.541,3.279
+checkout_race,2,10,10,0,0,0.411,0.569,0.843
+slot_race,4,10,10,0,0,0.637,1.036,1.377
+checkout_race,4,10,10,0,0,0.291,0.490,0.968
+slot_race,8,10,10,0,0,0.657,1.584,2.810
+checkout_race,8,10,10,0,0,0.266,0.639,1.824
+slot_race,16,10,10,0,0,0.556,1.991,3.560
+checkout_race,16,10,10,0,0,0.283,0.608,1.151
+slot_race,32,10,10,0,0,5.813,6.761,49.729
+checkout_race,32,10,10,0,0,0.231,1.067,2.101

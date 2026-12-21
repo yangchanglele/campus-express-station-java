@@ -1,0 +1,227 @@
+=== verify_identity_reject (3 events) ===
+  00 t=  73.0ms TCP       0B TCP_SYN_ACK            | connect_ms=70.775
+  01 t= 155.0ms S->C     95B INITIAL_HANDSHAKE_V10  | proto=10 ver=8.0.30-cynos-3.1.19.002 cap_low=0xf7ff CLIENT_SSL=0 seq=0
+  02 t= 213.6ms S->C     55B ERR_PACKET             | seq=1 ERR(1158)
+
+=== db_open (11 events) ===
+  00 t=  92.9ms TCP       0B TCP_SYN_ACK            | connect_ms=91.150
+  01 t= 135.5ms S->C     95B INITIAL_HANDSHAKE_V10  | proto=10 ver=8.0.30-cynos-3.1.19.002 cap_low=0xf7ff CLIENT_SSL=0 seq=0
+  02 t= 136.3ms C->S    242B HANDSHAKE_RESPONSE_41  | ClientAuth seq=1 plen=238
+  03 t= 181.8ms S->C     11B OK_PACKET              | seq=2 OK plen=7
+  04 t= 182.2ms C->S    903B COM_QUERY              | seq=0   /* mysql-connector-j-8.4.0 (Revision: 1c3f5c149e0bfe31c7fbeb24e2d260cd890972c4
+  05 t= 237.1ms S->C   1087B RESULTSET_OR_AUTH      | seq=1 len=1087B
+  06 t= 237.9ms C->S     39B COM_QUERY              | seq=0   SET character_set_results = NULL
+  07 t= 289.2ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  08 t= 289.7ms C->S     23B COM_QUERY              | seq=0   SET autocommit=1
+  09 t= 337.8ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  10 t= 339.3ms C->S      5B COM_QUIT               | seq=0 COM_QUIT
+
+=== login_staff (21 events) ===
+  00 t=  54.1ms TCP       0B TCP_SYN_ACK            | connect_ms=48.979
+  01 t= 108.4ms S->C     95B INITIAL_HANDSHAKE_V10  | proto=10 ver=8.0.30-cynos-3.1.19.002 cap_low=0xf7ff CLIENT_SSL=0 seq=0
+  02 t= 109.0ms C->S    242B HANDSHAKE_RESPONSE_41  | ClientAuth seq=1 plen=238
+  03 t= 165.9ms S->C     11B OK_PACKET              | seq=2 OK plen=7
+  04 t= 166.3ms C->S    903B COM_QUERY              | seq=0   /* mysql-connector-j-8.4.0 (Revision: 1c3f5c149e0bfe31c7fbeb24e2d260cd890972c4
+  05 t= 230.1ms S->C   1087B RESULTSET_OR_AUTH      | seq=1 len=1087B
+  06 t= 230.9ms C->S     39B COM_QUERY              | seq=0   SET character_set_results = NULL
+  07 t= 286.8ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  08 t= 287.3ms C->S     23B COM_QUERY              | seq=0   SET autocommit=1
+  09 t= 343.8ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  10 t= 345.0ms C->S     62B COM_QUERY              | seq=0   SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ
+  11 t= 394.6ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  12 t= 395.0ms C->S     23B COM_QUERY              | seq=0   SET autocommit=0
+  13 t= 443.2ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  14 t= 444.4ms C->S     85B COM_QUERY              | seq=0   SELECT id,name,role,phone,active,pwd FROM users WHERE LOWER(id)=LOWER('staff')
+  15 t= 527.5ms S->C    544B RESULTSET_OR_AUTH      | seq=1 len=544B
+  16 t= 603.3ms C->S     13B COM_QUERY              | seq=0   COMMIT
+  17 t= 654.8ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  18 t= 655.2ms C->S     15B COM_QUERY              | seq=0   ROLLBACK
+  19 t= 719.5ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  20 t= 719.9ms C->S      5B COM_QUIT               | seq=0 COM_QUIT
+
+=== load_admin (35 events) ===
+  00 t=  48.8ms TCP       0B TCP_SYN_ACK            | connect_ms=45.584
+  01 t= 100.3ms S->C     95B INITIAL_HANDSHAKE_V10  | proto=10 ver=8.0.30-cynos-3.1.19.002 cap_low=0xf7ff CLIENT_SSL=0 seq=0
+  02 t= 100.8ms C->S    242B HANDSHAKE_RESPONSE_41  | ClientAuth seq=1 plen=238
+  03 t= 138.7ms S->C     11B OK_PACKET              | seq=2 OK plen=7
+  04 t= 139.1ms C->S    903B COM_QUERY              | seq=0   /* mysql-connector-j-8.4.0 (Revision: 1c3f5c149e0bfe31c7fbeb24e2d260cd890972c4
+  05 t= 192.8ms S->C   1087B RESULTSET_OR_AUTH      | seq=1 len=1087B
+  06 t= 193.3ms C->S     39B COM_QUERY              | seq=0   SET character_set_results = NULL
+  07 t= 236.2ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  08 t= 236.7ms C->S     23B COM_QUERY              | seq=0   SET autocommit=1
+  09 t= 273.5ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  10 t= 274.7ms C->S     62B COM_QUERY              | seq=0   SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ
+  11 t= 321.0ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  12 t= 321.4ms C->S     23B COM_QUERY              | seq=0   SET autocommit=0
+  13 t= 379.6ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  14 t= 380.9ms C->S     81B COM_QUERY              | seq=0   SELECT id,name,role,phone,active FROM users WHERE LOWER(id)=LOWER('admin')
+  15 t= 418.5ms S->C    393B RESULTSET_OR_AUTH      | seq=1 len=393B
+  16 t= 419.9ms C->S     62B COM_QUERY              | seq=0   SELECT id,name,role,phone,active FROM users ORDER BY id
+  17 t= 463.5ms S->C    911B RESULTSET_OR_AUTH      | seq=1 len=911B
+  18 t= 466.2ms C->S     38B COM_QUERY              | seq=0   SELECT * FROM kinds ORDER BY id
+  19 t= 509.7ms S->C    470B RESULTSET_OR_AUTH      | seq=1 len=470B
+  20 t= 513.8ms C->S     43B COM_QUERY              | seq=0   SELECT * FROM slots ORDER BY zone,id
+  21 t= 562.9ms S->C   1238B RESULTSET_OR_AUTH      | seq=1 len=1238B
+  22 t= 565.3ms C->S     58B COM_QUERY              | seq=0   SELECT * FROM parcels ORDER BY arrived DESC,id DESC
+  23 t= 632.0ms S->C   8136B RESULTSET_OR_AUTH      | seq=1 len=8136B
+  24 t= 632.2ms S->C   5424B RESULTSET_OR_AUTH      | seq=6 len=5424B
+  25 t= 676.6ms S->C   8086B RESULTSET_OR_AUTH      | seq=50 len=8086B
+  26 t= 688.4ms C->S     58B COM_QUERY              | seq=0   SELECT * FROM notices ORDER BY created DESC,id DESC
+  27 t= 729.9ms S->C   2962B RESULTSET_OR_AUTH      | seq=1 len=2962B
+  28 t= 732.7ms C->S     57B COM_QUERY              | seq=0   SELECT * FROM events ORDER BY created DESC,id DESC
+  29 t= 779.0ms S->C   2394B RESULTSET_OR_AUTH      | seq=1 len=2394B
+  30 t= 780.1ms C->S     13B COM_QUERY              | seq=0   COMMIT
+  31 t= 819.3ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  32 t= 819.7ms C->S     15B COM_QUERY              | seq=0   ROLLBACK
+  33 t= 863.3ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  34 t= 863.7ms C->S      5B COM_QUIT               | seq=0 COM_QUIT
+
+=== load_student (29 events) ===
+  00 t=  47.0ms TCP       0B TCP_SYN_ACK            | connect_ms=45.624
+  01 t=  88.7ms S->C     95B INITIAL_HANDSHAKE_V10  | proto=10 ver=8.0.30-cynos-3.1.19.002 cap_low=0xf7ff CLIENT_SSL=0 seq=0
+  02 t=  89.3ms C->S    242B HANDSHAKE_RESPONSE_41  | ClientAuth seq=1 plen=238
+  03 t= 131.3ms S->C     11B OK_PACKET              | seq=2 OK plen=7
+  04 t= 131.7ms C->S    903B COM_QUERY              | seq=0   /* mysql-connector-j-8.4.0 (Revision: 1c3f5c149e0bfe31c7fbeb24e2d260cd890972c4
+  05 t= 183.7ms S->C   1087B RESULTSET_OR_AUTH      | seq=1 len=1087B
+  06 t= 184.6ms C->S     39B COM_QUERY              | seq=0   SET character_set_results = NULL
+  07 t= 231.7ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  08 t= 232.1ms C->S     23B COM_QUERY              | seq=0   SET autocommit=1
+  09 t= 279.2ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  10 t= 280.1ms C->S     62B COM_QUERY              | seq=0   SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ
+  11 t= 322.2ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  12 t= 322.6ms C->S     23B COM_QUERY              | seq=0   SET autocommit=0
+  13 t= 360.8ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  14 t= 361.3ms C->S     84B COM_QUERY              | seq=0   SELECT id,name,role,phone,active FROM users WHERE LOWER(id)=LOWER('20250001')
+  15 t= 399.7ms S->C    392B RESULTSET_OR_AUTH      | seq=1 len=392B
+  16 t= 401.0ms C->S    150B COM_QUERY              | seq=0   SELECT id,name,role,CASE WHEN id='20250001' THEN phone ELSE '' END AS phone,ac
+  17 t= 463.0ms S->C    808B RESULTSET_OR_AUTH      | seq=1 len=808B
+  18 t= 463.9ms C->S     38B COM_QUERY              | seq=0   SELECT * FROM kinds ORDER BY id
+  19 t= 522.8ms S->C    470B RESULTSET_OR_AUTH      | seq=1 len=470B
+  20 t= 524.4ms C->S    112B COM_QUERY              | seq=0   SELECT * FROM parcels WHERE student_id='20250001' OR delegate_id='20250001' OR
+  21 t= 577.8ms S->C   2761B RESULTSET_OR_AUTH      | seq=1 len=2761B
+  22 t= 579.2ms C->S     86B COM_QUERY              | seq=0   SELECT * FROM notices WHERE student_id='20250001' ORDER BY created DESC,id DES
+  23 t= 620.3ms S->C    674B RESULTSET_OR_AUTH      | seq=1 len=674B
+  24 t= 621.2ms C->S     13B COM_QUERY              | seq=0   COMMIT
+  25 t= 659.4ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  26 t= 659.8ms C->S     15B COM_QUERY              | seq=0   ROLLBACK
+  27 t= 710.3ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  28 t= 710.7ms C->S      5B COM_QUIT               | seq=0 COM_QUIT
+
+=== receive (43 events) ===
+  00 t= 318.4ms TCP       0B TCP_SYN_ACK            | connect_ms=315.998
+  01 t= 372.4ms S->C     95B INITIAL_HANDSHAKE_V10  | proto=10 ver=8.0.30-cynos-3.1.19.002 cap_low=0xf7ff CLIENT_SSL=0 seq=0
+  02 t= 373.0ms C->S    242B HANDSHAKE_RESPONSE_41  | ClientAuth seq=1 plen=238
+  03 t= 442.2ms S->C     11B OK_PACKET              | seq=2 OK plen=7
+  04 t= 442.6ms C->S    903B COM_QUERY              | seq=0   /* mysql-connector-j-8.4.0 (Revision: 1c3f5c149e0bfe31c7fbeb24e2d260cd890972c4
+  05 t= 520.3ms S->C   1087B RESULTSET_OR_AUTH      | seq=1 len=1087B
+  06 t= 520.8ms C->S     39B COM_QUERY              | seq=0   SET character_set_results = NULL
+  07 t= 582.4ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  08 t= 582.8ms C->S     23B COM_QUERY              | seq=0   SET autocommit=1
+  09 t= 645.1ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  10 t= 646.2ms C->S     61B COM_QUERY              | seq=0   SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED
+  11 t= 708.0ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  12 t= 708.4ms C->S     23B COM_QUERY              | seq=0   SET autocommit=0
+  13 t= 763.7ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  14 t= 764.6ms C->S     56B COM_QUERY              | seq=0   SELECT id FROM station_lock WHERE id=1 FOR UPDATE
+  15 t= 829.6ms S->C    100B RESULTSET_OR_AUTH      | seq=1 len=100B
+  16 t= 830.2ms C->S     81B COM_QUERY              | seq=0   SELECT id,name,role,phone,active FROM users WHERE LOWER(id)=LOWER('staff')
+  17 t= 881.4ms S->C    387B RESULTSET_OR_AUTH      | seq=1 len=387B
+  18 t= 882.2ms C->S     57B COM_QUERY              | seq=0   SELECT 1 FROM parcels WHERE tracking='PKT-WIRE-01'
+  19 t= 929.2ms S->C     43B RESULTSET_OR_AUTH      | seq=1 len=43B
+  20 t= 930.0ms C->S     84B COM_QUERY              | seq=0   SELECT id,name,role,phone,active FROM users WHERE LOWER(id)=LOWER('20250001')
+  21 t= 983.2ms S->C    392B RESULTSET_OR_AUTH      | seq=1 len=392B
+  22 t= 984.3ms C->S     44B COM_QUERY              | seq=0   SELECT * FROM kinds WHERE id='NORMAL'
+  23 t=1043.3ms S->C    412B RESULTSET_OR_AUTH      | seq=1 len=412B
+  24 t=1044.4ms C->S     65B COM_QUERY              | seq=0   SELECT * FROM slots WHERE kind_id='NORMAL' AND active=TRUE
+  25 t=1089.3ms S->C    870B RESULTSET_OR_AUTH      | seq=1 len=870B
+  26 t=1090.5ms C->S     85B COM_QUERY              | seq=0   SELECT live_slot FROM parcels WHERE live_slot IS NOT NULL AND kind_id='NORMAL'
+  27 t=1144.6ms S->C    197B RESULTSET_OR_AUTH      | seq=1 len=197B
+  28 t=1157.9ms C->S     53B COM_QUERY              | seq=0   SELECT 1 FROM parcels WHERE live_code='692826'
+  29 t=1208.5ms S->C     43B RESULTSET_OR_AUTH      | seq=1 len=43B
+  30 t=1214.9ms C->S    223B COM_QUERY              | seq=0   INSERT INTO parcels(tracking,student_id,kind_id,slot_id,code,arrived,free_hour
+  31 t=1263.0ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  32 t=1267.4ms C->S    208B COM_QUERY              | seq=0   INSERT INTO notices(student_id,body,created) VALUES('20250001','包裹 PKT-WIRE-01
+  33 t=1320.7ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  34 t=1321.7ms C->S    161B COM_QUERY              | seq=0   INSERT INTO events(actor_id,action,detail,created) VALUES('staff','入库上架','PKT-
+  35 t=1380.0ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  36 t=1381.0ms C->S     57B COM_QUERY              | seq=0   SELECT * FROM parcels WHERE tracking='PKT-WIRE-01'
+  37 t=1428.4ms S->C   1308B RESULTSET_OR_AUTH      | seq=1 len=1308B
+  38 t=1429.3ms C->S     13B COM_QUERY              | seq=0   COMMIT
+  39 t=1475.4ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  40 t=1475.8ms C->S     15B COM_QUERY              | seq=0   ROLLBACK
+  41 t=1529.9ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  42 t=1530.3ms C->S      5B COM_QUIT               | seq=0 COM_QUIT
+
+=== delegate (35 events) ===
+  00 t=  61.2ms TCP       0B TCP_SYN_ACK            | connect_ms=57.869
+  01 t= 102.0ms S->C     95B INITIAL_HANDSHAKE_V10  | proto=10 ver=8.0.30-cynos-3.1.19.002 cap_low=0xf7ff CLIENT_SSL=0 seq=0
+  02 t= 102.6ms C->S    242B HANDSHAKE_RESPONSE_41  | ClientAuth seq=1 plen=238
+  03 t= 159.5ms S->C     11B OK_PACKET              | seq=2 OK plen=7
+  04 t= 160.0ms C->S    903B COM_QUERY              | seq=0   /* mysql-connector-j-8.4.0 (Revision: 1c3f5c149e0bfe31c7fbeb24e2d260cd890972c4
+  05 t= 223.3ms S->C   1087B RESULTSET_OR_AUTH      | seq=1 len=1087B
+  06 t= 223.9ms C->S     39B COM_QUERY              | seq=0   SET character_set_results = NULL
+  07 t= 271.8ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  08 t= 272.2ms C->S     23B COM_QUERY              | seq=0   SET autocommit=1
+  09 t= 321.5ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  10 t= 322.7ms C->S     61B COM_QUERY              | seq=0   SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED
+  11 t= 369.5ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  12 t= 370.0ms C->S     23B COM_QUERY              | seq=0   SET autocommit=0
+  13 t= 423.8ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  14 t= 424.3ms C->S     56B COM_QUERY              | seq=0   SELECT id FROM station_lock WHERE id=1 FOR UPDATE
+  15 t= 470.3ms S->C    100B RESULTSET_OR_AUTH      | seq=1 len=100B
+  16 t= 470.9ms C->S     84B COM_QUERY              | seq=0   SELECT id,name,role,phone,active FROM users WHERE LOWER(id)=LOWER('20250001')
+  17 t= 524.3ms S->C    392B RESULTSET_OR_AUTH      | seq=1 len=392B
+  18 t= 525.2ms C->S     67B COM_QUERY              | seq=0   SELECT * FROM parcels WHERE id=197 AND student_id='20250001'
+  19 t= 571.8ms S->C   1308B RESULTSET_OR_AUTH      | seq=1 len=1308B
+  20 t= 573.2ms C->S     84B COM_QUERY              | seq=0   SELECT id,name,role,phone,active FROM users WHERE LOWER(id)=LOWER('20250002')
+  21 t= 622.0ms S->C    392B RESULTSET_OR_AUTH      | seq=1 len=392B
+  22 t= 622.7ms C->S    113B COM_QUERY              | seq=0   UPDATE parcels SET delegate_id='20250002',code='692826',live_code='692826' WHE
+  23 t= 659.3ms S->C     52B OK_PACKET              | seq=1 OK plen=48
+  24 t= 660.3ms C->S    200B COM_QUERY              | seq=0   INSERT INTO notices(student_id,body,created) VALUES('20250002','20250001 委托你领取
+  25 t= 740.2ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  26 t= 741.2ms C->S    167B COM_QUERY              | seq=0   INSERT INTO notices(student_id,body,created) VALUES('20250001','包裹 PKT-WIRE-01
+  27 t= 789.9ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  28 t= 791.2ms C->S    147B COM_QUERY              | seq=0   INSERT INTO events(actor_id,action,detail,created) VALUES('20250001','委托代取','P
+  29 t= 836.7ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  30 t= 837.2ms C->S     13B COM_QUERY              | seq=0   COMMIT
+  31 t= 892.1ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  32 t= 892.4ms C->S     15B COM_QUERY              | seq=0   ROLLBACK
+  33 t= 942.6ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  34 t= 943.1ms C->S      5B COM_QUIT               | seq=0 COM_QUIT
+
+=== checkout (35 events) ===
+  00 t=  56.7ms TCP       0B TCP_SYN_ACK            | connect_ms=53.552
+  01 t= 104.4ms S->C     95B INITIAL_HANDSHAKE_V10  | proto=10 ver=8.0.30-cynos-3.1.19.002 cap_low=0xf7ff CLIENT_SSL=0 seq=0
+  02 t= 105.0ms C->S    242B HANDSHAKE_RESPONSE_41  | ClientAuth seq=1 plen=238
+  03 t= 159.9ms S->C     11B OK_PACKET              | seq=2 OK plen=7
+  04 t= 160.3ms C->S    903B COM_QUERY              | seq=0   /* mysql-connector-j-8.4.0 (Revision: 1c3f5c149e0bfe31c7fbeb24e2d260cd890972c4
+  05 t= 206.7ms S->C   1087B RESULTSET_OR_AUTH      | seq=1 len=1087B
+  06 t= 207.3ms C->S     39B COM_QUERY              | seq=0   SET character_set_results = NULL
+  07 t= 252.3ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  08 t= 252.8ms C->S     23B COM_QUERY              | seq=0   SET autocommit=1
+  09 t= 302.0ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  10 t= 303.0ms C->S     61B COM_QUERY              | seq=0   SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED
+  11 t= 343.7ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  12 t= 344.1ms C->S     23B COM_QUERY              | seq=0   SET autocommit=0
+  13 t= 391.0ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  14 t= 391.5ms C->S     56B COM_QUERY              | seq=0   SELECT id FROM station_lock WHERE id=1 FOR UPDATE
+  15 t= 438.6ms S->C    100B RESULTSET_OR_AUTH      | seq=1 len=100B
+  16 t= 439.2ms C->S     81B COM_QUERY              | seq=0   SELECT id,name,role,phone,active FROM users WHERE LOWER(id)=LOWER('staff')
+  17 t= 483.3ms S->C    387B RESULTSET_OR_AUTH      | seq=1 len=387B
+  18 t= 483.9ms C->S     57B COM_QUERY              | seq=0   SELECT * FROM parcels WHERE tracking='PKT-WIRE-01'
+  19 t= 534.7ms S->C   1316B RESULTSET_OR_AUTH      | seq=1 len=1316B
+  20 t= 535.4ms C->S     84B COM_QUERY              | seq=0   SELECT id,name,role,phone,active FROM users WHERE LOWER(id)=LOWER('20250002')
+  21 t= 594.3ms S->C    392B RESULTSET_OR_AUTH      | seq=1 len=392B
+  22 t= 595.8ms C->S    151B COM_QUERY              | seq=0   UPDATE parcels SET picked='2026-12-19 01:05:56',picker_id='20250002',paid_cent
+  23 t= 647.6ms S->C     52B OK_PACKET              | seq=1 OK plen=48
+  24 t= 648.6ms C->S    157B COM_QUERY              | seq=0   INSERT INTO notices(student_id,body,created) VALUES('20250001','包裹 PKT-WIRE-01
+  25 t= 699.3ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  26 t= 700.1ms C->S    157B COM_QUERY              | seq=0   INSERT INTO notices(student_id,body,created) VALUES('20250002','包裹 PKT-WIRE-01
+  27 t= 741.2ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  28 t= 742.1ms C->S    186B COM_QUERY              | seq=0   INSERT INTO events(actor_id,action,detail,created) VALUES('staff','代取出库','PKT-
+  29 t= 792.4ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  30 t= 792.8ms C->S     13B COM_QUERY              | seq=0   COMMIT
+  31 t= 832.7ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  32 t= 833.2ms C->S     15B COM_QUERY              | seq=0   ROLLBACK
+  33 t= 892.6ms S->C     11B OK_PACKET              | seq=1 OK plen=7
+  34 t= 893.0ms C->S      5B COM_QUIT               | seq=0 COM_QUIT
