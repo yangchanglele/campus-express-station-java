@@ -8,13 +8,15 @@
 [![Web](https://img.shields.io/badge/Web-JDK%20HttpServer%20v10-0E2F56?style=flat-square)](#在线-web-工作台预览v10-双端共享核心)
 [![Database](https://img.shields.io/badge/DB-MySQL%208.0%20%2F%20H2%202.3-15803D?style=flat-square)](#系统架构面向对象-uml-与数据库可视化)
 [![Tests](https://img.shields.io/badge/Tests-88%20Assertions%20%2B%20GuiTest%20PASS-15803D?style=flat-square)](#核心算法与五组实测性能定量分析)
+[![PDF Report](https://img.shields.io/badge/Docs-77%E9%A1%B5%E7%B3%BB%E7%BB%9F%E8%AE%BE%E8%AE%A1%E6%80%BB%E7%BB%93PDF-880000?style=flat-square)](#课程期末系统设计总结文档77-页定稿-pdf-全文)
 
 基于 **Java 17**、**Swing（FlatLaf · 纯栅格零 SVG 超高清渲染）**、**内置 `HttpServer` 纯白工程 Web 工作台** 与 **腾讯云 MySQL 8.0 / 嵌入式 H2 双引擎** 构建的双端共享核心校园快递驿站系统。桌面端与 Web 端共享同一套 `StationService` 领域服务、策略算法与数据库事务层，完整覆盖基础资料维护、最小负载智能选位入库、委托代取动态换码、柜台双栏防错核验算费、超时预警及 Java 2D / Web 三联 MATLAB 风格统计图表。
 
 ### 本轮重大更新（2026-12-21）
 
 - **Swing 桌面端 UI 全面重构（零 SVG · 1:1 复刻在线端 · 2× HiDPI 超高清）**：彻底移除旧版几何线稿与 SVG 依赖，引入 `4032×1812` 4K 透明 PNG 郑大校园天际线、官方高清校徽/院徽/竖排白字院训及内置离线霞鹜文楷 Regular/Bold TTF；实现 72px 深海蓝细导览栏（`< 960px` 自动切换 `≡ 导航`）、三线表行内 `滞留进度` 微进度条与 `快捷操作` 直达按钮、Modal-3 双栏防错核验出库窗、Stat-2 MATLAB 学术三联图（支持点击钻取详情/货架）及 `StationService.pingMs()` 实时在线延迟绿方块徽标；同步更新 `Build.cmd` 自动打包资源与 `GuiTest` 四角色回归测试。
-- **在线 Web 工作台 v10 与可视化文档全面同步**：同步移动端吸顶快捷操作列、三联图点击钻取与安全响应头；新增 11 幅 Swing 2× 超高清实拍图、14 幅精选架构/UML/ER/五组性能定量 2.5× 霞鹜文楷高清预览图，并完整收录对应 78 页系统设计总结文档的 45 幅矢量原图、五组实测原始数据集（`bench_data/`）与本地/云端核验记录（`verification/`）。
+- **77 页课程设计总结文档 PDF 定稿入库**：完整上传最新 **[期末考试系统设计总结文档.pdf](docs/期末考试系统设计总结文档.pdf)**（封面 + 第 I 页目录 + 第 II 页摘要 + 正文 74 页，8.64 MB，`SHA-256: 6a3a9b691861fd3f`），全书 0 `Underfull \vbox`、五门自动化审计全部 PASS。
+- **在线 Web 工作台 v10 与可视化资产全面同步**：同步移动端吸顶快捷操作列、三联图点击钻取与安全响应头；新增 11 幅 Swing 2× 超高清实拍图、15 幅高清文档/架构/UML/ER/五组性能定量预览图，并完整收录 45 幅矢量原图、五组实测原始数据集（`bench_data/`）与本地/云端核验记录（`verification/`）。
 
 ---
 
@@ -85,6 +87,15 @@ Swing 桌面端完全弃用 SVG，内置 `4032×1812` 4K 透明 PNG 郑大校园
 | 学生端代取任务隔离视图（Web） | 超期预警台账（Web） |
 | :---: | :---: |
 | ![Web 学生端](screenshots/web/student_delegate.png) | ![Web 超期预警](screenshots/web/overdue.png) |
+
+---
+
+## 课程期末系统设计总结文档（77 页定稿 PDF 全文）
+
+- **在线阅读 / 下载**：[docs/期末考试系统设计总结文档.pdf](docs/期末考试系统设计总结文档.pdf)（**77 页** = 封面 + 第 I 页目录 + 第 II 页摘要 + 正文 74 页，体积 `8.64 MB`，`SHA-256: 6a3a9b691861fd3f`）
+- **排印与审计**：纯黑 `#000000` 离线霞鹜文楷 + Times New Roman 混排，覆盖第 1–7 章 UML、9 组算法伪代码、4 组形式化命题证明、45 幅 3+1 语义矢量架构图与 MATLAB 定量图、88 项自动化测试与五组实测性能分析；全书 0 条 `Underfull \vbox`，五门自动化审计全部 PASS。
+
+![77 页系统设计总结文档封面、摘要与正文首页预览](docs/previews/monograph_preview.png)
 
 ---
 
@@ -163,8 +174,9 @@ campus-express-station-java/
 ├── web-workbench/            # 共享核心服务的轻量在线 Web 工作台（WebServer.java + v10 前端 + WOFF 字体 + RunWeb.cmd）
 ├── lib/                      # FlatLaf 3.5.4、H2 2.3.232、MySQL Connector/J 8.4.0 及开源许可
 ├── docs/
+│   ├── 期末考试系统设计总结文档.pdf  # 最新 77 页定稿 PDF 全文（8.64 MB，零 Underfull \vbox，五门审计 PASS）
 │   ├── diagrams/             # 全套 45 幅 3+1 语义矢量架构/UML/DFD/ER 及 MATLAB 定量图（SVG + 图号索引.md）
-│   └── previews/             # 14 幅精选架构/UML/实测定量图 2.5× 霞鹜文楷高清 PNG 预览
+│   └── previews/             # 15 幅精选封面/架构/UML/ER/实测定量图超高清 PNG 预览
 ├── screenshots/              # 11 幅 Swing 桌面端 2× HiDPI 超高清截屏 + screenshots/web/ 6 幅在线工作台截屏
 ├── bench_data/               # 五组实测性能原始 CSV / JSON 数据集与 SHA-256 校验清单
 ├── verification/             # 本地自动化测试与腾讯云 MySQL 8.0 跨网联调核验记录
