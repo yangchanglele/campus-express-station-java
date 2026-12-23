@@ -4,7 +4,7 @@
 [![Java 17](https://img.shields.io/badge/Java-17%20LTS-0E2F56?style=flat-square)](https://adoptium.net/)
 [![Desktop](https://img.shields.io/badge/Desktop-Swing%20%2B%20FlatLaf-880000?style=flat-square)](#快速开始)
 [![Web](https://img.shields.io/badge/Web-JDK%20HttpServer-0E2F56?style=flat-square)](#快速开始)
-[![Database](https://img.shields.io/badge/DB-MySQL%208.0%20%2F%20H2-15803D?style=flat-square)](docs/architecture.md)
+[![Database](https://img.shields.io/badge/DB-MySQL%208.0%20%2F%20H2-15803D?style=flat-square)](#系统架构与核心设计)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
 基于 **Java 17**、**Swing（FlatLaf）**、**JDK 内置 `HttpServer`** 与 **MySQL 8.0 / 嵌入式 H2** 构建的校园快递驿站包裹管理与代取系统。
@@ -15,17 +15,17 @@
 
 ---
 
-## 界面与架构一览
+## 界面预览
 
 | Swing 桌面工作台 | 在线 Web 工作台 |
 | :---: | :---: |
 | ![桌面工作台](screenshots/workbench.png) | ![Web 工作台](screenshots/web/workbench.png) |
 
-| 三联统计分析（入库趋势 / 滞留榜 / 货区利用率） | 系统分层与双引擎架构 |
+| 三联统计分析（入库趋势 / 滞留榜 / 货区利用率） | 双栏核验出库弹窗 |
 | :---: | :---: |
-| ![三联统计分析](screenshots/analytics.png) | ![系统整体架构](docs/images/arch_system.png) |
+| ![三联统计分析](screenshots/analytics.png) | ![双栏核验出库](screenshots/checkout.png) |
 
-更多角色页面（登录页、双栏核验出库、学生端代取、超时预警、窄屏适配）见 [界面预览](docs/screenshots.md)。
+更多角色页面（登录页、学生端代取、超时预警、货架/费率维护、操作日志与窄屏适配）见 [全功能界面预览](docs/screenshots.md)。
 
 ---
 
@@ -38,6 +38,62 @@
 - **阶梯计费与防错核销**：`FeePolicy` 通过 `StartedDayFee`（按 24 小时向上取整，带整型溢出保护）与 `CappedDayFee`（封顶天数装饰器）组合扩展；包裹入库时固化当期费率快照，柜台出库采用双栏核验并在事务内二次校验应收金额。
 - **并发一致性防线**：数据库层通过可空唯一列（`live_slot`、`live_code`）与双向 `CHECK` 约束保证在库唯一性与历史记录留存；写事务在 `READ COMMITTED` 下锁定单行协调锁 `station_lock` 串行化选位与核销，读快照在 `REPEATABLE READ` 下免锁并发读取。
 - **非阻塞桌面交互**：Swing 客户端全部数据库读写通过 `SwingWorker` 后台执行并拦截重复点击，同时支持 `< 960px` 窄屏自动切换顶部导航菜单与 RFC-4180 UTF-8 CSV 导出。
+
+---
+
+## 系统架构与核心设计
+
+| 系统整体架构 | Swing 与 Web 双端共享核心及回调解耦 |
+| :---: | :---: |
+| ![系统整体架构](docs/images/arch_system.png) | ![双端共享核心](docs/images/arch_dual_client.png) |
+
+| 业务层策略模式与装饰器 UML 类图 | 数据库 ER 图（可空唯一列与协调锁） |
+| :---: | :---: |
+| ![策略模式 UML](docs/images/uml_strategy.png) | ![数据库 ER 图](docs/images/db_er.png) |
+
+<details>
+<summary>展开更多架构与交互设计图（领域模型 UML / 表现层 UML / 代取泳道图 / 并发入库时序图）</summary>
+
+| 领域模型 UML 类图（7 个不可变 `record`） | 表现层组件与模板方法图表 UML 类图 |
+| :---: | :---: |
+| ![领域模型 UML](docs/images/uml_domain.png) | ![表现层 UML](docs/images/uml_gui.png) |
+
+| 委托代取与动态换码跨角色泳道图 | 并发入库与排他行锁串行化时序图 |
+| :---: | :---: |
+| ![代取核验泳道图](docs/images/swimlane_delegation.png) | ![并发入库时序图](docs/images/seq_concurrency.png) |
+
+</details>
+
+完整分层边界、对象建模与数据库不变量说明见 [架构与面向对象设计](docs/architecture.md)。
+
+---
+
+## 性能基准与实测图表
+
+项目在本地 H2 与远程 MySQL 8.0 上完成了 5 组定量基准测试（原始 CSV / JSON 数据位于 [`bench_data/`](bench_data/)，完整实验表格与分析见 [`docs/benchmarks.md`](docs/benchmarks.md)）：
+
+| 1–32 线程并发压测吞吐与尾延迟曲线 | MySQL 8.0 排他行锁竞争甘特追踪 |
+| :---: | :---: |
+| ![并发压测曲线](docs/images/bench_throughput.png) | ![排他行锁甘特图](docs/images/bench_lock_gantt.png) |
+
+| 60 Hz EDT 界面异步响应实测 | 云地双库延迟拆解与连接复用对比 |
+| :---: | :---: |
+| ![EDT 异步探针](docs/images/bench_edt_probe.png) | ![云地双库对比](docs/images/bench_cloud_local.png) |
+
+<details>
+<summary>展开算法对照曲线（最小负载选位均衡 / 超期阶梯封顶计费）</summary>
+
+| 最小负载选位 vs 顺序分配对比 | 超期阶梯计费及封顶装饰器对比曲线 |
+| :---: | :---: |
+| ![选位负载均衡曲线](docs/images/bench_slot_balance.png) | ![超期计费对比曲线](docs/images/bench_fee_curve.png) |
+
+</details>
+
+- **自动化覆盖**：`StationTest` 88/88 项断言通过（含双线程 `CyclicBarrier` 并发抢位、并发核销及故障注入事务回滚），每次推送由 GitHub Actions 自动验证。
+- **并发压测（1–32 线程）**：32 线程纯读快照吞吐达 **2,662.2 ops/s**，纯写事务在单行协调锁串行化下稳定在均值 **2,379.2 ops/s**（18 组 3,734 笔事务 0 错误）；2–32 线程共 **100 轮** 热点抢位与同单并发核销全部唯一胜出、0 双分配。
+- **云端行锁交棒**：远程 MySQL 8.0 上 6 条并发写事务交棒间隙为 **0.06–0.09 ms**，冲突核销约 `167.3 ms` 快速回滚让锁，2 条只读快照并发穿透写锁期完成读取。
+- **界面异步响应（60 Hz EDT 探针）**：`SwingWorker` 异步化将 EDT 峰值阻塞由同步调用的 **2,081.6 ms** 降至 **3.16 ms**（降幅约 **659 倍**），716 帧采样 100% 落在 `16.67 ms` 帧预算内。
+- **云端连接复用**：长连接复用相比短连接消除了建连握手开销，使云端 `login()` / `checkout()` / `load()` 平均耗时分别降低 **37.9%** / **33.6%** / **27.5%**。
 
 ---
 
@@ -124,18 +180,6 @@ Cloud.cmd
 
 ---
 
-## 测试与性能概览
-
-项目在本地 H2 与远程 MySQL 8.0 上完成了 5 组定量基准测试（原始 CSV/JSON 数据位于 [`bench_data/`](bench_data/)，完整分析见 [`docs/benchmarks.md`](docs/benchmarks.md)）：
-
-- **自动化覆盖**：`StationTest` 88/88 项断言通过（含双线程 `CyclicBarrier` 并发抢位、并发核销及故障注入事务回滚），每次推送由 GitHub Actions 自动验证。
-- **并发压测（1–32 线程）**：32 线程纯读快照吞吐达 **2,662.2 ops/s**，纯写事务在单行协调锁串行化下稳定在均值 **2,379.2 ops/s**（18 组 3,734 笔事务 0 错误）；2–32 线程共 **100 轮** 热点抢位与同单并发核销全部唯一胜出、0 双分配。
-- **云端行锁交棒**：远程 MySQL 8.0 上 6 条并发写事务交棒间隙为 **0.06–0.09 ms**，冲突核销约 `167.3 ms` 快速回滚让锁，2 条只读快照并发穿透写锁期完成读取。
-- **界面异步响应（60 Hz EDT 探针）**：`SwingWorker` 异步化将 EDT 峰值阻塞由同步调用的 **2,081.6 ms** 降至 **3.16 ms**（降幅约 **659 倍**），716 帧采样 100% 落在 `16.67 ms` 帧预算内。
-- **云端连接复用**：长连接复用相比短连接消除了建连握手开销，使云端 `login()` / `checkout()` / `load()` 平均耗时分别降低 **37.9%** / **33.6%** / **27.5%**。
-
----
-
 ## 文档导航
 
 | 文档 | 内容 |
@@ -158,7 +202,7 @@ campus-express-station-java/
 ├── web-workbench/               # 复用核心服务的轻量 Web 工作台（WebServer.java + 原生前端 + RunWeb.cmd）
 ├── scripts/                     # macOS / Linux 编译、测试与启动脚本
 ├── lib/                         # 运行期 JAR 依赖及开源许可说明
-├── docs/                        # 架构、性能基准、界面预览文档及系统设计 PDF
+├── docs/                        # 架构、性能基准、界面预览文档、图集及系统设计 PDF
 ├── bench_data/                  # 5 组实测性能原始 CSV / JSON 数据集
 ├── screenshots/                 # 桌面端与 Web 端界面截图
 ├── .github/workflows/ci.yml     # GitHub Actions 自动化编译与核心测试工作流
