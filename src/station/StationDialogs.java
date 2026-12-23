@@ -38,7 +38,7 @@ final class StationDialogs {
     private static JPasswordField secret(String hint) {
         JPasswordField f = new JPasswordField();
         f.putClientProperty("JTextField.placeholderText", hint);
-        f.setFont(digits(13.5f, true));
+        f.setFont(font(13.5f, false));
         f.setForeground(INK);
         f.setBackground(WHITE);
         f.putClientProperty("FlatLaf.style", Map.of(
@@ -154,7 +154,8 @@ final class StationDialogs {
                 gap(9, 12, 9, 12)));
         box.add(text(title, 13.5f, true, INK), BorderLayout.WEST);
         JLabel val = new JLabel(content);
-        val.setFont(isNumeric ? digits(20f, true) : font(15.5f, true));
+        Font numFont = digits(20f, true);
+        val.setFont(isNumeric && content != null && numFont.canDisplayUpTo(content) == -1 ? numFont : font(15.5f, true));
         val.setForeground(isNumeric ? ALERT_RED : INK);
         val.getAccessibleContext().setAccessibleName(title);
         box.add(val, BorderLayout.EAST);

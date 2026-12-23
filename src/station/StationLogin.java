@@ -207,7 +207,7 @@ final class StationLogin extends JPanel {
     }
 
     private void styleInput(JTextField field, String placeholder) {
-        field.setFont(digits(14f, true));
+        field.setFont(font(14f, false));
         field.setForeground(INK);
         field.setBackground(WHITE);
         field.putClientProperty("JTextField.placeholderText", placeholder);

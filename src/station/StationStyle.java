@@ -160,7 +160,7 @@ final class StationStyle {
         for (String type : new String[]{"TextField", "PasswordField", "TextArea"}) {
             UIManager.put(type + ".background", WHITE);
             UIManager.put(type + ".foreground", INK);
-            UIManager.put(type + ".placeholderForeground", INK);
+            UIManager.put(type + ".placeholderForeground", MUTED);
             UIManager.put(type + ".caretForeground", CRIMSON);
             UIManager.put(type + ".selectionBackground", MARKER);
             UIManager.put(type + ".selectionForeground", INK);
@@ -595,7 +595,9 @@ final class StationStyle {
     }
     static JLabel numLabel(String value, float size, boolean bold, Color fg) {
         JLabel l = new JLabel(value);
-        l.setFont(digits(size, bold)); l.setForeground(fg);
+        Font d = digits(size, bold);
+        l.setFont(value != null && d.canDisplayUpTo(value) == -1 ? d : font(size, bold));
+        l.setForeground(fg);
         return l;
     }
     static JPanel panel(LayoutManager layout) {
