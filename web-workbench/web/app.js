@@ -15,7 +15,7 @@
     TYPE: { key: 'TYPE', label: '类型费率', short: '费率', glyph: 'type' },
   };
 
-  // SVG paths matching StationStyle.icon() 1:1 (24x24 viewBox)
+  // SVG icon paths shared with desktop workbench (24x24 viewBox)
   const ICONS = {
     logo: '<rect x="3" y="3" width="18" height="18" rx="4"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="3" x2="9" y2="9"/><line x1="15" y1="3" x2="15" y2="9"/><polyline points="8 15 11 18 16 12"/>',
     menu: '<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>',
@@ -498,7 +498,7 @@
     openModal({ title, primaryText: '关闭', bodyNodes: nodes });
   }
 
-  // ==================== Login Screen (Login-1A 构图 A · 零遮挡钟楼 + 实时 MySQL 在线方块) ====================
+  // ==================== Login Screen ====================
   function renderLogin(initialError = '') {
     appRoot.innerHTML = '';
 
@@ -765,7 +765,7 @@
     if (e.target === navDrawer) navDrawer.close();
   });
 
-  // ==================== Main Workspace Shell (UI-3 Pure White + Nav-3 Slim Left Rail) ====================
+  // ==================== Main Workspace Shell ====================
   function renderShell() {
     appRoot.innerHTML = '';
     state.activeTableCtx = null;
@@ -785,7 +785,7 @@
       },
     }, icon('menu', 15, '#000000'), '导航');
 
-    // Nav-3: Ultra-slim 72px CSAI Deep-Navy Vertical Left Rail
+    // Slim 72px vertical navigation rail
     const railItems = availablePages().map((key) => {
       const active = state.page === key;
       const badge = key === 'OVERDUE' && counts.warning > 0 ? `(${counts.warning})` : '';
@@ -1584,7 +1584,7 @@
     return { full: `${dt.getUTCFullYear()}-${mm}-${dd}`, short: `${mm}/${dd}` };
   }
 
-  // ==================== Analytics Page (Stat-2 · Pure LXGW WenKai MATLAB 4-Side Box, ZERO Overlap) ====================
+  // ==================== Analytics Page ====================
   function renderAnalyticsPage(container) {
     const report = state.snapshot.analytics;
     if (!report) return;
@@ -2034,7 +2034,7 @@
     const codeIn = el('input', { id: 'chkCode', type: 'text', className: 'text-input', placeholder: '输入 6 位数字取件码', inputmode: 'numeric', maxlength: '6' });
     const amount = p.feeCents;
 
-    // Modal-3: Two-Column Checkout Window (Plain human-friendly counter copy)
+    // Two-column checkout verification dialog
     const leftVoucher = el('div', { className: 'modal3-left' },
       el('div', { className: 'modal3-col-tag', text: '包裹核对信息' }),
       detailRow('运单号', p.tracking),

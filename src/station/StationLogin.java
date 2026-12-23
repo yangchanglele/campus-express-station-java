@@ -10,8 +10,7 @@ import java.util.function.LongSupplier;
 import static station.StationStyle.*;
 
 /**
- * 桌面端账号登录面板（1:1 复刻 Login-1A 构图 A · 零遮挡钟楼 + 实时数据库在线方块）。
- * 全程采用超高清预渲染 PNG 栅格资产（zzu-skyline-uhd.png + 官方校徽/院徽），零 SVG 依赖。
+ * 桌面端账号登录面板，提供账号密码核验、演示账号快捷填入与数据库连通延迟探测。
  */
 final class StationLogin extends JPanel {
     private static final String SUBMIT = "登录系统 →";
@@ -164,7 +163,7 @@ final class StationLogin extends JPanel {
         k.insets = new Insets(2, 0, 0, 0);
         form.add(submit, k);
 
-        // 底部单行下划线演示账号快捷填入（无灰底块，1:1 匹配 .login-presets-row）
+        // 演示账号快捷填入链接行
         presetsRow.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, DIVIDER),
                 gap(11, 0, 0, 0)));

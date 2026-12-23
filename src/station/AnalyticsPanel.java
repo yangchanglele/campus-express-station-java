@@ -18,8 +18,8 @@ import java.util.function.Consumer;
 import static station.StationStyle.*;
 
 /**
- * 三联统计分析面板（1:1 复刻在线端 Stat-2 · 纯黑霞鹜文楷 MATLAB 四边封闭学术框图）。
- * 三张图使用同一次查询的业务快照，绘制期间不访问数据库；支持键盘导航与点击钻取。
+ * 三联统计分析面板（近 30 天入库趋势、在库滞留前十、各区货架利用率）。
+ * 三张图共享同一次查询的业务快照，绘制期间不访问数据库，支持键盘导航与点击钻取。
  */
 final class AnalyticsPanel extends JPanel {
     private static final Font LABEL = font(12.5f, true);
@@ -85,7 +85,7 @@ final class AnalyticsPanel extends JPanel {
         c.fill = GridBagConstraints.BOTH;
         c.gridx = 0; c.weightx = 1;
 
-        // 顶部 KPI 汇总条（1:1 匹配 .analytics-kpi-bar）
+        // 顶部 KPI 汇总条
         c.gridy = 0; c.weighty = 0;
         c.insets = new Insets(0, 0, 8, 0);
         add(kpiBar(total30, todayCount, report.waiting, lateCount, weightedRatio), c);
@@ -263,7 +263,7 @@ final class AnalyticsPanel extends JPanel {
                 g.setFont(LABEL);
                 plot(g, w, h);
 
-                // 顶部标题与右侧实时摘要（无多余横分割线，1:1 匹配 .stat2-panel-head）
+                // 顶部标题与右侧实时摘要
                 g.setColor(INK);
                 g.setFont(TITLE);
                 g.drawString(title, 12, 22);

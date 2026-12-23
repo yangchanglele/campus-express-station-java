@@ -23,8 +23,8 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /**
- * 轻量级 HTTP 服务壳：直接复用 V5 终稿的 StationService、Bootstrap、策略类与 7 张关系表，
- * 提供 REST JSON 接口与 1:1 复刻桌面工作台的静态前端，零第三方 Web 框架依赖。
+ * 轻量级 HTTP 服务：直接复用 StationService、Bootstrap、策略接口与数据库表结构，
+ * 基于 JDK 内置 HttpServer 提供 REST JSON 接口与静态前端，不引入第三方 Web 框架。
  */
 public final class WebServer {
     private static final DateTimeFormatter FULL = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");

@@ -1,7 +1,6 @@
 /* ============================================================================
- * 校园快递驿站系统 · 现代郑大纯白顶刊工程工作台 (UI-3 + Nav-3 + Row-4 + Stat-2 + Modal-3 + Login-1A)
- * 设计铁律：100% #000000 纯黑霞鹜文楷 + Times New Roman 英文数字（全站统一纯黑高对比）
- * 彻底禁用 AI 浅灰字、宣纸土黄底、模糊阴影与浮夸渐变
+ * 校园快递驿站 Web 工作台样式表
+ * 高对比纯白底面、深海蓝导览条、绛红主操作色，搭配内嵌霞鹜文楷与等宽数字字体。
  * ============================================================================ */
 
 @font-face {
@@ -169,7 +168,7 @@ button, input, select, textarea {
   color: #000000;
 }
 
-/* ==================== Login Screen (Login-1A 构图 A · 零遮挡钟楼) ==================== */
+/* ==================== Login Screen ==================== */
 .login-screen {
   flex: 1;
   min-height: calc(100dvh - 3.5px);
@@ -430,7 +429,7 @@ button, input, select, textarea {
   color: #000000;
 }
 
-/* ==================== Main Workspace Shell (UI-3 + Nav-3 Slim Left Rail) ==================== */
+/* ==================== Main Workspace Shell ==================== */
 .shell-root {
   flex: 1;
   min-height: calc(100dvh - 3.5px);
@@ -438,7 +437,7 @@ button, input, select, textarea {
   background: #FFFFFF;
 }
 
-/* Nav-3: Ultra-slim 72px CSAI Deep Academic Navy Vertical Left Rail (ZERO green!) */
+/* Slim 72px vertical navigation rail */
 .nav-rail {
   width: 72px;
   flex-shrink: 0;
@@ -827,7 +826,7 @@ button, input, select, textarea {
   box-shadow: 1px 1px 0 #000000;
 }
 
-/* ==================== Data Table (Row-4 · Pure Black + Inline Retention Bar + Direct Actions) ==================== */
+/* ==================== Data Table ==================== */
 .table-frame {
   flex: 1;
   min-height: 0;
@@ -943,7 +942,7 @@ button, input, select, textarea {
   font-weight: 700;
 }
 
-/* Row-4 Inline Retention Micro-Progress Bar */
+/* Inline retention progress bar */
 .retention-cell {
   display: inline-flex;
   align-items: center;
@@ -987,7 +986,7 @@ button, input, select, textarea {
   color: #000000;
 }
 
-/* Row-4 Direct Inline Row Action Buttons */
+/* Inline row action buttons */
 .row-actions-cell {
   text-align: right;
   white-space: nowrap;
@@ -1095,7 +1094,7 @@ button, input, select, textarea {
   padding: 4px 2px 0;
 }
 
-/* ==================== Analytics Page (Stat-2 · Pure LXGW WenKai MATLAB 4-Side Box) ==================== */
+/* ==================== Analytics Page ==================== */
 .analytics-wrap {
   display: flex;
   flex-direction: column;
@@ -1186,7 +1185,7 @@ button, input, select, textarea {
   display: block;
 }
 
-/* ==================== Modal System (Modal-3 · Two-Column Anti-Error Verification Window) ==================== */
+/* ==================== Modal System ==================== */
 .modal-dialog {
   padding: 0;
   border: 1.8px solid #000000;
@@ -1255,7 +1254,7 @@ button, input, select, textarea {
   gap: 10px;
 }
 
-/* Modal-3 Two-Column Anti-Error Split */
+/* Two-column checkout verification split */
 .modal3-split {
   display: grid;
   grid-template-columns: 1.05fr 1fr;

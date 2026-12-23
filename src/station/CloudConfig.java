@@ -6,7 +6,7 @@ import java.nio.file.*;
 import java.sql.*;
 import java.util.Arrays;
 
-/** 云端只使用指定作业库。密码从环境或密码框读取，既不写盘也不进入连接串。 */
+/** 云端模式连接专用业务库 campus_station_oo。密码仅从环境变量或输入框读取，不落盘且不拼入连接串。 */
 final class CloudConfig {
     private static final String SCHEMA = "campus_station_oo";
     private final String prefix, options, user, password;

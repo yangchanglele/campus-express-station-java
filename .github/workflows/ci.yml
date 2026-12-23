@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Compile desktop app and tests
+        run: |
+          mkdir -p classes/station/assets test-classes
+          javac --release 17 -encoding UTF-8 -cp "lib/*" -d classes src/station/*.java
+          cp -f src/station/assets/* classes/station/assets/
+          javac --release 17 -encoding UTF-8 -cp "classes:lib/*" -d test-classes test/station/*.java
+
+      - name: Run StationTest (88 assertions)
+        run: |
+          java -Dfile.encoding=UTF-8 -Djava.awt.headless=true -cp "test-classes:classes:lib/*" station.StationTest
+
+      - name: Verify local H2 bootstrap (--check)
+        run: |
+          tmp_dir="$(mktemp -d)"
+          (cd "$tmp_dir" && java -Dfile.encoding=UTF-8 -Djava.awt.headless=true -cp "$GITHUB_WORKSPACE/classes:$GITHUB_WORKSPACE/lib/*" station.Main --check)
+          rm -rf "$tmp_dir"
+
+      - name: Compile Web Workbench server
+        run: |
+          mkdir -p classes-web
+          javac --release 17 -encoding UTF-8 -cp "lib/*" -d classes-web \
+            src/station/Models.java \
+            src/station/Db.java \
+            src/station/Sql.java \
+            src/station/Passwords.java \
+            src/station/SlotStrategy.java \
+            src/station/LeastLoadedZone.java \
+            src/station/FeePolicy.java \
+            src/station/StartedDayFee.java \
+            src/station/CappedDayFee.java \
+            src/station/Bootstrap.java \
+            src/station/StationService.java \
+            web-workbench/src/station/WebServer.java

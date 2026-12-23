@@ -1,5 +1,0 @@
-﻿随附的 Java 运行环境由 Amazon Corretto 17 Windows x64 通过 jlink 裁剪。授权说明见 runtime 下的 LICENSE 和 legal。
-H2 Database Engine 2.3.232    https://h2database.com/html/license.html    MPL 2.0 / EPL 1.0
-MySQL Connector/J 8.4.0     https://github.com/mysql/mysql-connector-j    见同目录许可
-FlatLaf 3.5.4                https://github.com/JFormDesigner/FlatLaf      见同目录许可
-上述库保持原样，通过 Java 类路径加载。编译项目源码需要完整的 JDK 17 或以上版本。

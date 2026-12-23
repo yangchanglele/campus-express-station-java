@@ -18,8 +18,8 @@ import java.util.function.Consumer;
 import static station.StationStyle.*;
 
 /**
- * 主窗口控制页面与登录态（1:1 复刻在线端 UI-3 纯白顶刊工作台 + Nav-3 72px 深海蓝细导览条）。
- * 数据库调用在后台线程，Swing 组件只在事件线程读写；全程零 SVG、零 java.sql 导入。
+ * 桌面端主窗口，负责页面路由、登录会话管理与异步刷新调度。
+ * 数据库调用全部在后台线程执行，Swing 组件仅在 EDT 线程读写，且不直接依赖 java.sql。
  */
 public final class StationFrame extends JFrame {
     private enum Page {
@@ -325,7 +325,7 @@ public final class StationFrame extends JFrame {
         workspaceMain.add(pageContent, BorderLayout.CENTER);
         workspaceMain.add(statusFooter(counts), BorderLayout.SOUTH);
 
-        // 窄屏（<960px）自动收起左侧 72px 导览栏并显示顶部“导航”按钮，1:1 匹配 @media (max-width: 960px)
+        // 窄屏（<960px）自动收起左侧导览栏并显示顶部“导航”菜单按钮
         JPanel shellBody = new JPanel(new BorderLayout()) {
             private Boolean narrow;
             @Override public void doLayout() {
@@ -416,7 +416,7 @@ public final class StationFrame extends JFrame {
         choices.show(anchor, 0, anchor.getHeight() + 2);
     }
 
-    /** Nav-3：72px 极简计智院深海蓝竖直导览栏（顶部双圆徽标 + 中段精简标签 + 底部竖排白色院训）。 */
+    /** 左侧 72px 竖直导览栏（徽标、页面切换与底部竖排院训）。 */
     private JPanel navigationRail(Counts counts) {
         JPanel rail = new JPanel(new BorderLayout(0, 8));
         rail.setBackground(CSAI_NAVY);
@@ -528,7 +528,7 @@ public final class StationFrame extends JFrame {
         return b;
     }
 
-    /** 顶部单行面包屑 + 实时 KPI + 右侧值班人与操作链接（1:1 匹配 .top-header）。 */
+    /** 顶部单行面包屑、实时汇总计数及右侧用户操作区。 */
     private JPanel topHeader(JButton menu, Counts counts) {
         JPanel p = new JPanel(new BorderLayout(12, 0));
         p.setBackground(WHITE);
@@ -586,7 +586,7 @@ public final class StationFrame extends JFrame {
         return p;
     }
 
-    /** 底部状态栏（左：各货区利用率汇总；右：同步时间 + 实时数据库在线方块徽标，1:1 匹配 .status-footer）。 */
+    /** 底部状态栏（各货区利用率汇总、同步时间与数据库连接延迟徽标）。 */
     private JPanel statusFooter(Counts counts) {
         JPanel foot = new JPanel(new BorderLayout(14, 0));
         foot.setBackground(WHITE);
@@ -668,7 +668,7 @@ public final class StationFrame extends JFrame {
         boolean warning = page == Page.OVERDUE;
         boolean delegatedPage = page == Page.DELEGATED;
 
-        // 1:1 复刻在线端 Row-4 9 列（运单号 | 收件人/取件码 | 类型 | 货位 | 免费截止 | 滞留进度 | 代取人/委托人 | 应收费用 | 快捷操作）
+        // 包裹台账 9 列（运单号 | 收件人/取件码 | 类型 | 货位 | 免费截止 | 滞留进度 | 代取人/委托人 | 应收费用 | 快捷操作）
         StationTable<Parcel> t = new StationTable<>(
                 student() ? "搜索运单号、取件码或姓名" : "搜索运单号、姓名、学号或货位",
                 new String[]{

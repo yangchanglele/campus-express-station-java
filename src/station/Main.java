@@ -50,7 +50,7 @@ public final class Main {
         } catch (Exception failure) {
             if (check) throw failure;
             String hint=cloud ? "请核实数据库账号、密码、网络和 TLS 设置。未切换到本地库。"
-                              : "请先完整解压到可写文件夹，并关闭其他本地驿站窗口。";
+                              : "请确认当前目录可写，并关闭其他正在运行的本地驿站窗口。";
             if (failure instanceof SQLException sql) {
                 hint+="\n数据库错误代码 "+sql.getErrorCode()+" / "+sql.getSQLState();
                 if (sql.getErrorCode()==1045) hint+="\n请使用账号管理中的用户名，实例名称不能用于登录。";

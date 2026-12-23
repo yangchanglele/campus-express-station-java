@@ -25,7 +25,7 @@ import java.util.function.Function;
 import static station.StationStyle.*;
 
 /**
- * 泛型数据表格（1:1 复刻 Row-4 纯黑三线表 + 行内滞留微进度条 + 行尾快捷操作按钮）。
+ * 泛型数据表格组件（支持模糊检索、列排序、行内滞留进度条、快捷按钮与 RFC-4180 CSV 导出）。
  * 保留领域对象映射，排序与模糊筛选后仍精准定位原记录。
  */
 final class StationTable<T> extends JPanel {
@@ -95,7 +95,7 @@ final class StationTable<T> extends JPanel {
         strip.add(actions, BorderLayout.EAST);
         add(strip, BorderLayout.NORTH);
 
-        // 纯黑上下横线三线表容器（1:1 匹配 .table-frame）
+        // 上下粗边框表格容器
         JPanel wrap = new JPanel(new BorderLayout());
         wrap.setBackground(WHITE);
         wrap.setBorder(BorderFactory.createMatteBorder(2, 0, 2, 0, Color.BLACK));

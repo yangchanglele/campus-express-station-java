@@ -1,6 +1,7 @@
 classes/
 classes-web/
 test-classes/
+data/
 web-workbench/data/
 *.mv.db
 *.trace.db

@@ -17,8 +17,8 @@ import static station.StationFrame.date;
 import static station.StationFrame.yuan;
 
 /**
- * 表单与详情弹窗（1:1 复刻 Modal-3 双栏防错核验窗 + 荧光黄金额条 + 纯黑机构边框）。
- * 表单只收集输入、展示预估值，最终的权限、状态和费用由 StationService 复核。
+ * 业务表单与详情弹窗（含双栏核验出库窗、委托代取、基础资料维护与改密）。
+ * 表单只收集输入并展示预估值，最终的权限、状态和费用由 StationService 复核。
  */
 final class StationDialogs {
     private final StationFrame frame;
@@ -106,7 +106,7 @@ final class StationDialogs {
         return t;
     }
 
-    /** 虚线底边详情键值行（1:1 匹配 .detail-row）。 */
+    /** 虚线底边详情键值行。 */
     private static JPanel dashedDetailRow(String key, String val, int width) {
         String safe = (val == null || val.isBlank()) ? "—" : val;
         JPanel row = new JPanel(new BorderLayout(12, 0)) {
@@ -144,7 +144,7 @@ final class StationDialogs {
         return row;
     }
 
-    /** 荧光黄黑框醒目条（1:1 匹配 .highlight-row）。 */
+    /** 高亮提示条（用于取件码与应收金额核对）。 */
     private static JPanel yellowHighlight(String title, String content, boolean isNumeric) {
         JPanel box = new JPanel(new BorderLayout(10, 0));
         box.setBackground(MARKER);
@@ -161,7 +161,7 @@ final class StationDialogs {
         return box;
     }
 
-    /** 黑框淡灰底提示盒（1:1 匹配 .form-tip）。 */
+    /** 表单辅助提示盒。 */
     private static JPanel tipBox(String content, int width) {
         JPanel box = new JPanel(new BorderLayout());
         box.setBackground(STAGE_BG);
@@ -432,7 +432,7 @@ final class StationDialogs {
         frame.warn("该包裹已出库。"); return false;
     }
 
-    /** Modal-3 双栏防错核验出库窗（左：浅灰包裹核对凭证+荧光黄应收额；右：纯白取件人核验表单）。 */
+    /** 双栏核验出库窗（左栏展示包裹凭证与应收金额，右栏录入取件人学号与取件码）。 */
     void checkout(Parcel p) {
         if (!waiting(p)) return;
         int amount = frame.fee(p);

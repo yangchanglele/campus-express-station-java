@@ -16,9 +16,8 @@ import java.nio.file.Path;
 import java.util.*;
 
 /**
- * Swing 桌面工作台视觉体系、超高清栅格资源与字体管理（零 SVG 依赖）。
- * 1:1 复刻在线端纯白机构级工程工作台（UI-3 + Nav-3 + Row-4 + Stat-2 + Modal-3 + Login-1A）：
- * 100% #000000 纯黑霞鹜文楷 + Times New Roman 英文数字 + 郑大绛红 #880000 + 计智院深海蓝 #0E2F56。
+ * Swing 桌面工作台视觉样式、图片资源加载与字体管理。
+ * 统一采用高对比纯白底面、深海蓝导览条、绛红主操作色与内嵌霞鹜文楷字体。
  */
 final class StationStyle {
     static final Color WHITE = Color.WHITE, BG = Color.WHITE, STAGE_BG = color(0xFAFBFD);
@@ -187,7 +186,7 @@ final class StationStyle {
         UIManager.put("MenuItem.selectionForeground", INK);
     }
 
-    /** 仅加载纯栅格 PNG 资源（零 SVG），优先 classpath，兜底项目本地路径。 */
+    /** 加载 PNG 图片资源，优先从 classpath 读取，失败时回退到源码/工作目录。 */
     static synchronized BufferedImage loadImage(String name) {
         if (IMAGE_CACHE.containsKey(name)) return IMAGE_CACHE.get(name);
         BufferedImage img = null;
@@ -449,7 +448,7 @@ final class StationStyle {
         }
     }
 
-    /** 触感建筑风郑大绛红主按钮（带 #000000 描边与 2px/3px 纯黑硬投影，1:1 匹配 .btn-primary / .btn-login-submit）。 */
+    /** 绛红主操作按钮（带黑色描边与硬投影反馈）。 */
     static JButton tactilePrimaryButton(String caption, String glyph, int shadowOffset, Runnable action) {
         JButton b = new JButton(caption) {
             private boolean hovered;
@@ -515,7 +514,7 @@ final class StationStyle {
         return b;
     }
 
-    /** 顶栏文字链接按钮（纯黑加粗，悬停荧光黄底 + 下划线，1:1 匹配 .header-link-btn / .preset-link）。 */
+    /** 顶栏与快捷填入文字链接按钮。 */
     static JButton linkButton(String caption, boolean alwaysUnderline, Runnable action) {
         JButton b = new JButton(caption) {
             private boolean hovered;
@@ -657,7 +656,7 @@ final class StationStyle {
         return path;
     }
 
-    /** Java2D 线性小图标（纯 Graphics2D 几何绘制，零 SVG 依赖）。 */
+    /** 基于 Graphics2D 路径绘制的线性小图标。 */
     static Icon icon(String name, Color fg, int size) {
         return new Icon() {
             public int getIconWidth() { return size; }
