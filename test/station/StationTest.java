@@ -36,6 +36,7 @@ public final class StationTest {
         test.contention();
         test.reopen();
         test.emailReminders();
+        test.emailAuthAndRegistration();
         System.out.println("PASS  全部通过，共 " + test.checks + " 项断言（H2 内存数据库）");
     }
 
@@ -551,5 +552,129 @@ public final class StationTest {
                     "旧版 revision=1 库启动时自动无损补齐 users.email 列与 email_reminders 表");
         }
         service.close();
+    }
+
+    /** 验证方案 D 完整认证闭环：学生 QQ 邮箱验证码注册、冷却与防爆破销毁、过期失效、找回密码与旧会话踢出。 */
+    private void emailAuthAndRegistration() throws Exception {
+        long[] fakeClock = {1_700_000_000_000L};
+        EmailVerificationService verifier = new EmailVerificationService(() -> fakeClock[0], 300, 60, 5, 10);
+        List<MailTransport.MailMessage> inbox = Collections.synchronizedList(new ArrayList<>());
+        boolean[] failNextSend = {false};
+        MailTransport stubMail = (cfg, msg) -> {
+            if (failNextSend[0]) {
+                failNextSend[0] = false;
+                throw new java.io.IOException("模拟公网 SMTPS 瞬时抖动");
+            }
+            inbox.add(msg);
+        };
+        MailConfig unconfigured = MailConfig.defaults();
+        MailConfig configured = new MailConfig("smtp.qq.com", 465, "1265466664@qq.com", "mock-auth-code-16",
+                "1265466664@qq.com", "郑州大学校园快递驿站", 2, false, 60);
+
+        // #103 未配置 SMTP 授权码时拒绝发送注册验证码（零不安全绕过）
+        try (StationService noMailSvc = new StationService(db, new LeastLoadedZone(), new StartedDayFee(), stubMail, unconfigured, verifier)) {
+            reject("未配置 QQ 邮箱授权码时明确拒绝发送注册验证码",
+                    () -> noMailSvc.sendRegistrationCode("20259901", "newstu@qq.com"));
+        }
+
+        try (StationService authSvc = new StationService(db, new LeastLoadedZone(), new StartedDayFee(), stubMail, configured, verifier)) {
+            // #104 拒绝重复学号/已有工作账号的注册发码请求
+            reject("拒绝已存在账号（admin）重复申请注册验证码",
+                    () -> authSvc.sendRegistrationCode("admin", "fake@qq.com"));
+
+            // #105 发送失败自动回滚冷却配额，次次重试可立即发送
+            failNextSend[0] = true;
+            boolean sendThrew = false;
+            try {
+                authSvc.sendRegistrationCode("20259901", "newstu@qq.com");
+            } catch (IllegalStateException expected) {
+                sendThrew = true;
+            }
+            StationService.VerificationDispatch firstDisp = authSvc.sendRegistrationCode("20259901", "newstu@qq.com");
+            String firstCode = extractOtpCode(inbox.get(inbox.size() - 1).plainText());
+            check(sendThrew && firstCode.matches("[0-9]{6}") && firstDisp.cooldownSeconds() == 60
+                    && inbox.get(inbox.size() - 1).htmlBody().contains(firstCode),
+                    "SMTPS 失败自动回滚冷却配额，重发成功输出 6 位 HTML+纯文本验证码");
+
+            // #106 60 秒冷却期内拒绝重复发码
+            boolean cooldownHit = false;
+            try {
+                authSvc.sendRegistrationCode("20259901", "newstu@qq.com");
+            } catch (IllegalStateException expected) {
+                cooldownHit = expected.getMessage().contains("过于频繁");
+            }
+            check(cooldownHit, "60 秒重发冷却有效拦截高频刷验证码请求");
+
+            // #107 连续 5 次输错验证码自动销毁挑战防爆破
+            for (int i = 0; i < 4; i++) {
+                try { authSvc.registerStudent("20259901", "周新同学", "", "newstu@qq.com", "000000", "NewStu123"); }
+                catch (IllegalArgumentException ignored) {}
+            }
+            boolean lockedOut = false;
+            try {
+                authSvc.registerStudent("20259901", "周新同学", "", "newstu@qq.com", "000000", "NewStu123");
+            } catch (IllegalArgumentException expected) {
+                lockedOut = expected.getMessage().contains("已失效");
+            }
+            boolean destroyedAfterLockout = false;
+            try {
+                authSvc.registerStudent("20259901", "周新同学", "", "newstu@qq.com", firstCode, "NewStu123");
+            } catch (IllegalArgumentException expected) {
+                destroyedAfterLockout = true;
+            }
+            check(lockedOut && destroyedAfterLockout, "验证码连续 5 次输错自动销毁，即使用正确旧码也不再接受");
+
+            // #108 超过 5 分钟 TTL 验证码自动过期失效
+            fakeClock[0] += 65_000L;
+            authSvc.sendRegistrationCode("20259901", "newstu@qq.com");
+            String expiringCode = extractOtpCode(inbox.get(inbox.size() - 1).plainText());
+            fakeClock[0] += 305_000L;
+            reject("超过 5 分钟有效期的注册验证码被拒绝",
+                    () -> authSvc.registerStudent("20259901", "周新同学", "", "newstu@qq.com", expiringCode, "NewStu123"));
+
+            // #109 正确验证码完成自助注册（固定 STUDENT 角色、绑定邮箱、消费一次性验证码防重放）
+            authSvc.sendRegistrationCode("20259901", "newstu@qq.com");
+            String validRegCode = extractOtpCode(inbox.get(inbox.size() - 1).plainText());
+            User registered = authSvc.registerStudent("20259901", "周新同学", "13900001234", "newstu@qq.com", validRegCode, "NewStu123");
+            check(registered.isStudent() && registered.active() && "newstu@qq.com".equals(registered.email()),
+                    "核验 6 位邮箱验证码后以固定 STUDENT 角色落库并自动绑定提醒邮箱");
+
+            // #110 已注册学生立即可登录，并收到欢迎通知与审计日志，且仅见本人邮箱
+            User loggedSession = authSvc.login("20259901", "NewStu123");
+            Snapshot stuSnap = authSvc.load(loggedSession);
+            check(stuSnap.notices().stream().anyMatch(n -> n.body().contains("newstu@qq.com"))
+                    && stuSnap.users().stream().filter(u -> !u.id().equals("20259901")).allMatch(u -> u.email().isEmpty()),
+                    "新注册学生凭 PBKDF2 口令登录成功，收到绑定通知且保持他人邮箱隐私隔离");
+
+            // #111 找回密码拒绝工作账号（管理员/站员）公开重置，并拒绝不匹配邮箱
+            reject("管理员账号禁止通过公开找回密码入口重置",
+                    () -> authSvc.sendPasswordResetCode("admin", "1265466664@qq.com"));
+            reject("学生找回密码填写未匹配邮箱被拒绝",
+                    () -> authSvc.sendPasswordResetCode("20259901", "wrong@qq.com"));
+
+            // #112 正确学号与绑定邮箱下发找回密码 6 位验证码并重置口令
+            fakeClock[0] += 65_000L;
+            authSvc.sendPasswordResetCode("20259901", "newstu@qq.com");
+            String resetCode = extractOtpCode(inbox.get(inbox.size() - 1).plainText());
+            authSvc.resetStudentPassword("20259901", "newstu@qq.com", resetCode, "ResetPass456");
+            // 验证一次性消费（重放拒绝）
+            reject("找回密码验证码单次消费后重放被拒绝",
+                    () -> authSvc.resetStudentPassword("20259901", "newstu@qq.com", resetCode, "Another789"));
+
+            // #113 重置后旧登录会话立即失效、旧口令不可登、新口令正常登录
+            boolean oldSessionRevoked = false;
+            try { authSvc.load(loggedSession); } catch (IllegalArgumentException expected) { oldSessionRevoked = true; }
+            boolean oldPwdRejected = false;
+            try { authSvc.login("20259901", "NewStu123"); } catch (IllegalArgumentException expected) { oldPwdRejected = true; }
+            User relogged = authSvc.login("20259901", "ResetPass456");
+            check(oldSessionRevoked && oldPwdRejected && "20259901".equals(relogged.id()),
+                    "邮箱重置密码后立即踢出旧会话、作废旧口令并允许新口令登录");
+        }
+    }
+
+    private static String extractOtpCode(String plainText) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("一次性验证码：([0-9]{6})").matcher(plainText);
+        if (!m.find()) throw new AssertionError("邮件正文中未找到 6 位验证码：" + plainText);
+        return m.group(1);
     }
 }

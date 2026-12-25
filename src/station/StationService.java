@@ -26,30 +26,42 @@ public final class StationService implements AutoCloseable {
             int scanned, int queued, int sent, int failed,
             int skippedNoEmail, int skippedNoSmtp, String summary) {}
 
+    /** 注册或找回密码验证码的投递回执（不回传明文验证码，确保信道安全）。 */
+    public record VerificationDispatch(
+            String email, int ttlMinutes, int cooldownSeconds, String message) {}
+
     private final Db db;
     private final SlotStrategy allocation;
     private final FeePolicy fees;
     private final MailTransport mailTransport;
     private volatile MailConfig mailConfig;
     private final ExpiryReminderEngine reminderEngine;
+    private final EmailVerificationService verification;
     private final SecureRandom random = new SecureRandom();
     private final List<WeakReference<User>> sessions = new ArrayList<>();
 
     public StationService(Db db) {
-        this(db, new LeastLoadedZone(), new StartedDayFee(), new QqSmtpTransport(), MailConfig.fromEnvironment());
+        this(db, new LeastLoadedZone(), new StartedDayFee(), new QqSmtpTransport(), MailConfig.fromEnvironment(), new EmailVerificationService());
     }
 
     public StationService(Db db, SlotStrategy allocation, FeePolicy fees) {
-        this(db, allocation, fees, new QqSmtpTransport(), MailConfig.fromEnvironment());
+        this(db, allocation, fees, new QqSmtpTransport(), MailConfig.fromEnvironment(), new EmailVerificationService());
     }
 
     public StationService(Db db, SlotStrategy allocation, FeePolicy fees,
                           MailTransport mailTransport, MailConfig mailConfig) {
+        this(db, allocation, fees, mailTransport, mailConfig, new EmailVerificationService());
+    }
+
+    StationService(Db db, SlotStrategy allocation, FeePolicy fees,
+                   MailTransport mailTransport, MailConfig mailConfig,
+                   EmailVerificationService verification) {
         this.db = Objects.requireNonNull(db);
         this.allocation = Objects.requireNonNull(allocation);
         this.fees = Objects.requireNonNull(fees);
         this.mailTransport = Objects.requireNonNull(mailTransport);
         this.mailConfig = Objects.requireNonNull(mailConfig);
+        this.verification = Objects.requireNonNull(verification);
         this.reminderEngine = new ExpiryReminderEngine(this, this.mailTransport);
         if (this.mailConfig.autoEnabled() && this.mailConfig.isConfigured()) {
             this.reminderEngine.start();
@@ -140,6 +152,109 @@ public final class StationService implements AutoCloseable {
             log(c, actor, "更新邮箱", actor.id() + " · " + (email.isEmpty() ? "清空提醒邮箱" : email));
             return null;
         }, "ADMIN", "STAFF", "STUDENT");
+    }
+
+    /** 新同学自助注册：发送 6 位 QQ 邮箱一次性验证码（慢速 SMTPS 严格在数据库事务外执行）。 */
+    public VerificationDispatch sendRegistrationCode(String rawStudentId, String rawEmail) {
+        String id = identifier(rawStudentId, "学号", 32);
+        require(id.length() >= 3, "学号至少 3 位字符");
+        String email = validateEmailRequired(rawEmail, "提醒邮箱");
+        MailConfig cfg = this.mailConfig;
+        require(cfg.isConfigured(), "当前尚未配置 QQ 邮箱 SMTP 授权码，请先由管理员完成发件通道配置后再发送验证码");
+
+        boolean occupiedId = transaction(false, c -> findUser(c, id) != null);
+        require(!occupiedId, "该学号或账号已存在，请直接登录或使用忘记密码找回");
+
+        return dispatchVerificationCode(EmailVerificationService.Purpose.REGISTER, id, email, cfg);
+    }
+
+    /** 新同学自助注册：校验一次性邮箱验证码后，在写锁内以固定 STUDENT 角色落库并绑定提醒邮箱。 */
+    public User registerStudent(String rawStudentId, String rawName, String rawPhone,
+                                String rawEmail, String verifyCode, String password) {
+        String id = identifier(rawStudentId, "学号", 32);
+        require(id.length() >= 3, "学号至少 3 位字符");
+        String name = text(rawName, "姓名", 40);
+        String phone = trim(rawPhone);
+        require(phone.isEmpty() || phone.matches("[0-9]{11}"), "手机号应为 11 位数字，未登记时可留空");
+        String email = validateEmailRequired(rawEmail, "提醒邮箱");
+        validatePassword(password);
+
+        // 先在事务外完成常量时间一次性验证码校验与销毁，防重放与暴力猜测
+        verification.verifyAndConsume(EmailVerificationService.Purpose.REGISTER, id, email, verifyCode);
+
+        String hash = Passwords.hash(password);
+        return transaction(true, c -> {
+            require(findUser(c, id) == null, "该学号或账号已被注册，请直接登录");
+            update(c, "INSERT INTO users(id,name,role,phone,email,active,pwd) VALUES(?,?,'STUDENT',?,?,TRUE,?)",
+                    id, name, phone, email, hash);
+            User created = findUser(c, id);
+            notifyStudent(c, id, "欢迎注册校园快递驿站，您已绑定提醒邮箱 " + email + "，包裹临期时将自动发送 QQ 邮箱提醒。");
+            log(c, created, "学生注册", id + " · " + name + " · " + email + " · 邮箱核验通过");
+            return created;
+        });
+    }
+
+    /** 学生自助找回密码：核对学号与已绑定提醒邮箱一致后，经 QQ 邮箱发送 6 位一次性验证码。 */
+    public VerificationDispatch sendPasswordResetCode(String rawAccountId, String rawEmail) {
+        String id = identifier(rawAccountId, "学生学号", 32);
+        String email = validateEmailRequired(rawEmail, "已绑定邮箱");
+        MailConfig cfg = this.mailConfig;
+        require(cfg.isConfigured(), "当前尚未配置 QQ 邮箱 SMTP 授权码，请先由管理员完成发件通道配置后再发送验证码");
+
+        User target = transaction(false, c -> findUser(c, id));
+        require(target != null, "未找到该学号对应的账号");
+        require(target.isStudent(), "工作账号（管理员/站员）口令请联系系统维护人员重置，暂不开放公开找回");
+        require(target.active(), "该学生账号已停用，请联系管理员处理");
+        require(!target.email().isEmpty(), "该学生账号尚未绑定提醒邮箱，请联系管理员在学生管理中重置口令");
+        require(target.email().equalsIgnoreCase(email), "填写的邮箱与该学号绑定的提醒邮箱不一致");
+
+        return dispatchVerificationCode(EmailVerificationService.Purpose.RESET_PASSWORD, target.id(), target.email(), cfg);
+    }
+
+    /** 学生自助找回密码：核验 6 位一次性验证码后在写锁内重置 PBKDF2 密码并强制踢出全部旧会话。 */
+    public void resetStudentPassword(String rawAccountId, String rawEmail, String verifyCode, String newPassword) {
+        String id = identifier(rawAccountId, "学生学号", 32);
+        String email = validateEmailRequired(rawEmail, "已绑定邮箱");
+        validatePassword(newPassword);
+
+        // 先查目标规范学号与绑定邮箱，保证验证码键大小写一致
+        User precheck = transaction(false, c -> findUser(c, id));
+        require(precheck != null, "未找到该学号对应的账号");
+        require(precheck.isStudent(), "工作账号（管理员/站员）口令请联系系统维护人员重置");
+        require(precheck.active(), "该学生账号已停用，请联系管理员处理");
+        require(!precheck.email().isEmpty() && precheck.email().equalsIgnoreCase(email),
+                "填写的邮箱与该学号绑定的提醒邮箱不一致");
+
+        verification.verifyAndConsume(EmailVerificationService.Purpose.RESET_PASSWORD,
+                precheck.id(), precheck.email(), verifyCode);
+
+        String hash = Passwords.hash(newPassword);
+        String canonicalId = transaction(true, c -> {
+            User target = findUser(c, precheck.id());
+            require(target != null && target.isStudent() && target.active(), "账号状态已变更，请重试");
+            require(!target.email().isEmpty() && target.email().equalsIgnoreCase(email), "绑定邮箱已变更，请重新获取验证码");
+            update(c, "UPDATE users SET pwd=? WHERE id=?", hash, target.id());
+            notifyStudent(c, target.id(), "您的登录口令已于 " + now() + " 通过邮箱验证码重置，如非本人操作请及时联系管理员。");
+            log(c, target, "邮箱重置密码", target.id() + " · " + target.email() + " · 验证码核验通过");
+            return target.id();
+        });
+        invalidateOthers(canonicalId, null);
+    }
+
+    private VerificationDispatch dispatchVerificationCode(
+            EmailVerificationService.Purpose purpose, String accountId, String email, MailConfig cfg) {
+        EmailVerificationService.IssuedCode issued = verification.issue(purpose, accountId, email);
+        int ttlMin = Math.max(1, (issued.ttlSeconds() + 59) / 60);
+        MailTransport.MailMessage msg = QqSmtpTransport.buildVerificationMessage(
+                purpose.label(), accountId, email, issued.code(), ttlMin, cfg, now());
+        try {
+            mailTransport.send(cfg, msg);
+        } catch (IOException e) {
+            verification.rollback(issued);
+            throw new IllegalStateException("验证码邮件发送失败：" + e.getMessage(), e);
+        }
+        String tip = "6 位验证码已由 " + cfg.fromAddress() + " 发送至 " + email + "（" + ttlMin + " 分钟内有效），请查收邮箱。";
+        return new VerificationDispatch(email, ttlMin, issued.cooldownSeconds(), tip);
     }
 
     /** 同一读事务内获取页面快照，避免统计页与列表页来自两次不同的刷新。 */

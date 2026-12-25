@@ -786,4 +786,181 @@ final class StationDialogs {
         Kind k = new Kind(id.getText(), name.getText(), Integer.parseInt(hours.getText().strip()), cents, active.isSelected());
         frame.write(() -> { frame.service.saveKind(frame.actor, k, create); return "类型与收费标准已保存。"; });
     }
+
+    /** 登录页「新同学注册」独立模态窗：QQ 邮箱 6 位验证码核验 + 固定 STUDENT 角色落库并自动登录。 */
+    void registerStudent() {
+        Form f = new Form(468);
+        JTextField sid = field("", "学号，至少 3 位字母或数字（如 202515040128）");
+        JTextField sname = field("", "真实姓名");
+        JTextField phone = field("", "11 位手机号，可留空");
+        JTextField email = field("", "用于接收验证码与包裹临期提醒（如 xxx@qq.com）");
+        JTextField code = field("", "请输入 6 位数字验证码");
+        JPasswordField pwd = secret("6 至 64 位登录口令");
+        JPasswordField pwd2 = secret("再次输入登录口令");
+        JLabel sendStatus = text(" ", 12f, true, FOREST);
+
+        JButton sendBtn = buildOtpSendButton(sendStatus, () -> {
+            String idErr = identifier(sid, 32, "学号");
+            if (idErr != null) throw new IllegalArgumentException(idErr);
+            if (sid.getText().strip().length() < 3) throw new IllegalArgumentException("学号至少 3 位字符");
+            String em = email.getText().strip();
+            if (!em.matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")) {
+                throw new IllegalArgumentException("请先填写有效的提醒邮箱地址");
+            }
+            return frame.service.sendRegistrationCode(sid.getText().strip(), em);
+        });
+        JPanel otpRow = panel(new BorderLayout(8, 0));
+        otpRow.add(code, BorderLayout.CENTER);
+        otpRow.add(sendBtn, BorderLayout.EAST);
+
+        f.addRow("学生学号", sid);
+        f.addRow("姓名", sname);
+        f.addRow("手机号（选填）", phone);
+        f.addRow("提醒邮箱", email);
+        f.addRow("邮箱验证码", otpRow);
+        f.addRow("", sendStatus);
+        f.addRow("登录口令", pwd);
+        f.addRow("确认口令", pwd2);
+
+        f.rule(sid, () -> {
+            String err = identifier(sid, 32, "学号");
+            if (err != null) return err;
+            return sid.getText().strip().length() < 3 ? "学号至少 3 位字符" : null;
+        });
+        f.rule(sname, () -> name(sname, 40, "姓名"));
+        f.rule(phone, () -> {
+            String p = phone.getText().strip();
+            return p.isEmpty() || p.matches("[0-9]{11}") ? null : "手机号应为 11 位数字，或留空";
+        });
+        f.rule(email, () -> {
+            String e = email.getText().strip();
+            return e.matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$") ? null : "请输入有效邮箱地址";
+        });
+        f.rule(code, () -> code.getText().strip().matches("[0-9]{6}") ? null : "请输入 6 位数字邮箱验证码");
+        f.rule(pwd, () -> password(pwd, false));
+        f.rule(pwd2, () -> new String(pwd.getPassword()).equals(new String(pwd2.getPassword())) ? null : "两次输入的登录口令不一致");
+
+        String from = frame.service.getMailConfig().fromAddress();
+        f.tip("验证码将由 " + from + " 经 QQ 邮箱 SMTPS 发送（5 分钟有效、单次消费）；注册后角色固定为学生并自动绑定临期提醒邮箱。");
+        if (!f.confirm("新同学自助注册", "确认注册并登录")) return;
+
+        String finalId = sid.getText().strip();
+        String finalName = sname.getText().strip();
+        String finalPhone = phone.getText().strip();
+        String finalEmail = email.getText().strip();
+        String finalCode = code.getText().strip();
+        String finalPwd = new String(pwd.getPassword());
+
+        frame.job("正在核验邮箱并创建学生账号…", () -> {
+            frame.service.registerStudent(finalId, finalName, finalPhone, finalEmail, finalCode, finalPwd);
+            return finalId;
+        }, createdId -> frame.loginAfterRegister(
+                createdId, finalPwd,
+                "注册成功！欢迎 " + finalName + "（" + createdId + "），已自动绑定提醒邮箱 " + finalEmail + "。"),
+                frame::warn);
+    }
+
+    /** 登录页「忘记密码」独立模态窗：学生通过已绑定 QQ/校园邮箱 6 位验证码重置登录口令。 */
+    void resetPassword() {
+        Form f = new Form(468);
+        JTextField sid = field("", "请输入已注册的学生学号");
+        JTextField email = field("", "请输入该学号已绑定的提醒邮箱");
+        JTextField code = field("", "请输入 6 位数字验证码");
+        JPasswordField pwd = secret("设置新的登录口令（6 至 64 位）");
+        JPasswordField pwd2 = secret("再次输入新口令");
+        JLabel sendStatus = text(" ", 12f, true, FOREST);
+
+        JButton sendBtn = buildOtpSendButton(sendStatus, () -> {
+            String idErr = identifier(sid, 32, "学生学号");
+            if (idErr != null) throw new IllegalArgumentException(idErr);
+            String em = email.getText().strip();
+            if (!em.matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")) {
+                throw new IllegalArgumentException("请先填写已绑定的有效邮箱地址");
+            }
+            return frame.service.sendPasswordResetCode(sid.getText().strip(), em);
+        });
+        JPanel otpRow = panel(new BorderLayout(8, 0));
+        otpRow.add(code, BorderLayout.CENTER);
+        otpRow.add(sendBtn, BorderLayout.EAST);
+
+        f.addRow("学生学号", sid);
+        f.addRow("已绑定邮箱", email);
+        f.addRow("邮箱验证码", otpRow);
+        f.addRow("", sendStatus);
+        f.addRow("新登录口令", pwd);
+        f.addRow("确认新口令", pwd2);
+
+        f.rule(sid, () -> identifier(sid, 32, "学生学号"));
+        f.rule(email, () -> email.getText().strip().matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+                ? null : "请输入有效邮箱地址");
+        f.rule(code, () -> code.getText().strip().matches("[0-9]{6}") ? null : "请输入 6 位数字邮箱验证码");
+        f.rule(pwd, () -> password(pwd, false));
+        f.rule(pwd2, () -> new String(pwd.getPassword()).equals(new String(pwd2.getPassword())) ? null : "两次输入的新口令不一致");
+
+        f.tip("仅支持学生账号通过已绑定提醒邮箱自助重置口令；管理员/站员账号请联系系统维护人员。重置后原登录会话立即失效。");
+        if (!f.confirm("学生账号找回密码", "验证并重置口令")) return;
+
+        String finalId = sid.getText().strip();
+        String finalEmail = email.getText().strip();
+        String finalCode = code.getText().strip();
+        String finalPwd = new String(pwd.getPassword());
+
+        frame.job("正在核验验证码并重置登录口令…", () -> {
+            frame.service.resetStudentPassword(finalId, finalEmail, finalCode, finalPwd);
+            return finalId;
+        }, targetId -> frame.notifyLoginResetOk(
+                targetId, "学号 " + targetId + " 口令已重置，请使用新口令登录。"),
+                frame::warn);
+    }
+
+    /** 构造带 SwingWorker 异步发信与 60 秒倒计时的「获取验证码」按钮（零 EDT 阻塞）。 */
+    private JButton buildOtpSendButton(
+            JLabel statusLabel,
+            java.util.concurrent.Callable<StationService.VerificationDispatch> dispatcher) {
+        JButton[] btnRef = new JButton[1];
+        btnRef[0] = button("获取验证码", null, false, () -> {
+            JButton btn = btnRef[0];
+            btn.setEnabled(false);
+            btn.setText("发送中…");
+            statusLabel.setForeground(NAVY);
+            statusLabel.setText("正在通过 QQ 邮箱 SMTPS 发送 6 位验证码…");
+            new SwingWorker<StationService.VerificationDispatch, Void>() {
+                @Override protected StationService.VerificationDispatch doInBackground() throws Exception {
+                    return dispatcher.call();
+                }
+                @Override protected void done() {
+                    try {
+                        StationService.VerificationDispatch res = get();
+                        statusLabel.setForeground(FOREST);
+                        statusLabel.setText("验证码已发往 " + res.email() + "（" + res.ttlMinutes() + " 分钟有效）");
+                        final int[] remain = {Math.max(10, res.cooldownSeconds())};
+                        btn.setText(remain[0] + "s 后重发");
+                        Timer timer = new Timer(1000, null);
+                        timer.addActionListener(ev -> {
+                            remain[0]--;
+                            if (remain[0] <= 0 || !btn.isDisplayable()) {
+                                timer.stop();
+                                btn.setText("重新获取");
+                                btn.setEnabled(true);
+                            } else {
+                                btn.setText(remain[0] + "s 后重发");
+                            }
+                        });
+                        timer.start();
+                    } catch (Exception ex) {
+                        Throwable cause = ex instanceof java.util.concurrent.ExecutionException && ex.getCause() != null
+                                ? ex.getCause() : ex;
+                        statusLabel.setForeground(ALERT_RED);
+                        String msg = cause.getMessage() == null ? "发送失败，请稍后重试" : cause.getMessage();
+                        statusLabel.setText(msg.length() > 46 ? msg.substring(0, 46) + "…" : msg);
+                        statusLabel.setToolTipText(msg);
+                        btn.setText("获取验证码");
+                        btn.setEnabled(true);
+                    }
+                }
+            }.execute();
+        });
+        btnRef[0].setPreferredSize(new Dimension(112, 34));
+        return btnRef[0];
+    }
 }

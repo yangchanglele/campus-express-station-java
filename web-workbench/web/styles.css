@@ -385,9 +385,71 @@ button, input, select, textarea {
   cursor: wait;
 }
 
+.login-auth-links {
+  margin-top: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #000000;
+}
+
+.login-auth-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.auth-link-primary {
+  color: var(--zzu-crimson);
+}
+
+.auth-link-secondary {
+  color: var(--zzu-navy);
+}
+
+.login-hint.is-ok {
+  color: #15803D;
+}
+
+.otp-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.otp-row .text-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.otp-send-btn {
+  flex: 0 0 auto;
+  min-width: 112px;
+  white-space: nowrap;
+}
+
+.otp-status {
+  min-height: 18px;
+  margin-top: -6px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #15803D;
+}
+
+.otp-status.is-error {
+  color: var(--alert-red);
+}
+
+.otp-status.is-info {
+  color: var(--zzu-navy);
+}
+
 .login-presets-row {
-  margin-top: 16px;
-  padding-top: 11px;
+  margin-top: 11px;
+  padding-top: 10px;
   border-top: 1px solid #94A3B8;
   display: flex;
   align-items: center;

@@ -549,6 +549,7 @@
 
     const resetErr = () => {
       hintEl.textContent = '';
+      hintEl.classList.remove('is-ok');
       accountInput.classList.remove('is-error');
       pwdInput.classList.remove('is-error');
       clearAccBtn.hidden = accountInput.value.length === 0;
@@ -581,14 +582,62 @@
       submitBtn.innerHTML = flag ? '正在验证…' : '<span>登录系统</span><span style="letter-spacing:0">→</span>';
       accountInput.readOnly = flag;
       pwdInput.readOnly = flag;
+      registerLinkBtn.disabled = flag;
+      resetLinkBtn.disabled = flag;
       presetButtons.forEach((b) => { b.disabled = flag; });
     };
+
+    const showLoginFeedback = (id, msg, isOk = true) => {
+      if (id) {
+        accountInput.value = id;
+        clearAccBtn.hidden = false;
+      }
+      pwdInput.value = '';
+      hintEl.classList.toggle('is-ok', !!isOk);
+      hintEl.textContent = msg || '';
+      accountInput.classList.remove('is-error');
+      pwdInput.classList.remove('is-error');
+      pwdInput.focus();
+    };
+
+    const registerLinkBtn = el('button', {
+      type: 'button',
+      className: 'preset-link auth-link-primary',
+      text: '新同学注册',
+      onClick: () => openRegisterModal((data) => {
+        state.token = data.token;
+        sessionStorage.setItem(STORAGE_TOKEN_KEY, data.token);
+        state.page = 'PARCEL';
+        state.tableUi = {};
+        indexSnapshot(data.snapshot);
+        renderShell();
+        if (data.message) showMessage('注册成功', data.message);
+      }),
+    });
+
+    const resetLinkBtn = el('button', {
+      type: 'button',
+      className: 'preset-link auth-link-secondary',
+      text: '忘记密码？',
+      onClick: () => openResetPasswordModal((resetId, msg) => {
+        showLoginFeedback(resetId, msg || '口令已重置，请使用新口令登录。', true);
+      }),
+    });
+
+    const authLinksRow = el('div', { className: 'login-auth-links' },
+      el('span', { className: 'login-auth-left' },
+        el('span', { text: '没有账号？' }),
+        registerLinkBtn
+      ),
+      resetLinkBtn
+    );
 
     const form = el('form', {
       className: 'login-form',
       novalidate: true,
       onSubmit: async (e) => {
         e.preventDefault();
+        hintEl.classList.remove('is-ok');
         const id = accountInput.value.trim();
         const password = pwdInput.value;
         if (!id) {
@@ -617,6 +666,7 @@
         } catch (err) {
           setBusy(false);
           setLoginBusy(false);
+          hintEl.classList.remove('is-ok');
           hintEl.textContent = err.message || '账号或密码不正确';
           pwdInput.classList.add('is-error');
           pwdInput.focus();
@@ -634,6 +684,7 @@
       ),
       hintEl,
       submitBtn,
+      authLinksRow,
       el('div', { className: 'login-presets-row' },
         el('span', { text: '快捷填入：' }),
         ...presetButtons
@@ -2502,6 +2553,204 @@
           method: 'POST',
           body: { id, name, freeHours: parseInt(hoursStr, 10), dailyCents: cents, active: activeChk.checked, create },
         }));
+        return false;
+      },
+    });
+  }
+
+  function createOtpControls(codeId, sendAction) {
+    const codeIn = el('input', {
+      id: codeId,
+      type: 'text',
+      inputmode: 'numeric',
+      maxlength: 6,
+      className: 'text-input',
+      placeholder: '请输入 6 位数字验证码',
+      autocomplete: 'one-time-code',
+    });
+    const statusEl = el('div', { className: 'otp-status', role: 'status', 'aria-live': 'polite' });
+    let timerId = null;
+
+    const sendBtn = el('button', {
+      type: 'button',
+      className: 'btn otp-send-btn',
+      text: '获取验证码',
+      onClick: async () => {
+        if (sendBtn.disabled) return;
+        statusEl.className = 'otp-status is-info';
+        statusEl.textContent = '正在经 QQ 邮箱 SMTPS 发送验证码…';
+        sendBtn.disabled = true;
+        sendBtn.textContent = '发送中…';
+        try {
+          const res = await sendAction();
+          statusEl.className = 'otp-status';
+          statusEl.textContent = res.message || `验证码已发往 ${res.email}（${res.ttlMinutes || 5} 分钟内有效）`;
+          let remain = Math.max(10, Number(res.cooldownSeconds) || 60);
+          sendBtn.textContent = `${remain}s 后重发`;
+          if (timerId) clearInterval(timerId);
+          timerId = setInterval(() => {
+            remain -= 1;
+            if (remain <= 0 || !document.body.contains(sendBtn)) {
+              clearInterval(timerId);
+              timerId = null;
+              sendBtn.disabled = false;
+              sendBtn.textContent = '重新获取';
+            } else {
+              sendBtn.textContent = `${remain}s 后重发`;
+            }
+          }, 1000);
+          codeIn.focus();
+        } catch (err) {
+          statusEl.className = 'otp-status is-error';
+          statusEl.textContent = err.message || '验证码发送失败，请稍后重试';
+          sendBtn.disabled = false;
+          sendBtn.textContent = '获取验证码';
+        }
+      },
+    });
+
+    const row = el('div', { className: 'otp-row' }, codeIn, sendBtn);
+    return { codeIn, row, statusEl, cleanup: () => { if (timerId) clearInterval(timerId); } };
+  }
+
+  function openRegisterModal(onRegistered) {
+    const idIn = el('input', { id: 'regId', type: 'text', className: 'text-input', placeholder: '例如 202515040128（至少 3 位字母或数字）', autocomplete: 'username' });
+    const nameIn = el('input', { id: 'regName', type: 'text', className: 'text-input', placeholder: '请输入真实姓名' });
+    const phoneIn = el('input', { id: 'regPhone', type: 'tel', className: 'text-input', placeholder: '11 位手机号，可留空' });
+    const emailIn = el('input', { id: 'regEmail', type: 'email', className: 'text-input', placeholder: '例如 1265466664@qq.com（用于验证码与临期提醒）', autocomplete: 'email' });
+    const pwdIn = el('input', { id: 'regPwd', type: 'password', className: 'text-input', placeholder: '6 至 64 位登录口令', autocomplete: 'new-password' });
+    const pwd2In = el('input', { id: 'regPwd2', type: 'password', className: 'text-input', placeholder: '再次输入登录口令', autocomplete: 'new-password' });
+
+    const otp = createOtpControls('regCode', async () => {
+      const id = idIn.value.trim();
+      const email = emailIn.value.trim();
+      if (!/^[A-Za-z0-9_-]{3,32}$/.test(id)) throw new Error('学号须为 3 至 32 位字母、数字、下划线或短横线');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new Error('请先填写有效的 QQ 或校园邮箱地址');
+      return api('api/auth/register/code', { method: 'POST', body: { id, email } });
+    });
+
+    let submitting = false;
+    openModal({
+      title: '新同学自助注册',
+      primaryText: '确认注册并登录',
+      cancelText: '取消',
+      primaryAccent: true,
+      bodyNodes: [
+        formField({ label: '学生学号', input: idIn, required: true }),
+        formField({ label: '姓名', input: nameIn, required: true }),
+        formField({ label: '手机号（选填）', input: phoneIn }),
+        formField({ label: '提醒邮箱', input: emailIn, required: true }),
+        formField({ label: '邮箱验证码', input: otp.row, required: true }),
+        otp.statusEl,
+        formField({ label: '登录口令', input: pwdIn, required: true }),
+        formField({ label: '确认口令', input: pwd2In, required: true }),
+        el('div', {
+          className: 'form-tip',
+          text: '验证码由 1265466664@qq.com 经 QQ 邮箱 SMTPS 发送（5 分钟有效、单次消费）；注册后角色固定为学生并自动绑定临期提醒邮箱。',
+        }),
+      ],
+      onSubmit({ setError, close }) {
+        if (submitting) return false;
+        const id = idIn.value.trim();
+        const name = nameIn.value.trim();
+        const phone = phoneIn.value.trim();
+        const email = emailIn.value.trim();
+        const code = otp.codeIn.value.trim();
+        const password = pwdIn.value;
+        const password2 = pwd2In.value;
+
+        if (!/^[A-Za-z0-9_-]{3,32}$/.test(id)) { setError('学号须为 3 至 32 位字母、数字、下划线或短横线', idIn); return false; }
+        if (!name || name.length > 40) { setError('姓名应为 1 至 40 个字符', nameIn); return false; }
+        if (phone && !/^[0-9]{11}$/.test(phone)) { setError('手机号应为 11 位数字，或留空', phoneIn); return false; }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setError('请输入有效邮箱地址', emailIn); return false; }
+        if (!/^[0-9]{6}$/.test(code)) { setError('请输入 6 位数字邮箱验证码', otp.codeIn); return false; }
+        if (!password.trim() || password.length < 6 || password.length > 64) { setError('登录口令须为 6 至 64 位，不能全为空格', pwdIn); return false; }
+        if (password !== password2) { setError('两次输入的登录口令不一致', pwd2In); return false; }
+
+        submitting = true;
+        setError('');
+        setBusy(true, '正在核验邮箱并创建学生账号…');
+        api('api/auth/register', {
+          method: 'POST',
+          body: { id, name, phone, email, code, password },
+        }).then((data) => {
+          submitting = false;
+          setBusy(false);
+          otp.cleanup();
+          close();
+          if (onRegistered) onRegistered(data);
+        }).catch((err) => {
+          submitting = false;
+          setBusy(false);
+          setError(err.message || '注册失败，请检查输入信息后重试', otp.codeIn);
+        });
+        return false;
+      },
+    });
+  }
+
+  function openResetPasswordModal(onResetOk) {
+    const idIn = el('input', { id: 'resetId', type: 'text', className: 'text-input', placeholder: '请输入已注册的学生学号', autocomplete: 'username' });
+    const emailIn = el('input', { id: 'resetEmail', type: 'email', className: 'text-input', placeholder: '请输入该学号已绑定的提醒邮箱', autocomplete: 'email' });
+    const pwdIn = el('input', { id: 'resetPwd', type: 'password', className: 'text-input', placeholder: '设置新的登录口令（6 至 64 位）', autocomplete: 'new-password' });
+    const pwd2In = el('input', { id: 'resetPwd2', type: 'password', className: 'text-input', placeholder: '再次输入新口令', autocomplete: 'new-password' });
+
+    const otp = createOtpControls('resetCode', async () => {
+      const id = idIn.value.trim();
+      const email = emailIn.value.trim();
+      if (!/^[A-Za-z0-9_-]{1,32}$/.test(id)) throw new Error('请先填写有效的学生学号');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw new Error('请先填写该学号已绑定的邮箱地址');
+      return api('api/auth/reset/code', { method: 'POST', body: { id, email } });
+    });
+
+    let submitting = false;
+    openModal({
+      title: '学生账号找回密码',
+      primaryText: '验证并重置口令',
+      cancelText: '取消',
+      bodyNodes: [
+        formField({ label: '学生学号', input: idIn, required: true }),
+        formField({ label: '已绑定邮箱', input: emailIn, required: true }),
+        formField({ label: '邮箱验证码', input: otp.row, required: true }),
+        otp.statusEl,
+        formField({ label: '新登录口令', input: pwdIn, required: true }),
+        formField({ label: '确认新口令', input: pwd2In, required: true }),
+        el('div', {
+          className: 'form-tip',
+          text: '仅支持学生账号通过已绑定提醒邮箱自助重置口令；管理员/站员账号请联系系统维护人员。重置后旧登录会话立即失效。',
+        }),
+      ],
+      onSubmit({ setError, close }) {
+        if (submitting) return false;
+        const id = idIn.value.trim();
+        const email = emailIn.value.trim();
+        const code = otp.codeIn.value.trim();
+        const newPassword = pwdIn.value;
+        const newPassword2 = pwd2In.value;
+
+        if (!/^[A-Za-z0-9_-]{1,32}$/.test(id)) { setError('请输入有效的学生学号', idIn); return false; }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setError('请输入已绑定的有效邮箱地址', emailIn); return false; }
+        if (!/^[0-9]{6}$/.test(code)) { setError('请输入 6 位数字邮箱验证码', otp.codeIn); return false; }
+        if (!newPassword.trim() || newPassword.length < 6 || newPassword.length > 64) { setError('新口令须为 6 至 64 位，不能全为空格', pwdIn); return false; }
+        if (newPassword !== newPassword2) { setError('两次输入的新口令不一致', pwd2In); return false; }
+
+        submitting = true;
+        setError('');
+        setBusy(true, '正在核验验证码并重置登录口令…');
+        api('api/auth/reset', {
+          method: 'POST',
+          body: { id, email, code, newPassword },
+        }).then((data) => {
+          submitting = false;
+          setBusy(false);
+          otp.cleanup();
+          close();
+          if (onResetOk) onResetOk(id, data.message);
+        }).catch((err) => {
+          submitting = false;
+          setBusy(false);
+          setError(err.message || '重置口令失败，请核对信息后重试', otp.codeIn);
+        });
         return false;
       },
     });

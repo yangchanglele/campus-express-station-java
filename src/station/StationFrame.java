@@ -114,8 +114,38 @@ public final class StationFrame extends JFrame {
         if (actor != null) service.logout(actor);
         actor = null; data = null; table = null; page = Page.PARCEL;
         names.clear(); types.clear(); occupied.clear();
-        StationLogin form = new StationLogin(mode, this::login, service::pingMs);
+        StationLogin form = new StationLogin(mode, this::login, service::pingMs,
+                dialogs::registerStudent, dialogs::resetPassword);
         setContentPane(form); revalidate(); repaint();
+    }
+
+    /** 自助注册成功后直接免重填自动进入学生端工作台。 */
+    void loginAfterRegister(String id, String password, String welcomeMsg) {
+        job("正在自动登录新账号…", () -> {
+            long t0 = System.nanoTime();
+            User user = service.login(id, password);
+            try {
+                Snapshot snap = service.load(user);
+                long ms = Math.max(1L, Math.round((System.nanoTime() - t0) / 1_000_000.0));
+                return new Session(user, snap, ms);
+            } catch (RuntimeException e) {
+                service.logout(user);
+                throw e;
+            }
+        }, session -> {
+            this.lastPingMs = session.latencyMs();
+            showForDemo(session.user(), session.initial(), "PARCEL");
+            info(welcomeMsg);
+        }, this::warn);
+    }
+
+    /** 找回密码成功后回填学号并在登录卡展示绿色确认提示。 */
+    void notifyLoginResetOk(String id, String message) {
+        if (getContentPane() instanceof StationLogin loginPane) {
+            loginPane.prefillAndNotify(id, message);
+        } else {
+            info(message);
+        }
     }
 
     private record Session(User user, Snapshot initial, long latencyMs) {}
@@ -170,7 +200,7 @@ public final class StationFrame extends JFrame {
         for (Parcel p : data.parcels()) if (p.waiting()) occupied.put(p.slotId(), p);
     }
 
-    private <T> void job(String message, Callable<T> task, Consumer<T> success, Consumer<String> failure) {
+    <T> void job(String message, Callable<T> task, Consumer<T> success, Consumer<String> failure) {
         if (busy) return;
         int token = epoch;
         busy = true; loading.setText(message); loading.getAccessibleContext().setAccessibleName(message);
@@ -224,6 +254,10 @@ public final class StationFrame extends JFrame {
                 present.accept("操作成功", new JOptionPane(message, JOptionPane.INFORMATION_MESSAGE));
             }, problem -> warn(message + "\n\n数据已提交，界面未刷新。请按 F5 重试刷新。\n" + problem));
         }, this::warn);
+    }
+
+    void info(String message) {
+        present.accept("操作成功", new JOptionPane(message, JOptionPane.INFORMATION_MESSAGE));
     }
 
     void warn(String message) {

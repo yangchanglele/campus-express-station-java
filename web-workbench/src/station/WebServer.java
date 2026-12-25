@@ -70,6 +70,7 @@ public final class WebServer {
     private final SecureRandom random = new SecureRandom();
     private final ConcurrentHashMap<String, Session> sessions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Deque<Long>> loginBuckets = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Deque<Long>> authMailBuckets = new ConcurrentHashMap<>();
     private final Object resetLock = new Object();
     private volatile StationService service;
     private volatile long lastResetMs = 0L;
@@ -245,14 +246,86 @@ public final class WebServer {
             }
             case "/api/meta" -> {
                 if (!"GET".equals(method)) { sendJson(ex, 405, errorJson("仅支持 GET")); return; }
+                MailConfig mc = this.service.getMailConfig();
                 StringBuilder sb = new StringBuilder();
                 sb.append("{\"mode\":").append(q(modeLabel))
                   .append(",\"engine\":").append(q(dbEngine))
                   .append(",\"canResetDemo\":").append(canResetDemo)
+                  .append(",\"mailConfigured\":").append(mc.isConfigured())
+                  .append(",\"mailFrom\":").append(q(mc.fromAddress()))
                   .append(",\"title\":\"校园快递驿站管理系统\"")
                   .append(",\"subtitle\":\"包裹入库、委托代取与核验出库\"")
                   .append(",\"bootId\":").append(q(bootId)).append('}');
                 sendJson(ex, 200, sb.toString());
+            }
+            case "/api/auth/register/code" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                enforceAuthMailRateLimit(clientIp(ex));
+                Map<String, Object> body = readJsonObject(ex);
+                StationService.VerificationDispatch res = this.service.sendRegistrationCode(
+                        str(body.get("id")), str(body.get("email")));
+                StringBuilder sb = new StringBuilder();
+                sb.append("{\"ok\":true,\"email\":").append(q(res.email()))
+                  .append(",\"ttlMinutes\":").append(res.ttlMinutes())
+                  .append(",\"cooldownSeconds\":").append(res.cooldownSeconds())
+                  .append(",\"message\":").append(q(res.message())).append('}');
+                sendJson(ex, 200, sb.toString());
+            }
+            case "/api/auth/register" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                enforceLoginRateLimit(clientIp(ex));
+                Map<String, Object> body = readJsonObject(ex);
+                String id = str(body.get("id"));
+                String name = str(body.get("name"));
+                String phone = str(body.get("phone"));
+                String email = str(body.get("email"));
+                String code = str(body.get("code"));
+                String password = str(body.get("password"));
+                StationService svc = this.service;
+                User created = svc.registerStudent(id, name, phone, email, code, password);
+                User user = svc.login(created.id(), password);
+                Snapshot snap;
+                try {
+                    snap = svc.load(user);
+                } catch (RuntimeException e) {
+                    svc.logout(user);
+                    throw e;
+                }
+                String token = newToken();
+                registerSession(new Session(token, user));
+                StringBuilder sb = new StringBuilder();
+                sb.append("{\"ok\":true,\"token\":").append(q(token))
+                  .append(",\"message\":").append(q("注册成功！欢迎 " + created.name() + "（" + created.id() + "），已自动绑定提醒邮箱 " + created.email() + "。"))
+                  .append(",\"snapshot\":");
+                appendSnapshot(sb, user, snap, svc);
+                sb.append('}');
+                sendJson(ex, 200, sb.toString());
+            }
+            case "/api/auth/reset/code" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                enforceAuthMailRateLimit(clientIp(ex));
+                Map<String, Object> body = readJsonObject(ex);
+                StationService.VerificationDispatch res = this.service.sendPasswordResetCode(
+                        str(body.get("id")), str(body.get("email")));
+                StringBuilder sb = new StringBuilder();
+                sb.append("{\"ok\":true,\"email\":").append(q(res.email()))
+                  .append(",\"ttlMinutes\":").append(res.ttlMinutes())
+                  .append(",\"cooldownSeconds\":").append(res.cooldownSeconds())
+                  .append(",\"message\":").append(q(res.message())).append('}');
+                sendJson(ex, 200, sb.toString());
+            }
+            case "/api/auth/reset" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                enforceLoginRateLimit(clientIp(ex));
+                Map<String, Object> body = readJsonObject(ex);
+                String id = str(body.get("id")).strip();
+                String email = str(body.get("email")).strip();
+                String code = str(body.get("code")).strip();
+                String newPassword = str(body.get("newPassword"));
+                StationService svc = this.service;
+                svc.resetStudentPassword(id, email, code, newPassword);
+                sessions.entrySet().removeIf(e -> e.getValue().user.id().equalsIgnoreCase(id));
+                sendJson(ex, 200, "{\"ok\":true,\"message\":" + q("学号 " + id + " 口令已重置，请使用新口令登录。") + "}");
             }
             case "/api/login" -> {
                 if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
@@ -662,6 +735,27 @@ public final class WebServer {
             loginBuckets.entrySet().removeIf(e -> {
                 synchronized (e.getValue()) {
                     return e.getValue().isEmpty() || now - e.getValue().peekLast() > 60_000L;
+                }
+            });
+        }
+    }
+
+    private void enforceAuthMailRateLimit(String ip) {
+        long now = System.currentTimeMillis();
+        Deque<Long> bucket = authMailBuckets.computeIfAbsent(ip, k -> new ArrayDeque<>());
+        synchronized (bucket) {
+            while (!bucket.isEmpty() && now - bucket.peekFirst() > 600_000L) {
+                bucket.pollFirst();
+            }
+            if (bucket.size() >= 15) {
+                throw new IllegalStateException("验证码请求过于频繁，请稍后再试");
+            }
+            bucket.addLast(now);
+        }
+        if (authMailBuckets.size() > 512) {
+            authMailBuckets.entrySet().removeIf(e -> {
+                synchronized (e.getValue()) {
+                    return e.getValue().isEmpty() || now - e.getValue().peekLast() > 600_000L;
                 }
             });
         }

@@ -58,9 +58,13 @@
 
 ---
 
-## 5. QQ 邮箱到期异步提醒与移动端实收实景
+## 5. QQ 邮箱到期异步提醒、学生验证码注册与移动端实收实景
 
-统一经纯 JDK `SSLSocket`（`smtp.qq.com:465` 隐式 TLS / `587` STARTTLS）由 `1265466664@qq.com` 向即将到期或已超时包裹的收件学生发送 HTML + 纯文本双视图取件提醒卡；后台由 `ExpiryReminderEngine`（`synchronized + while + wait()/notifyAll()` 有界容量 64 管程队列）异步投递，公网实测往返耗时 `1547 ms`。
+统一经纯 JDK `SSLSocket`（`smtp.qq.com:465` 隐式 TLS / `587` STARTTLS）由 `1265466664@qq.com` 支撑三大业务场景：临期/超时包裹双视图 HTML 提醒卡（`ExpiryReminderEngine` 有界 64 容量 `wait()/notifyAll()` 管程队列，公网实测往返 `1547 ms`）、登录页「新同学自助注册」6 位邮箱验证码核验与「学生账号找回密码」（`EmailVerificationService` 防刷冷却与输错 5 次销毁）。
+
+| 新同学自助注册模态窗（QQ 邮箱 6 位验证码核验） | 学生账号找回密码模态窗（重置后踢出旧会话） |
+| :---: | :---: |
+| ![新同学自助注册](../screenshots/web/auth_register.png) | ![学生账号找回密码](../screenshots/web/auth_reset.png) |
 
 | 超时预警页 · 一键提醒与已配置通道状态栏 | QQ 邮箱提醒通道配置与测试弹窗 |
 | :---: | :---: |

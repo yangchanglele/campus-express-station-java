@@ -27,13 +27,21 @@ final class StationLogin extends JPanel {
     private final LongSupplier pingAction;
     private final JPanel presetsRow = panel(new BorderLayout(8, 0));
     private final JPanel presetLinks = panel(new GridLayout(1, 4, 8, 0));
+    private final JPanel authLinksRow = panel(new BorderLayout(8, 0));
+    private JButton registerBtn;
+    private JButton resetPwdBtn;
     private final BufferedImage skyline = loadImage("zzu-skyline-uhd.png");
 
     StationLogin(String mode, BiConsumer<String, String> login) {
-        this(mode, login, () -> 3L);
+        this(mode, login, () -> 3L, null, null);
     }
 
     StationLogin(String mode, BiConsumer<String, String> login, LongSupplier pingAction) {
+        this(mode, login, pingAction, null, null);
+    }
+
+    StationLogin(String mode, BiConsumer<String, String> login, LongSupplier pingAction,
+                 Runnable onRegister, Runnable onResetPassword) {
         super(new BorderLayout());
         this.pingAction = pingAction != null ? pingAction : () -> 3L;
         setBackground(STAGE_BG);
@@ -91,10 +99,10 @@ final class StationLogin extends JPanel {
 
             @Override public void doLayout() {
                 int sw = getWidth(), sh = getHeight();
-                int cw = Math.min(382, Math.max(304, sw - 40));
-                int ch = Math.max(388, card.getPreferredSize().height);
+                int cw = Math.min(386, Math.max(304, sw - 40));
+                int ch = Math.max(418, card.getPreferredSize().height);
                 int cx = (sw - cw) / 2;
-                int cy = Math.max(16, (sh - ch) / 2 - 8);
+                int cy = Math.max(14, (sh - ch) / 2 - 8);
                 card.setBounds(cx, cy, cw, ch);
             }
         };
@@ -163,17 +171,40 @@ final class StationLogin extends JPanel {
         k.insets = new Insets(2, 0, 0, 0);
         form.add(submit, k);
 
+        // 学生自助注册与邮箱找回密码入口行（保持登录卡干净紧凑，点击弹出独立模态窗）
+        if (onRegister != null || onResetPassword != null) {
+            JPanel regLeft = panel(new FlowLayout(FlowLayout.LEADING, 4, 0));
+            if (onRegister != null) {
+                regLeft.add(text("没有账号？", 12.5f, false, INK));
+                registerBtn = linkButton("新同学注册", true, onRegister);
+                registerBtn.setFont(font(12.5f, true));
+                registerBtn.setForeground(CRIMSON);
+                registerBtn.getAccessibleContext().setAccessibleName("新同学注册");
+                regLeft.add(registerBtn);
+            }
+            authLinksRow.add(regLeft, BorderLayout.WEST);
+            if (onResetPassword != null) {
+                resetPwdBtn = linkButton("忘记密码？", true, onResetPassword);
+                resetPwdBtn.setFont(font(12.5f, true));
+                resetPwdBtn.setForeground(NAVY);
+                resetPwdBtn.getAccessibleContext().setAccessibleName("忘记密码");
+                authLinksRow.add(resetPwdBtn, BorderLayout.EAST);
+            }
+            k.insets = new Insets(10, 0, 0, 0);
+            form.add(authLinksRow, k);
+        }
+
         // 演示账号快捷填入链接行
         presetsRow.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, DIVIDER),
-                gap(11, 0, 0, 0)));
+                gap(10, 0, 0, 0)));
         presetsRow.add(text("快捷填入：", 12.5f, true, INK), BorderLayout.WEST);
         presetLinks.add(preset("学生 01", "20250001", "Student123"));
         presetLinks.add(preset("学生 02", "20250002", "Student123"));
         presetLinks.add(preset("站员", "staff", "Staff123"));
         presetLinks.add(preset("管理员", "admin", "Admin123"));
         presetsRow.add(presetLinks, BorderLayout.CENTER);
-        k.insets = new Insets(16, 0, 0, 0);
+        k.insets = new Insets(11, 0, 0, 0);
         form.add(presetsRow, k);
 
         card.add(form, BorderLayout.CENTER);
@@ -254,16 +285,30 @@ final class StationLogin extends JPanel {
         submit.setText(flag ? "正在验证…" : SUBMIT);
         account.setEditable(!flag);
         password.setEditable(!flag);
+        if (registerBtn != null) registerBtn.setEnabled(!flag);
+        if (resetPwdBtn != null) resetPwdBtn.setEnabled(!flag);
         for (Component c : presetLinks.getComponents()) c.setEnabled(!flag);
     }
 
     private void resetHint() {
+        hint.setForeground(ALERT_RED);
         hint.setText(" ");
         hint.setToolTipText(null);
         account.putClientProperty("JComponent.outline", null);
         password.putClientProperty("JComponent.outline", null);
         account.setBackground(WHITE);
         password.setBackground(WHITE);
+    }
+
+    /** 注册或找回密码成功后回填学号并显示深绿确认提示。 */
+    void prefillAndNotify(String id, String okMessage) {
+        account.setText(id == null ? "" : id);
+        password.setText("");
+        resetHint();
+        hint.setForeground(FOREST);
+        hint.setText(okMessage);
+        hint.setToolTipText(okMessage);
+        password.requestFocusInWindow();
     }
 
     private void fail(JTextField field, String message) {

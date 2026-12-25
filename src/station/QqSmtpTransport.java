@@ -313,6 +313,59 @@ public final class QqSmtpTransport implements MailTransport {
         return new MailMessage(recipientEmail, subject, plain, html);
     }
 
+    /** 构建注册 / 找回密码 6 位邮箱验证码邮件（HTML 卡片 + 纯文本双轨，风格与到期提醒一致）。 */
+    public static MailMessage buildVerificationMessage(
+            String purposeLabel, String accountId, String recipientEmail,
+            String code, int ttlMinutes, MailConfig cfg, LocalDateTime now) {
+
+        String subject = String.format("[校园快递驿站 · %s] 邮箱验证码 %s（%d 分钟内有效）",
+                purposeLabel, code, ttlMinutes);
+
+        String plain = "郑州大学校园快递驿站 · 邮箱身份核验\n"
+                + "========================================\n"
+                + "业务类型：" + purposeLabel + "\n"
+                + "关联学号：" + accountId + "\n"
+                + "核验邮箱：" + recipientEmail + "\n"
+                + "一次性验证码：" + code + "\n"
+                + "有效时长：" + ttlMinutes + " 分钟（单次有效，请勿泄露给他人）\n"
+                + "发送时间：" + FULL.format(now) + "\n"
+                + "========================================\n"
+                + "如非本人操作，请直接忽略此邮件。\n"
+                + "（本邮件由校园快递驿站经 " + cfg.fromAddress() + " SMTPS 通道自动发送）\n";
+
+        String html = "<!DOCTYPE html><html><body style=\"margin:0;padding:16px;background:#f8fafc;"
+                + "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;color:#000000;\">"
+                + "<div style=\"max-width:580px;margin:0 auto;background:#ffffff;border:1.5px solid #000000;\">"
+                + "<div style=\"padding:16px 20px;background:#0E2F56;color:#ffffff;\">"
+                + "<span style=\"display:inline-block;padding:3px 10px;background:#FFF3A1;color:#000000;font-size:12px;font-weight:700;border:1px solid #000000;\">"
+                + escHtml(purposeLabel) + "</span>"
+                + "<div style=\"margin-top:10px;font-size:18px;font-weight:700;\">郑州大学校园快递驿站 · 邮箱验证码</div>"
+                + "<div style=\"margin-top:4px;font-size:12px;color:#e2e8f0;\">发送时间：" + FULL.format(now) + "</div>"
+                + "</div>"
+                + "<div style=\"padding:18px 20px;\">"
+                + "<p style=\"margin:0 0 12px 0;font-size:14px;line-height:1.6;\">您好，您正在为学号 <strong>"
+                + escHtml(accountId) + "</strong> 办理<strong>" + escHtml(purposeLabel)
+                + "</strong>业务，请在 <strong>" + ttlMinutes + " 分钟内</strong>输入下方 6 位验证码完成核验：</p>"
+                + "<div style=\"padding:14px 16px;background:#FFF3A1;border:1.5px solid #000000;text-align:center;margin-bottom:14px;\">"
+                + "<div style=\"font-size:12px;font-weight:700;margin-bottom:4px;\">一次性邮箱验证码</div>"
+                + "<div style=\"font-size:28px;font-weight:700;letter-spacing:6px;font-family:'Times New Roman',serif;color:#880000;\">"
+                + escHtml(code) + "</div></div>"
+                + "<table style=\"width:100%;border-collapse:collapse;font-size:13px;border-top:1.5px solid #000000;border-bottom:1.5px solid #000000;\">"
+                + rowHtml("业务类型", purposeLabel)
+                + rowHtml("关联学号", accountId)
+                + rowHtml("绑定邮箱", recipientEmail)
+                + rowHtml("有效期限", ttlMinutes + " 分钟（输错 5 次自动失效）")
+                + "</table>"
+                + "<p style=\"margin:14px 0 0 0;font-size:12px;line-height:1.6;color:#000000;\">"
+                + "安全提示：验证码仅限本次操作使用，切勿转发他人。如非本人发起，请忽略此邮件。</p>"
+                + "</div>"
+                + "<div style=\"padding:10px 20px;background:#f8fafc;border-top:1px solid #000000;font-size:11px;color:#000000;\">"
+                + "郑州大学计算机与人工智能学院 · 校园快递驿站管理系统（发件通道：" + escHtml(cfg.fromAddress()) + " SMTPS）"
+                + "</div></div></body></html>";
+
+        return new MailMessage(recipientEmail, subject, plain, html);
+    }
+
     private static String rowHtml(String key, String value) {
         return "<tr><td style=\"padding:7px 8px;border-bottom:1px dashed #94a3b8;font-weight:700;width:32%;\">"
                 + escHtml(key) + "</td><td style=\"padding:7px 8px;border-bottom:1px dashed #94a3b8;\">"
