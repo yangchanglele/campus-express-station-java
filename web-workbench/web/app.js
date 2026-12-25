@@ -1378,11 +1378,16 @@
     const actions = [];
     if (!student) {
       if (warningPage) {
+        actions.push({ label: '一键邮箱提醒', glyph: 'notice', primary: true, requiresRecord: false, run: openBatchReminderDialog });
+        actions.push({ label: 'QQ邮箱配置', glyph: 'edit', requiresRecord: false, run: openMailConfigDialog });
+        actions.push({ label: '邮件记录', requiresRecord: false, run: openEmailLogDialog });
         actions.push({ label: '导出 CSV', glyph: 'export', requiresRecord: false, run: (getVis) => exportTableCsv('超时预警', columns, getVis()) });
       }
       if (!warningPage) {
         actions.push({ label: '新件入库上架', glyph: 'plus', primary: true, requiresRecord: false, run: openReceiveDialog });
       }
+    } else if (state.page === 'PARCEL') {
+      actions.push({ label: '绑定提醒邮箱', glyph: 'notice', requiresRecord: false, run: openBindOwnEmailDialog });
     }
 
     buildDataTable(container, {
@@ -1405,6 +1410,7 @@
           if (p.delegated) list.push({ label: '撤销委托', run: openRevokeDialog });
         } else if (!student && p.waiting) {
           list.push({ label: '核验出库', kind: 'primary', run: openCheckoutDialog });
+          if (warningPage) list.push({ label: '发邮件', run: openSingleParcelMailDialog });
         }
         list.push({ label: '详情', run: openParcelDetail });
         return list;
@@ -1420,23 +1426,27 @@
     });
 
     if (warningPage) {
+      const ms = snap.mailStatus || {};
+      const eng = ms.engine || {};
+      const sentCnt = (snap.reminders || []).filter((r) => r.status === 'SENT').length;
+      const summaryText = `QQ 邮箱到期提醒：${ms.summary || '1265466664@qq.com (smtp.qq.com:465)'} · 提前 ${ms.leadHours || 2} 小时预警 · 已送达 ${sentCnt} 封 · 异步线程 ${eng.dispatcherState || 'NEW'}（wait/notify 队列 ${eng.queuedNow || 0}/${eng.capacity || 64}）`;
       container.appendChild(el('div', {
         className: 'page-footnote',
-        text: '列出已超时或 2 小时内到期的包裹。费用按刷新时间估算，出库时重新核算。',
+        text: summaryText,
       }));
     }
   }
 
   function renderStudentsPage(container) {
-    const columns = ['学号', '学生姓名', '联系电话', '账号状态'];
+    const columns = ['学号', '学生姓名', '联系电话', '提醒邮箱', '账号状态'];
     const rows = state.snapshot.users
       .filter((u) => u.role === 'STUDENT')
       .map((u) => {
         const st = u.active ? '已启用' : '已停用';
-        const cells = [u.id, u.name, u.phone || '', st];
+        const cells = [u.id, u.name, u.phone || '', u.email || '—', st];
         return { key: u.id, item: u, cells, searchText: cells.join(' ').toLowerCase() };
       });
-    const detail = (u) => showInfoDialog('学生信息', ['学号', u.id, '姓名', u.name, '手机', u.phone || '—', '状态', u.active ? '已启用' : '已停用']);
+    const detail = (u) => showInfoDialog('学生信息', ['学号', u.id, '姓名', u.name, '手机', u.phone || '—', '提醒邮箱', u.email || '—', '状态', u.active ? '已启用' : '已停用']);
     const actions = [{ label: '详情', requiresRecord: true, run: detail }];
     if (isAdmin()) {
       actions.push({ label: '编辑', glyph: 'edit', requiresRecord: true, run: (u) => openStudentDialog(u) });
@@ -1444,9 +1454,9 @@
     }
     buildDataTable(container, {
       pageKey: 'STUDENT',
-      hint: '搜学号、姓名或手机号',
+      hint: '搜学号、姓名、手机号或邮箱',
       columns,
-      statusCol: 3,
+      statusCol: 4,
       options: ['全部状态', '已启用', '已停用'],
       rows,
       actions,
@@ -2168,6 +2178,7 @@
     const idIn = el('input', { id: 'stuId', type: 'text', className: 'text-input', value: create ? '' : current.id, readonly: !create, placeholder: '例如 20250016' });
     const nameIn = el('input', { id: 'stuName', type: 'text', className: 'text-input', value: create ? '' : current.name });
     const phoneIn = el('input', { id: 'stuPhone', type: 'text', className: 'text-input', value: create ? '' : (current.phone || ''), placeholder: '11 位手机号' });
+    const emailIn = el('input', { id: 'stuEmail', type: 'email', className: 'text-input', value: create ? '' : (current.email || ''), placeholder: '例如 1265466664@qq.com' });
     const passIn = el('input', { id: 'stuPass', type: 'password', className: 'text-input', placeholder: create ? '6 至 64 位' : '留空保留原密码' });
     const activeChk = el('input', { type: 'checkbox', checked: create || current.active });
 
@@ -2179,6 +2190,7 @@
         formField({ label: '学号', input: idIn, required: create }),
         formField({ label: '姓名', input: nameIn, required: true }),
         formField({ label: '联系电话（选填）', input: phoneIn }),
+        formField({ label: '提醒邮箱（选填）', input: emailIn }),
         formField({ label: create ? '初始密码' : '重置密码（选填）', input: passIn, required: create }),
         el('label', { className: 'checkbox-row' }, activeChk, el('span', { text: '启用学生账号' })),
       ],
@@ -2186,6 +2198,7 @@
         const id = idIn.value.trim();
         const name = nameIn.value.trim();
         const phone = phoneIn.value.trim();
+        const email = emailIn.value.trim();
         const password = passIn.value;
         if (create) {
           if (!id || id.length > 32 || !/^[A-Za-z0-9_-]+$/.test(id)) {
@@ -2197,16 +2210,186 @@
         }
         if (!name || name.length > 40) { setError('姓名应为 1 至 40 个字符', nameIn); return false; }
         if (phone && !/^[0-9]{11}$/.test(phone)) { setError('请输入 11 位手机号或留空', phoneIn); return false; }
+        if (email && !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email)) {
+          setError('请输入有效邮箱地址或留空', emailIn); return false;
+        }
         if ((create || password.length > 0) && (!password.trim() || password.length < 6 || password.length > 64)) {
           setError('密码须为 6 至 64 位，不能全为空格', passIn); return false;
         }
         close();
         runMutation('正在提交…', () => api('api/students', {
           method: 'POST',
-          body: { id, name, phone, password, active: activeChk.checked, create },
+          body: { id, name, phone, email, password, active: activeChk.checked, create },
         }));
         return false;
       },
+    });
+  }
+
+  function openMailConfigDialog() {
+    const ms = state.snapshot.mailStatus || {};
+    const hostIn = el('input', { type: 'text', className: 'text-input', value: ms.host || 'smtp.qq.com', placeholder: 'smtp.qq.com' });
+    const portIn = el('input', { type: 'number', className: 'text-input', value: String(ms.port || 465), placeholder: '465' });
+    const fromIn = el('input', { type: 'email', className: 'text-input', value: ms.fromAddress || '1265466664@qq.com', placeholder: '1265466664@qq.com' });
+    const passIn = el('input', { type: 'password', className: 'text-input', placeholder: ms.configured ? '已配置授权码（留空保持不变）' : '请输入 16 位 QQ 邮箱 SMTP 授权码' });
+    const leadIn = el('input', { type: 'number', className: 'text-input', value: String(ms.leadHours || 2), placeholder: '默认 2 小时' });
+    const intervalIn = el('input', { type: 'number', className: 'text-input', value: String(ms.scanIntervalSec || 60), placeholder: '默认 60 秒' });
+    const autoChk = el('input', { type: 'checkbox', checked: Boolean(ms.autoEnabled) });
+    const persistChk = el('input', { type: 'checkbox', checked: false });
+    const testChk = el('input', { type: 'checkbox', checked: false });
+    const testToIn = el('input', { type: 'email', className: 'text-input', value: ms.fromAddress || '1265466664@qq.com', placeholder: '测试收件邮箱' });
+
+    openModal({
+      title: 'QQ 邮箱提醒通道配置',
+      primaryText: '保存配置',
+      cancelText: '取消',
+      bodyNodes: [
+        formField({ label: 'SMTP 服务器', input: hostIn, required: true }),
+        formField({ label: 'SMTPS 端口', input: portIn, required: true }),
+        formField({ label: '统一发件 QQ 邮箱', input: fromIn, required: true }),
+        formField({ label: '16 位 QQ 邮箱授权码（选填）', input: passIn }),
+        formField({ label: '提前提醒窗口（小时）', input: leadIn, required: true }),
+        formField({ label: '后台自动巡检周期（秒）', input: intervalIn, required: true }),
+        el('label', { className: 'checkbox-row' }, autoChk, el('span', { text: '开启后台守护线程定时巡检到期包裹' })),
+        el('label', { className: 'checkbox-row' }, persistChk, el('span', { text: '保存到本机用户主目录私有配置（不写入代码库）' })),
+        formField({ label: '测试收件邮箱（选填）', input: testToIn }),
+        el('label', { className: 'checkbox-row' }, testChk, el('span', { text: '保存后立即发送测试邮件验证 SMTPS 通道' })),
+        el('div', { className: 'modal-tip', text: '与 Hub 站统一使用 1265466664@qq.com 经 smtp.qq.com:465 (TLS) 发送。发送走独立异步消费者线程，不阻塞业务请求。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const host = hostIn.value.trim();
+        const port = parseInt(portIn.value.trim(), 10);
+        const fromAddress = fromIn.value.trim();
+        const leadHours = parseInt(leadIn.value.trim(), 10);
+        const scanIntervalSec = parseInt(intervalIn.value.trim(), 10);
+        if (!host) { setError('请填写 SMTP 服务器', hostIn); return false; }
+        if (!Number.isFinite(port) || port < 1 || port > 65535) { setError('端口须为 1 至 65535', portIn); return false; }
+        if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(fromAddress)) { setError('发件 QQ 邮箱格式不正确', fromIn); return false; }
+        if (!Number.isFinite(leadHours) || leadHours < 1 || leadHours > 72) { setError('提前提醒窗口须为 1 至 72 小时', leadIn); return false; }
+        if (!Number.isFinite(scanIntervalSec) || scanIntervalSec < 10 || scanIntervalSec > 3600) { setError('巡检周期须为 10 至 3600 秒', intervalIn); return false; }
+        close();
+        runMutation(testChk.checked ? '正在保存并发送测试邮件…' : '正在保存邮箱配置…', () => api('api/mail/config', {
+          method: 'POST',
+          body: {
+            host, port, username: fromAddress, fromAddress,
+            password: passIn.value.trim(),
+            leadHours, autoEnabled: autoChk.checked, scanIntervalSec,
+            persistLocal: persistChk.checked,
+            sendTest: testChk.checked, testEmail: testToIn.value.trim(),
+          },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openBatchReminderDialog() {
+    const ms = state.snapshot.mailStatus || {};
+    openModal({
+      title: '批量发送到期邮箱提醒',
+      primaryText: '开始扫描并投递',
+      cancelText: '取消',
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('发件通道', ms.summary || '1265466664@qq.com (smtp.qq.com:465)'),
+        detailRow('扫描范围', `全部已超时及 ${ms.leadHours || 2} 小时内即将到期在库包裹`),
+        detailRow('并发机制', 'wait()/notifyAll() 有界生产者-消费者队列 + 异步 SMTPS'),
+        detailRow('去重约束', 'email_reminders.dedupe_key 可空唯一键（同阶段不重复骚扰）'),
+        el('div', {
+          className: 'modal-tip',
+          text: ms.configured
+            ? '确认后将立刻扫描全部待提醒包裹，由后台投递线程从 1265466664@qq.com 异步发送至各同学邮箱并写入审计台账。'
+            : '当前未配置 16 位 QQ 邮箱授权码：请先点“QQ邮箱配置”填入授权码，或继续运行演练查看跳过日志。',
+        }),
+      ],
+      onSubmit({ close }) {
+        close();
+        runMutation('正在经异步线程扫描并投递 QQ 邮箱提醒…', () => api('api/reminders/scan', { method: 'POST', body: {} }));
+        return false;
+      },
+    });
+  }
+
+  function openSingleParcelMailDialog(p) {
+    const stu = state.snapshot.users.find((u) => u.id === p.studentId);
+    const ms = state.snapshot.mailStatus || {};
+    const emailIn = el('input', {
+      type: 'email',
+      className: 'text-input',
+      value: (stu && stu.email) || '',
+      placeholder: '输入收件人 QQ 邮箱，例如 xxx@qq.com',
+    });
+    openModal({
+      title: '单件包裹 QQ 邮箱催取',
+      primaryText: '立即发送',
+      cancelText: '取消',
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('运单 / 货位', `${p.tracking} · ${p.slotId}`),
+        detailRow('收件人', whoOf(p.studentId)),
+        detailRow('免费截止', fullDate(p.deadline)),
+        detailRow('统一发件箱', ms.fromAddress || '1265466664@qq.com'),
+        formField({ label: '目标收件邮箱', input: emailIn, required: true }),
+        el('div', { className: 'modal-tip', text: '邮件将附带货位号、6 位取件码与当前预估滞留费，并由后台投递线程异步发送。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const email = emailIn.value.trim();
+        if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email)) {
+          setError('请输入有效的目标收件邮箱', emailIn); return false;
+        }
+        close();
+        runMutation('正在通过 QQ 邮箱 SMTPS 发送催取提醒…', () => api('api/reminders/send', {
+          method: 'POST',
+          body: { parcelId: p.id, email },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openBindOwnEmailDialog() {
+    const self = state.snapshot.users.find((u) => u.id === state.snapshot.actor.id) || state.snapshot.actor;
+    const emailIn = el('input', {
+      type: 'email',
+      className: 'text-input',
+      value: self.email || '',
+      placeholder: '例如 1265466664@qq.com（留空取消）',
+    });
+    openModal({
+      title: '绑定到期提醒邮箱',
+      primaryText: '保存邮箱',
+      cancelText: '取消',
+      bodyNodes: [
+        detailRow('当前学号', `${self.id} · ${self.name}`),
+        formField({ label: '提醒邮箱（选填）', input: emailIn }),
+        el('div', { className: 'modal-tip', text: '快件即将超过免费保管期或已超期时，驿站会从 1265466664@qq.com 发送提醒到该邮箱。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const email = emailIn.value.trim();
+        if (email && !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email)) {
+          setError('请输入有效邮箱地址或留空', emailIn); return false;
+        }
+        close();
+        runMutation('正在保存提醒邮箱…', () => api('api/me/email', { method: 'POST', body: { email } }));
+        return false;
+      },
+    });
+  }
+
+  function openEmailLogDialog() {
+    const list = state.snapshot.reminders || [];
+    const nodes = list.length === 0
+      ? [el('div', { className: 'modal-tip', text: '暂无 QQ 邮箱到期提醒投递记录。点击“一键邮箱提醒”或行内“发邮件”即可触发。' })]
+      : list.slice(0, 14).map((r) => detailRow(
+          `${fullDate(r.sentAt)} · ${r.tracking}`,
+          `[${r.stageLabel} / ${r.statusLabel}] → ${r.recipientEmail}（${r.detail}）`
+        ));
+    openModal({
+      title: `QQ 邮箱提醒投递记录（共 ${list.length} 条）`,
+      primaryText: '关闭',
+      wide: true,
+      bodyNodes: nodes,
+      onSubmit({ close }) { close(); return false; },
     });
   }
 

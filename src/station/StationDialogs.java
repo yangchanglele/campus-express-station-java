@@ -575,19 +575,166 @@ final class StationDialogs {
         Form f = new Form();
         JTextField id = id(create ? null : current.id(), "例如 20250016"), name = field(create ? "" : current.name(), "");
         JTextField phone = field(create ? "" : current.phone(), "11 位手机号");
+        JTextField email = field(create ? "" : current.email(), "例如 1265466664@qq.com");
         JPasswordField pass = secret(create ? "6 至 64 位" : "留空保留原密码");
         JCheckBox active = new JCheckBox("启用学生账号", create || current.active());
         f.addRow("学号", id); f.addRow("姓名", name); f.addRow("联系电话（选填）", phone);
+        f.addRow("提醒邮箱（选填）", email);
         f.addRow(create ? "初始密码" : "重置密码（选填）", pass); f.addRow("状态", active);
         if (create) f.rule(id, () -> frame.data.users().stream().anyMatch(u -> u.id().equalsIgnoreCase(id.getText().strip()))
                 ? "该学号或账号已存在，请核对学号" : identifier(id, 32, "学号"));
         f.rule(name, () -> name(name, 40, "姓名"));
         f.rule(phone, () -> phone.getText().strip().matches("(?:[0-9]{11})?") ? null : "请输入 11 位手机号或留空");
+        f.rule(email, () -> {
+            String s = email.getText().strip();
+            return s.isEmpty() || s.matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$") ? null : "请输入有效邮箱地址或留空";
+        });
         f.rule(pass, () -> password(pass, !create));
         if (!f.confirm(create ? "新增学生" : "编辑学生", "保存")) return;
-        User u = new User(id.getText(), name.getText(), "STUDENT", phone.getText(), active.isSelected());
+        User u = new User(id.getText(), name.getText(), "STUDENT", phone.getText(), email.getText(), active.isSelected());
         String password = new String(pass.getPassword());
         frame.write(() -> { frame.service.saveStudent(frame.actor, u, password, create); return "学生信息已保存。"; });
+    }
+
+    /** QQ 邮箱发件通道配置窗（统一默认 1265466664@qq.com @ smtp.qq.com:465，支持测试发信）。 */
+    void mailConfig() {
+        MailConfig cur = frame.service.getMailConfig();
+        Form f = new Form(480);
+        JTextField host = field(cur.host(), "smtp.qq.com");
+        JTextField port = field(String.valueOf(cur.port()), "465");
+        JTextField from = field(cur.fromAddress(), MailConfig.DEFAULT_SENDER);
+        JPasswordField auth = secret(cur.isConfigured() ? "已配置授权码（留空保持不变）" : "请输入 16 位 QQ 邮箱 SMTP 授权码");
+        JTextField lead = field(String.valueOf(cur.leadHours()), "1 至 72 小时，默认 2");
+        JTextField interval = field(String.valueOf(cur.scanIntervalSec()), "10 至 3600 秒，默认 60");
+        JCheckBox autoScan = new JCheckBox("开启后台守护线程定时自动巡检到期包裹", cur.autoEnabled());
+        JCheckBox saveLocal = new JCheckBox("同时保存到本机用户主目录私有配置（不写入项目源码）", false);
+        JTextField testTo = field(cur.fromAddress(), "测试收件邮箱，如 1265466664@qq.com");
+        JCheckBox sendTest = new JCheckBox("保存后立即发送一封测试邮件验证通道", false);
+
+        f.addRow("SMTP 服务器", host);
+        f.addRow("SMTPS 端口", port);
+        f.addRow("发件 QQ 邮箱", from);
+        f.addRow("QQ 邮箱授权码（选填）", auth);
+        f.addRow("提前提醒窗口（小时）", lead);
+        f.addRow("巡检周期（秒）", interval);
+        f.addRow("后台巡检", autoScan);
+        f.addRow("本地持久化", saveLocal);
+        f.addRow("测试收件邮箱（选填）", testTo);
+        f.addRow("通道核验", sendTest);
+        f.tip("授权码与 Hub 站通用：QQ 邮箱 → 设置 → 账户 → 开启 POP3/SMTP 服务获取 16 位授权码。密码仅驻留内存或用户主目录，绝不写入仓库。");
+
+        f.rule(host, () -> host.getText().strip().isEmpty() ? "请填写 SMTP 服务器主机" : null);
+        f.rule(port, () -> {
+            String s = port.getText().strip();
+            return s.matches("[0-9]{1,5}") && Integer.parseInt(s) >= 1 && Integer.parseInt(s) <= 65535 ? null : "端口须为 1 至 65535";
+        });
+        f.rule(from, () -> from.getText().strip().matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$") ? null : "请填写有效的发件 QQ 邮箱");
+        f.rule(lead, () -> {
+            String s = lead.getText().strip();
+            return s.matches("[0-9]{1,2}") && Integer.parseInt(s) >= 1 && Integer.parseInt(s) <= 72 ? null : "提前提醒窗口应为 1 至 72 小时";
+        });
+        f.rule(interval, () -> {
+            String s = interval.getText().strip();
+            return s.matches("[0-9]{2,4}") && Integer.parseInt(s) >= 10 && Integer.parseInt(s) <= 3600 ? null : "巡检周期应为 10 至 3600 秒";
+        });
+
+        if (!f.confirm("QQ 邮箱提醒配置", "保存配置")) return;
+        String sender = from.getText().strip();
+        String passText = new String(auth.getPassword()).strip();
+        MailConfig next = new MailConfig(
+                host.getText().strip(), Integer.parseInt(port.getText().strip()),
+                sender, passText, sender, MailConfig.DEFAULT_FROM_NAME,
+                Integer.parseInt(lead.getText().strip()), autoScan.isSelected(),
+                Integer.parseInt(interval.getText().strip()));
+        boolean persist = saveLocal.isSelected();
+        boolean doTest = sendTest.isSelected();
+        String testTarget = testTo.getText().strip();
+        frame.write(() -> {
+            frame.service.updateMailConfig(frame.actor, next, persist);
+            if (doTest) {
+                return "配置已保存。\n" + frame.service.sendTestEmail(frame.actor, testTarget.isEmpty() ? sender : testTarget);
+            }
+            return "QQ 邮箱提醒配置已更新：\n" + frame.service.getMailConfig().maskedSummary();
+        });
+    }
+
+    /** 批量扫描即将超时与已超时包裹，经由 wait/notifyAll 生产者-消费者队列异步发信。 */
+    void triggerExpiryBatch() {
+        MailConfig mc = frame.service.getMailConfig();
+        Form f = new Form(460);
+        f.label("发件通道", mc.maskedSummary());
+        f.label("扫描范围", "全部已超时及 " + mc.leadHours() + " 小时内即将到期在库包裹");
+        f.label("去重机制", "可空唯一键 dedupe_key（同阶段已送达自动跳过）");
+        f.tip(mc.isConfigured()
+                ? "确认后将把待提醒包裹压入有界 wait/notifyAll 队列，由后台投递线程通过 SMTPS 逐封发送并记入审计日志。"
+                : "当前尚未填写 QQ 邮箱 16 位授权码：可先点击“QQ邮箱配置”完成授权，或继续运行演练跳过记录。");
+        if (!f.confirm("批量发送到期邮箱提醒", "开始扫描并发送")) return;
+        frame.write(() -> frame.service.triggerExpiryReminders(frame.actor).summary());
+    }
+
+    /** 单件在库包裹即时人工催取发信弹窗（支持覆盖收件邮箱便于现场演示）。 */
+    void sendParcelMail(Parcel p) {
+        if (!waiting(p)) return;
+        User stu = frame.data.users().stream().filter(u -> u.id().equals(p.studentId())).findFirst().orElse(null);
+        String defaultMail = stu == null ? "" : stu.email();
+        Form f = new Form(460);
+        f.label("运单号 / 货位", p.tracking() + " · " + p.slotId());
+        f.label("收件人", frame.who(p.studentId()));
+        f.label("免费截止", date(p.deadline()));
+        f.label("发件箱", frame.service.getMailConfig().fromAddress());
+        JTextField target = field(defaultMail, "输入收件人 QQ 邮箱，如 xxx@qq.com");
+        f.addRow("目标收件邮箱", target);
+        f.rule(target, () -> target.getText().strip().matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+                ? null : "请填写有效的收件邮箱地址");
+        f.tip("将通过异步投递线程由 " + frame.service.getMailConfig().fromAddress() + " 发送包含货位号、6 位取件码与当前预估费用的提醒邮件。");
+        if (!f.confirm("发送到期催取邮件", "立即发送")) return;
+        String recipient = target.getText().strip();
+        frame.write(() -> {
+            EmailReminder res = frame.service.sendManualParcelReminder(frame.actor, p.id(), recipient);
+            return "运单 " + res.tracking() + " 邮件状态：" + res.statusLabel()
+                    + "\n收件邮箱：" + res.recipientEmail()
+                    + "\n说明：" + res.detail();
+        });
+    }
+
+    /** 学生本人绑定或修改接收到期提醒的 QQ 邮箱。 */
+    void bindOwnEmail() {
+        User self = frame.data.users().stream().filter(u -> u.id().equals(frame.actor.id())).findFirst().orElse(frame.actor);
+        Form f = new Form(440);
+        f.label("当前学号", self.id() + " · " + self.name());
+        JTextField email = field(self.email(), "例如 1265466664@qq.com（留空取消）");
+        f.addRow("提醒邮箱（选填）", email);
+        f.rule(email, () -> {
+            String s = email.getText().strip();
+            return s.isEmpty() || s.matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$") ? null : "请输入有效邮箱地址或留空";
+        });
+        f.tip("包裹即将超出免费保管期或已超时时，驿站将从 1265466664@qq.com 向该邮箱发送提醒。");
+        if (!f.confirm("绑定到期提醒邮箱", "保存邮箱")) return;
+        String next = email.getText().strip();
+        frame.write(() -> {
+            frame.service.updateOwnEmail(frame.actor, next);
+            return next.isEmpty() ? "已清空提醒邮箱。" : "提醒邮箱已更新为：" + next;
+        });
+    }
+
+    /** 邮件提醒审计记录查看窗。 */
+    void emailLog() {
+        Form f = new Form(660);
+        var list = frame.data.reminders();
+        if (list.isEmpty()) {
+            f.tip("尚无 QQ 邮箱到期提醒发送记录。可在超时预警页点击“一键邮箱提醒”或行内“发邮件”按钮发起投递。");
+        } else {
+            int limit = Math.min(12, list.size());
+            for (int i = 0; i < limit; i++) {
+                EmailReminder r = list.get(i);
+                f.label(date(r.sentAt()) + " · " + r.tracking(),
+                        "[" + r.stageLabel() + " / " + r.statusLabel() + "] → " + r.recipientEmail() + "（" + r.detail() + "）");
+            }
+            if (list.size() > limit) {
+                f.tip("共 " + list.size() + " 条邮件投递审计记录，以上展示最近 " + limit + " 条。");
+            }
+        }
+        f.showInfo("QQ 邮箱到期提醒记录");
     }
 
     void slot(Slot current) {

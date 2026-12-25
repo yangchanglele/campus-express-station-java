@@ -13,6 +13,10 @@ javac --release 17 -encoding UTF-8 -cp "lib/*" -d classes-web \
   src/station/FeePolicy.java \
   src/station/StartedDayFee.java \
   src/station/CappedDayFee.java \
+  src/station/MailConfig.java \
+  src/station/MailTransport.java \
+  src/station/QqSmtpTransport.java \
+  src/station/ExpiryReminderEngine.java \
   src/station/Bootstrap.java \
   src/station/StationService.java \
   web-workbench/src/station/WebServer.java

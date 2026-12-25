@@ -25,7 +25,11 @@
 | :---: | :---: |
 | ![三联统计分析](screenshots/analytics.png) | ![双栏核验出库](screenshots/checkout.png) |
 
-更多角色页面（登录页、学生端代取、超时预警、货架/费率维护、操作日志与窄屏适配）见 [全功能界面预览](docs/screenshots.md)。
+| 超时预警 · 一键 QQ 邮箱提醒与异步线程状态 | 移动端 QQ 邮箱实收取件提醒卡（`smtp.qq.com:465`） |
+| :---: | :---: |
+| ![QQ 邮箱提醒台账](screenshots/web/mail_overdue.png) | <img src="screenshots/web/mail_received_mobile.png" alt="移动端 QQ 邮箱实收取件提醒卡" width="230"> |
+
+更多角色页面（登录页、学生端代取、QQ 邮箱配置弹窗、货架/费率维护、操作日志与窄屏适配）见 [全功能界面预览](docs/screenshots.md)。
 
 ---
 
@@ -38,6 +42,7 @@
 - **阶梯计费与防错核销**：`FeePolicy` 通过 `StartedDayFee`（按 24 小时向上取整，带整型溢出保护）与 `CappedDayFee`（封顶天数装饰器）组合扩展；包裹入库时固化当期费率快照，柜台出库采用双栏核验并在事务内二次校验应收金额。
 - **并发一致性防线**：数据库层通过可空唯一列（`live_slot`、`live_code`）与双向 `CHECK` 约束保证在库唯一性与历史记录留存；写事务在 `READ COMMITTED` 下锁定单行协调锁 `station_lock` 串行化选位与核销，读快照在 `REPEATABLE READ` 下免锁并发读取。
 - **非阻塞桌面交互**：Swing 客户端全部数据库读写通过 `SwingWorker` 后台执行并拦截重复点击，同时支持 `< 960px` 窄屏自动切换顶部导航菜单与 RFC-4180 UTF-8 CSV 导出。
+- **QQ 邮箱临期异步提醒**：统一由 `1265466664@qq.com` 经纯 JDK `SSLSocket`（`smtp.qq.com:465` 隐式 TLS / `587` STARTTLS）向临期/超时包裹的收件学生发送 HTML+纯文本双视图提醒卡；后台采用 `ExpiryReminderEngine`（有界 64 容量 `synchronized + while + wait()/notifyAll()` 生产者-消费者管程）+ `email_reminders.dedupe_key` 幂等去重，授权码仅从环境变量（`STATION_SMTP_PASS`）或本地配置文件读取，不入库不进代码。
 
 ---
 
@@ -89,7 +94,7 @@
 
 </details>
 
-- **自动化覆盖**：`StationTest` 88/88 项断言通过（含双线程 `CyclicBarrier` 并发抢位、并发核销及故障注入事务回滚），每次推送由 GitHub Actions 自动验证。
+- **自动化覆盖**：`StationTest` 102/102 项断言通过（含双线程 `CyclicBarrier` 并发抢位/核销、故障注入事务回滚、有界队列 `wait()/notifyAll()` 背压、环回 `127.0.0.1` SMTP 协议实测、幂等去重与 `v1 -> v2` 无损迁移），每次推送由 GitHub Actions 自动验证。
 - **并发压测（1–32 线程）**：32 线程纯读快照吞吐达 **2,662.2 ops/s**，纯写事务在单行协调锁串行化下稳定在均值 **2,379.2 ops/s**（18 组 3,734 笔事务 0 错误）；2–32 线程共 **100 轮** 热点抢位与同单并发核销全部唯一胜出、0 双分配。
 - **云端行锁交棒**：远程 MySQL 8.0 上 6 条并发写事务交棒间隙为 **0.06–0.09 ms**，冲突核销约 `167.3 ms` 快速回滚让锁，2 条只读快照并发穿透写锁期完成读取。
 - **界面异步响应（60 Hz EDT 探针）**：`SwingWorker` 异步化将 EDT 峰值阻塞由同步调用的 **2,081.6 ms** 降至 **3.16 ms**（降幅约 **659 倍**），716 帧采样 100% 落在 `16.67 ms` 帧预算内。
@@ -126,7 +131,7 @@ Run.cmd
 
 ### 2. 运行自动化测试
 
-包含 `StationTest`（88 项核心业务、并发抢位/核销与事务回滚断言）与 `GuiTest`（四角色 Swing 界面全链路回归）。
+包含 `StationTest`（102 项核心业务、并发抢位/核销、异步邮箱提醒与事务回滚断言）与 `GuiTest`（四角色 Swing 界面全链路回归）。
 
 ```bat
 :: Windows
@@ -197,8 +202,8 @@ Cloud.cmd
 
 ```text
 campus-express-station-java/
-├── src/station/                 # 桌面端与共享核心源码（19 个 Java 17 源文件 + 内嵌图片与字体）
-├── test/station/                # StationTest（88 项核心断言）与 GuiTest（Swing 四角色回归）
+├── src/station/                 # 桌面端与共享核心源码（23 个 Java 17 源文件 + 内嵌图片与字体）
+├── test/station/                # StationTest（102 项核心断言）与 GuiTest（Swing 四角色回归）
 ├── web-workbench/               # 复用核心服务的轻量 Web 工作台（WebServer.java + 原生前端 + RunWeb.cmd）
 ├── scripts/                     # macOS / Linux 编译、测试与启动脚本
 ├── lib/                         # 运行期 JAR 依赖及开源许可说明

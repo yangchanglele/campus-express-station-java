@@ -35,6 +35,7 @@ public final class StationTest {
         test.delegation();
         test.contention();
         test.reopen();
+        test.emailReminders();
         System.out.println("PASS  全部通过，共 " + test.checks + " 项断言（H2 内存数据库）");
     }
 
@@ -372,5 +373,183 @@ public final class StationTest {
         int previewCents = cappedSvc.estimateFee(reloaded, capSnap.now());
         int settledCents = cappedSvc.checkout(cappedStaff, "CAP01", reloaded.code(), B, previewCents);
         check(previewCents == 500 && settledCents == 500, "注入自定义 FeePolicy 时界面预估与结算事务保持多态一致");
+        cappedSvc.close();
+    }
+
+    /** 验证 QQ 邮箱到期提醒全链路：配置、邮箱隐私隔离、wait/notifyAll 有界队列、环回 SMTP 协议、去重与故障重试、旧库平滑迁移。 */
+    private void emailReminders() throws Exception {
+        MailConfig def = MailConfig.defaults();
+        check("smtp.qq.com".equals(def.host()) && def.port() == 465 && "1265466664@qq.com".equals(def.fromAddress()),
+                "默认 QQ 邮箱发件通道对齐 Hub 站（1265466664@qq.com @ smtp.qq.com:465）");
+        reject("拒绝非法邮箱格式", () -> service.saveStudent(admin,
+                new User(A, "林同学", "STUDENT", "13800000001", "not-an-email", true), "", false));
+        service.saveStudent(admin, new User(A, "林同学", "STUDENT", "13800000001", "student_a@qq.com", true), "", false);
+        service.updateOwnEmail(helper, "student_b@qq.com");
+        Snapshot ownSnap = service.load(owner);
+        check(ownSnap.users().stream().anyMatch(u -> A.equals(u.id()) && "student_a@qq.com".equals(u.email()))
+                && ownSnap.users().stream().filter(u -> !A.equals(u.id())).allMatch(u -> u.email().isEmpty()),
+                "学生本人可见提醒邮箱，同时严格隐藏他人邮箱地址");
+        reject("学生无权修改 QQ 邮箱 SMTP 配置", () -> service.updateMailConfig(owner, def, false));
+        reject("学生无权触发批量到期邮件提醒", () -> service.triggerExpiryReminders(owner));
+
+        // 1. 验证 wait() / notifyAll() 有界生产者-消费者队列的阻塞背压与有序消费
+        ExpiryReminderEngine.ReminderQueue bounded = new ExpiryReminderEngine.ReminderQueue(2);
+        List<String> consumed = Collections.synchronizedList(new ArrayList<>());
+        Thread producer = new Thread(() -> {
+            try {
+                for (int i = 1; i <= 5; i++) {
+                    Parcel dummy = new Parcel(i, "Q" + i, A, "TEST", "TEST-01", "123456",
+                            LocalDateTime.now(), 2, 100, null, null, null, 0);
+                    var cand = new StationService.ReminderCandidate(dummy, owner, null, null, "DUE_SOON", 0, LocalDateTime.now());
+                    bounded.put(new ExpiryReminderEngine.ReminderTask("admin", cand, "q" + i + "@qq.com", true, null, null));
+                }
+                bounded.close();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        Thread consumer = new Thread(() -> {
+            try {
+                ExpiryReminderEngine.ReminderTask task;
+                while ((task = bounded.take()) != null) {
+                    consumed.add(task.candidate().parcel().tracking());
+                    Thread.sleep(5);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        producer.start();
+        consumer.start();
+        producer.join(5000);
+        consumer.join(5000);
+        check(consumed.equals(List.of("Q1", "Q2", "Q3", "Q4", "Q5")) && bounded.isClosed(),
+                "wait()/notifyAll() 有界队列在容量 2 下完成 5 条任务背压生产与 FIFO 消费");
+
+        // 2. 真实 TCP 环回 ServerSocket 验证 QqSmtpTransport RFC 5321/4954/2045 协议报文
+        List<String> smtpTranscript = Collections.synchronizedList(new ArrayList<>());
+        StringBuilder smtpData = new StringBuilder();
+        try (java.net.ServerSocket mockSmtp = new java.net.ServerSocket(0, 4, java.net.InetAddress.getByName("127.0.0.1"))) {
+            int mockPort = mockSmtp.getLocalPort();
+            Thread serverThread = new Thread(() -> {
+                try (java.net.Socket s = mockSmtp.accept();
+                     var in = new java.io.BufferedReader(new java.io.InputStreamReader(s.getInputStream(), java.nio.charset.StandardCharsets.ISO_8859_1));
+                     var out = new java.io.BufferedWriter(new java.io.OutputStreamWriter(s.getOutputStream(), java.nio.charset.StandardCharsets.ISO_8859_1))) {
+                    out.write("220 mock-qq-smtp.local ESMTP Ready\r\n"); out.flush();
+                    boolean inData = false;
+                    String line;
+                    while ((line = in.readLine()) != null) {
+                        if (inData) {
+                            if (".".equals(line)) {
+                                inData = false;
+                                out.write("250 2.0.0 Ok: queued\r\n"); out.flush();
+                            } else {
+                                smtpData.append(line).append('\n');
+                            }
+                            continue;
+                        }
+                        smtpTranscript.add(line);
+                        if (line.startsWith("EHLO")) {
+                            out.write("250-mock-qq-smtp.local\r\n250 AUTH LOGIN\r\n"); out.flush();
+                        } else if ("AUTH LOGIN".equals(line)) {
+                            out.write("334 VXNlcm5hbWU6\r\n"); out.flush();
+                        } else if (smtpTranscript.size() == 3) {
+                            out.write("334 UGFzc3dvcmQ6\r\n"); out.flush();
+                        } else if (smtpTranscript.size() == 4) {
+                            out.write("235 Authentication successful\r\n"); out.flush();
+                        } else if (line.startsWith("MAIL FROM:") || line.startsWith("RCPT TO:")) {
+                            out.write("250 Ok\r\n"); out.flush();
+                        } else if ("DATA".equals(line)) {
+                            inData = true;
+                            out.write("354 End data with <CR><LF>.<CR><LF>\r\n"); out.flush();
+                        } else if ("QUIT".equals(line)) {
+                            out.write("221 Bye\r\n"); out.flush();
+                            break;
+                        }
+                    }
+                } catch (Exception ignored) {}
+            });
+            serverThread.start();
+            MailConfig loopCfg = new MailConfig("127.0.0.1", mockPort, "1265466664@qq.com", "demo16charauthcd",
+                    "1265466664@qq.com", "郑州大学校园快递驿站", 2, false, 60);
+            QqSmtpTransport loopTransport = new QqSmtpTransport(true);
+            loopTransport.send(loopCfg, QqSmtpTransport.buildTestMessage("student_a@qq.com", loopCfg, LocalDateTime.now()));
+            serverThread.join(5000);
+        }
+        String joinedCmds = String.join("\n", smtpTranscript);
+        String mimePayload = smtpData.toString();
+        check(joinedCmds.contains("AUTH LOGIN")
+                && joinedCmds.contains("MAIL FROM:<1265466664@qq.com>")
+                && joinedCmds.contains("RCPT TO:<student_a@qq.com>")
+                && mimePayload.contains("multipart/alternative")
+                && mimePayload.contains("Content-Transfer-Encoding: base64"),
+                "QqSmtpTransport 实测通过环回 SMTP 握手、AUTH LOGIN 与 UTF-8 MIME 双轨报文投递");
+
+        // 3. 端到端异步提醒引擎测试：即将到期扫描、去重防骚扰、失败可重试与人工单件催取
+        List<MailTransport.MailMessage> sentBox = Collections.synchronizedList(new ArrayList<>());
+        boolean[] failOnce = {true};
+        MailTransport stubTransport = (cfg, msg) -> {
+            if (failOnce[0]) {
+                failOnce[0] = false;
+                throw new java.io.IOException("模拟网络抖动超时");
+            }
+            sentBox.add(msg);
+        };
+        MailConfig testCfg = new MailConfig("smtp.qq.com", 465, "1265466664@qq.com", "mock-auth-code-16",
+                "1265466664@qq.com", "郑州大学校园快递驿站", 2, false, 60);
+        try (StationService mailSvc = new StationService(db, new LeastLoadedZone(), new StartedDayFee(), stubTransport, testCfg)) {
+            User mAdmin = mailSvc.login("admin", "Admin123");
+            // 释放 TEST-01（若占用则用新的可用货位），造一件距免费截止仅剩 1 小时的即将超时件
+            mailSvc.saveSlot(mAdmin, new Slot("MAIL-01", "邮件测试区", "TEST", true), true);
+            Parcel dueParcel = mailSvc.receive(mAdmin, "MAIL-DUE-01", A, "TEST");
+            // TEST 免费期已改为 72h；回拨 71h，使剩余免费期恰为 1 小时（落在 2 小时提醒窗口内）
+            execute("UPDATE parcels SET arrived = DATEADD('HOUR', -71, CURRENT_TIMESTAMP) WHERE tracking='MAIL-DUE-01'");
+
+            // 首次投递：第一条被模拟网络抖动打断（记录 FAILED 且 dedupe_key=NULL），其余正常送达
+            StationService.ReminderBatchReport firstRun = mailSvc.triggerExpiryReminders(mAdmin);
+            check(firstRun.scanned() >= 1 && firstRun.failed() == 1,
+                    "网络异常时异步消费者安全记录 FAILED 且不中断批次，不写入去重键");
+
+            // 二次投递：先前失败的那一件自动重试成功，已成功发过的包裹被 dedupe_key 自动跳过
+            StationService.ReminderBatchReport secondRun = mailSvc.triggerExpiryReminders(mAdmin);
+            check(secondRun.sent() >= 1 && sentBox.stream().anyMatch(m -> "student_a@qq.com".equals(m.to()) && m.subject().contains("MAIL-DUE-01")),
+                    "失败记录可重试送达，收件邮箱、运单号与取件码准确封装进提醒邮件");
+
+            // 三次投递：同阶段不再重复骚扰
+            StationService.ReminderBatchReport thirdRun = mailSvc.triggerExpiryReminders(mAdmin);
+            check(thirdRun.scanned() == 0 && thirdRun.sent() == 0,
+                    "可空唯一键 dedupe_key 拦截同阶段重复提醒，零重复骚扰");
+
+            // 人工单件催取（覆盖临时演示邮箱）
+            EmailReminder manual = mailSvc.sendManualParcelReminder(mAdmin, dueParcel.id(), "demo_target@qq.com");
+            check("SENT".equals(manual.status()) && "MANUAL".equals(manual.stage()) && "demo_target@qq.com".equals(manual.recipientEmail()),
+                    "站员/管理员支持单件人工催取并即时记录审计台账");
+            check(mailSvc.reminderEngineStatus().running(),
+                    "异步提醒引擎保持守护线程存活并暴露真实 JVM Thread.State 可观测快照");
+            String testOk = mailSvc.sendTestEmail(mAdmin, "1265466664@qq.com");
+            check(testOk.contains("1265466664@qq.com"), "测试邮件通道返回明确送达提示");
+        }
+
+        // 4. 旧版 revision=1 数据库平滑无损升级到 revision=2
+        Db legacyDb = new Db("jdbc:h2:mem:legacy_v1;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+        try (Connection c = legacyDb.open(); Statement st = c.createStatement()) {
+            st.execute("CREATE TABLE station_lock(id INT PRIMARY KEY, revision INT NOT NULL)");
+            st.execute("CREATE TABLE users(id VARCHAR(32) PRIMARY KEY, name VARCHAR(40) NOT NULL, role VARCHAR(12) NOT NULL, phone VARCHAR(20) NOT NULL, active BOOLEAN NOT NULL, pwd VARCHAR(160) NOT NULL)");
+            st.execute("CREATE TABLE kinds(id VARCHAR(20) PRIMARY KEY, name VARCHAR(30) NOT NULL UNIQUE, free_hours INT NOT NULL, daily_cents INT NOT NULL, active BOOLEAN NOT NULL)");
+            st.execute("CREATE TABLE slots(id VARCHAR(24) PRIMARY KEY, zone VARCHAR(20) NOT NULL, kind_id VARCHAR(20) NOT NULL, active BOOLEAN NOT NULL)");
+            st.execute("CREATE TABLE parcels(id BIGINT AUTO_INCREMENT PRIMARY KEY, tracking VARCHAR(40) NOT NULL UNIQUE, student_id VARCHAR(32) NOT NULL, kind_id VARCHAR(20) NOT NULL, slot_id VARCHAR(24) NOT NULL, code VARCHAR(12) NOT NULL, arrived DATETIME NOT NULL, free_hours INT NOT NULL, daily_cents INT NOT NULL, delegate_id VARCHAR(32), picked DATETIME, picker_id VARCHAR(32), paid_cents INT NOT NULL DEFAULT 0, live_slot VARCHAR(24) UNIQUE, live_code VARCHAR(12) UNIQUE)");
+            st.execute("CREATE TABLE notices(id BIGINT AUTO_INCREMENT PRIMARY KEY, student_id VARCHAR(32) NOT NULL, body VARCHAR(255) NOT NULL, created DATETIME NOT NULL)");
+            st.execute("CREATE TABLE events(id BIGINT AUTO_INCREMENT PRIMARY KEY, actor_id VARCHAR(32) NOT NULL, action VARCHAR(30) NOT NULL, detail VARCHAR(255) NOT NULL, created DATETIME NOT NULL)");
+            st.execute("INSERT INTO station_lock(id, revision) VALUES(1, 1)");
+            st.execute("INSERT INTO users(id,name,role,phone,active,pwd) VALUES('admin','管理员','ADMIN','',TRUE,'" + Passwords.hash("Admin123") + "')");
+        }
+        Bootstrap.initialize(legacyDb, false);
+        try (StationService migrated = new StationService(legacyDb)) {
+            User ma = migrated.login("admin", "Admin123");
+            Snapshot ms = migrated.load(ma);
+            check(ms.users().size() == 1 && ms.reminders().isEmpty(),
+                    "旧版 revision=1 库启动时自动无损补齐 users.email 列与 email_reminders 表");
+        }
+        service.close();
     }
 }

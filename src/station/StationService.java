@@ -1,5 +1,6 @@
 package station;
 
+import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.math.BigDecimal;
 import java.security.SecureRandom;
@@ -11,24 +12,48 @@ import station.Models.*;
 import static station.Sql.*;
 
 /**
- * 窗口和测试共用的业务入口。权限校验、规则判断与写库在此完成，
+ * 窗口、Web 端和测试共用的业务入口。权限校验、规则判断、写库事务与异步 QQ 邮箱提醒在此收口，
  * 不依赖界面是否隐藏了按钮，也不相信界面上一次加载的库存和费用。
  */
-public final class StationService {
+public final class StationService implements AutoCloseable {
+    /** 到期邮件扫描候选条目（只读快照数据，跨线程安全传递至异步投递队列）。 */
+    public record ReminderCandidate(
+            Parcel parcel, User student, User delegate, Kind kind,
+            String stage, int feeCents, LocalDateTime now) {}
+
+    /** 批量扫描并投递 QQ 邮箱提醒的汇总报告。 */
+    public record ReminderBatchReport(
+            int scanned, int queued, int sent, int failed,
+            int skippedNoEmail, int skippedNoSmtp, String summary) {}
+
     private final Db db;
     private final SlotStrategy allocation;
     private final FeePolicy fees;
+    private final MailTransport mailTransport;
+    private volatile MailConfig mailConfig;
+    private final ExpiryReminderEngine reminderEngine;
     private final SecureRandom random = new SecureRandom();
     private final List<WeakReference<User>> sessions = new ArrayList<>();
 
     public StationService(Db db) {
-        this(db, new LeastLoadedZone(), new StartedDayFee());
+        this(db, new LeastLoadedZone(), new StartedDayFee(), new QqSmtpTransport(), MailConfig.fromEnvironment());
     }
 
     public StationService(Db db, SlotStrategy allocation, FeePolicy fees) {
+        this(db, allocation, fees, new QqSmtpTransport(), MailConfig.fromEnvironment());
+    }
+
+    public StationService(Db db, SlotStrategy allocation, FeePolicy fees,
+                          MailTransport mailTransport, MailConfig mailConfig) {
         this.db = Objects.requireNonNull(db);
         this.allocation = Objects.requireNonNull(allocation);
         this.fees = Objects.requireNonNull(fees);
+        this.mailTransport = Objects.requireNonNull(mailTransport);
+        this.mailConfig = Objects.requireNonNull(mailConfig);
+        this.reminderEngine = new ExpiryReminderEngine(this, this.mailTransport);
+        if (this.mailConfig.autoEnabled() && this.mailConfig.isConfigured()) {
+            this.reminderEngine.start();
+        }
     }
 
     /** 界面预估与柜台结算共用同一策略实例，替换 FeePolicy 时无需改动界面代码。 */
@@ -40,6 +65,15 @@ public final class StationService {
 
     public SlotStrategy slotStrategy() { return allocation; }
     public FeePolicy feePolicy() { return fees; }
+    public MailConfig getMailConfig() { return mailConfig; }
+    public ExpiryReminderEngine.EngineStatus reminderEngineStatus() { return reminderEngine.status(); }
+
+    public void startReminderDaemon() { reminderEngine.start(); }
+
+    @Override
+    public void close() {
+        reminderEngine.close();
+    }
 
     /** 检测数据库连通性并返回实测往返耗时（毫秒）；不可达时返回 -1，保持界面层零 java.sql 导入。 */
     public long pingMs() {
@@ -57,7 +91,7 @@ public final class StationService {
         String loginId = text(id, "账号", 32);
         require(password != null && !password.isBlank(), "请输入密码");
         User user = transaction(false, c -> {
-            User found = first(c, "SELECT id,name,role,phone,active,pwd FROM users WHERE LOWER(id)=LOWER(?)",
+            User found = first(c, "SELECT id,name,role,phone,email,active,pwd FROM users WHERE LOWER(id)=LOWER(?)",
                 r -> Passwords.verify(password, r.getString("pwd")) ? readUser(r) : null, loginId);
             require(found != null, "账号或密码不正确");
             require(found.active(), "账号已停用，请联系管理员");
@@ -98,16 +132,29 @@ public final class StationService {
         invalidateOthers(actor.id(), actor);
     }
 
+    /** 允许已登录用户绑定或更新本人用于接收到期提醒的 QQ/校园邮箱。 */
+    public void updateOwnEmail(User actor, String rawEmail) {
+        String email = validateEmail(rawEmail);
+        as(actor, true, c -> {
+            update(c, "UPDATE users SET email=? WHERE id=?", email, actor.id());
+            log(c, actor, "更新邮箱", actor.id() + " · " + (email.isEmpty() ? "清空提醒邮箱" : email));
+            return null;
+        }, "ADMIN", "STAFF", "STUDENT");
+    }
+
     /** 同一读事务内获取页面快照，避免统计页与列表页来自两次不同的刷新。 */
     public Snapshot load(User actor) {
         return as(actor, false, c -> {
             boolean student = actor.isStudent();
             List<User> users = student
                 ? list(c, """
-                    SELECT id,name,role,CASE WHEN id=? THEN phone ELSE '' END AS phone,active
+                    SELECT id,name,role,
+                           CASE WHEN id=? THEN phone ELSE '' END AS phone,
+                           CASE WHEN id=? THEN email ELSE '' END AS email,
+                           active
                     FROM users WHERE active=TRUE AND role='STUDENT' ORDER BY id
-                    """, StationService::readUser, actor.id())
-                : list(c, "SELECT id,name,role,phone,active FROM users ORDER BY id", StationService::readUser);
+                    """, StationService::readUser, actor.id(), actor.id())
+                : list(c, "SELECT id,name,role,phone,email,active FROM users ORDER BY id", StationService::readUser);
             List<Kind> kinds = list(c, "SELECT * FROM kinds ORDER BY id", StationService::readKind);
             List<Slot> slots = student ? List.of() :
                 list(c, "SELECT * FROM slots ORDER BY zone,id", StationService::readSlot);
@@ -123,7 +170,12 @@ public final class StationService {
                 list(c, "SELECT * FROM events ORDER BY created DESC,id DESC", r ->
                     new Event(r.getLong("id"), r.getString("actor_id"), r.getString("action"),
                               r.getString("detail"), time(r, "created")));
-            return new Snapshot(users, kinds, slots, parcels, notices, events, now());
+            List<EmailReminder> reminders = student
+                ? list(c, "SELECT * FROM email_reminders WHERE student_id=? ORDER BY sent_at DESC,id DESC",
+                       StationService::readEmailReminder, actor.id())
+                : list(c, "SELECT * FROM email_reminders ORDER BY sent_at DESC,id DESC",
+                       StationService::readEmailReminder);
+            return new Snapshot(users, kinds, slots, parcels, notices, events, reminders, now());
         }, "ADMIN", "STAFF", "STUDENT");
     }
 
@@ -133,14 +185,15 @@ public final class StationService {
         String name = text(student.name(), "姓名", 40);
         String phone = trim(student.phone());
         require(phone.isEmpty() || phone.matches("[0-9]{11}"), "手机号应为 11 位数字，未登记时可留空");
+        String email = validateEmail(student.email());
         boolean reset = password != null && !password.isBlank();
         if (create || reset) validatePassword(password);
         as(actor, true, c -> {
             User existing = findUser(c, id);
             if (create) {
                 require(existing == null, "该学号或账号已存在");
-                update(c, "INSERT INTO users(id,name,role,phone,active,pwd) VALUES(?,?,'STUDENT',?,?,?)",
-                       id, name, phone, student.active(), Passwords.hash(password));
+                update(c, "INSERT INTO users(id,name,role,phone,email,active,pwd) VALUES(?,?,'STUDENT',?,?,?,?)",
+                       id, name, phone, email, student.active(), Passwords.hash(password));
             } else {
                 require(existing != null && existing.role().equals("STUDENT"), "找不到要修改的学生");
                 require(existing.id().equals(id), "编辑时请保持原学号");
@@ -148,14 +201,155 @@ public final class StationService {
                     require(!exists(c, "SELECT 1 FROM parcels WHERE picked IS NULL AND (student_id=? OR delegate_id=?)",
                                     id, id), "该生尚有待取包裹或代取委托，请先取件或撤销委托");
                 }
-                update(c, "UPDATE users SET name=?,phone=?,active=? WHERE id=?", name, phone, student.active(), id);
+                update(c, "UPDATE users SET name=?,phone=?,email=?,active=? WHERE id=?",
+                       name, phone, email, student.active(), id);
                 if (reset) update(c, "UPDATE users SET pwd=? WHERE id=?", Passwords.hash(password), id);
             }
             log(c, actor, create ? "新增学生" : "修改学生",
-                id + " · " + name + status(student.active()) + (!create && reset ? " · 已重置密码" : ""));
+                id + " · " + name + (email.isEmpty() ? "" : " · " + email)
+                + status(student.active()) + (!create && reset ? " · 已重置密码" : ""));
             return null;
         }, "ADMIN");
         if (!create && (!student.active() || reset)) invalidateOthers(id, null);
+    }
+
+    /** 更新 QQ 邮箱发件通道配置（默认从 1265466664@qq.com 经 smtp.qq.com:465 发送）。 */
+    public void updateMailConfig(User actor, MailConfig incoming, boolean persistLocal) {
+        Objects.requireNonNull(incoming, "邮箱配置不能为空");
+        validateEmailRequired(incoming.fromAddress(), "发件人邮箱");
+        MailConfig merged = incoming.withPasswordPreserved(this.mailConfig);
+        as(actor, true, c -> {
+            log(c, actor, "邮箱配置", merged.fromAddress() + " · " + merged.host() + ":" + merged.port()
+                    + " · 提前 " + merged.leadHours() + " 小时 · " + (merged.autoEnabled() ? "自动巡检开启" : "手动触发"));
+            return null;
+        }, "ADMIN", "STAFF");
+        this.mailConfig = merged;
+        if (persistLocal) {
+            try {
+                MailConfig.saveUserLocalConfig(merged);
+            } catch (IOException e) {
+                throw new IllegalStateException("邮箱配置已在内存生效，但写入用户主目录私有配置失败：" + e.getMessage(), e);
+            }
+        }
+        if (merged.autoEnabled() && merged.isConfigured()) {
+            reminderEngine.triggerBackgroundScan();
+        }
+    }
+
+    /** 发送测试邮件验证 1265466664@qq.com -> 目标邮箱 SMTPS 链路（在事务外执行慢速网络 I/O）。 */
+    public String sendTestEmail(User actor, String targetEmail) {
+        String to = validateEmailRequired(targetEmail, "测试收件邮箱");
+        verifySessionAndRole(actor, "ADMIN", "STAFF");
+        MailConfig cfg = this.mailConfig;
+        require(cfg.isConfigured(), "请先填写 QQ 邮箱 16 位 SMTP 授权码后再发送测试邮件");
+        MailTransport.MailMessage msg = QqSmtpTransport.buildTestMessage(to, cfg, now());
+        try {
+            mailTransport.send(cfg, msg);
+        } catch (IOException e) {
+            throw new IllegalStateException("测试邮件发送失败：" + e.getMessage(), e);
+        }
+        as(actor, true, c -> {
+            log(c, actor, "测试邮件", cfg.fromAddress() + " → " + to + " · SMTPS 连通");
+            return null;
+        }, "ADMIN", "STAFF");
+        return "测试邮件已由 " + cfg.fromAddress() + " 成功发往 " + to + "，请查收！";
+    }
+
+    /** 触发一轮到期/超时包裹扫描并经由 wait/notifyAll 异步生产者-消费者队列完成 QQ 邮箱投递。 */
+    public ReminderBatchReport triggerExpiryReminders(User actor) {
+        verifySessionAndRole(actor, "ADMIN", "STAFF");
+        MailConfig cfg = this.mailConfig;
+        List<ReminderCandidate> candidates = scanReminderCandidates(cfg.leadHours());
+        return reminderEngine.dispatchCandidatesAndWait(actor.id(), candidates, true, 45);
+    }
+
+    /** 针对单件在库包裹即时发送 QQ 邮箱催取提醒（支持临时指定收件邮箱用于现场演示）。 */
+    public EmailReminder sendManualParcelReminder(User actor, long parcelId, String overrideEmail) {
+        verifySessionAndRole(actor, "ADMIN", "STAFF");
+        String custom = validateEmail(overrideEmail);
+        ReminderCandidate candidate = loadSingleCandidate(parcelId, "MANUAL");
+        String recipient = !custom.isEmpty() ? custom : candidate.student().email();
+        require(!recipient.isEmpty(), "该收件学生尚未登记提醒邮箱，请先在学生管理中补充邮箱或临时填写收件地址");
+        return reminderEngine.dispatchSingleAndWait(actor.id(), candidate, recipient, false, 30);
+    }
+
+    /** 只读事务（REPEATABLE READ）扫描尚未发过同阶段邮件的即将超时或已超时在库包裹。 */
+    List<ReminderCandidate> scanReminderCandidates(int leadHours) {
+        return transaction(false, c -> {
+            LocalDateTime current = now();
+            List<Parcel> waiting = list(c, "SELECT * FROM parcels WHERE picked IS NULL ORDER BY arrived ASC,id ASC",
+                    StationService::readParcel);
+            if (waiting.isEmpty()) return List.of();
+
+            Map<String, User> userMap = new HashMap<>();
+            for (User u : list(c, "SELECT id,name,role,phone,email,active FROM users", StationService::readUser)) {
+                userMap.put(u.id(), u);
+            }
+            Map<String, Kind> kindMap = new HashMap<>();
+            for (Kind k : list(c, "SELECT * FROM kinds", StationService::readKind)) {
+                kindMap.put(k.id(), k);
+            }
+            Set<String> sentKeys = new HashSet<>(list(c,
+                    "SELECT dedupe_key FROM email_reminders WHERE dedupe_key IS NOT NULL",
+                    r -> r.getString(1)));
+
+            List<ReminderCandidate> result = new ArrayList<>();
+            for (Parcel p : waiting) {
+                String stage = null;
+                if (p.overdue(current)) stage = "OVERDUE";
+                else if (p.dueWithin(current, leadHours)) stage = "DUE_SOON";
+                if (stage == null) continue;
+                String dedupeKey = p.id() + ":" + stage;
+                if (sentKeys.contains(dedupeKey)) continue;
+                User student = userMap.get(p.studentId());
+                User delegate = p.delegateId() == null ? null : userMap.get(p.delegateId());
+                Kind kind = kindMap.get(p.kindId());
+                int feeCents = estimateFee(p, current);
+                result.add(new ReminderCandidate(p, student, delegate, kind, stage, feeCents, current));
+            }
+            return List.copyOf(result);
+        });
+    }
+
+    private ReminderCandidate loadSingleCandidate(long parcelId, String stage) {
+        return transaction(false, c -> {
+            LocalDateTime current = now();
+            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcelId);
+            require(p != null, "未找到对应包裹记录");
+            require(p.waiting(), "该包裹已出库，无需发送到期提醒");
+            User student = findUser(c, p.studentId());
+            require(student != null, "未找到收件学生信息");
+            User delegate = p.delegateId() == null ? null : findUser(c, p.delegateId());
+            Kind kind = findKind(c, p.kindId());
+            return new ReminderCandidate(p, student, delegate, kind, stage, estimateFee(p, current), current);
+        });
+    }
+
+    /** 消费者线程完成慢速 SMTPS 网络 I/O 后，以极短写事务落盘邮件审计、站内通知与操作日志。 */
+    EmailReminder recordReminderResult(String actorId, long parcelId, String tracking, String studentId,
+                                       String recipientEmail, String stage, String status,
+                                       String detail, boolean dedupe) {
+        return transaction(true, c -> {
+            LocalDateTime ts = now();
+            String safeDetail = detail == null ? "" : (detail.length() > 240 ? detail.substring(0, 240) : detail);
+            String dedupeKey = (dedupe && "SENT".equals(status)) ? (parcelId + ":" + stage) : null;
+            if (dedupeKey != null && exists(c, "SELECT 1 FROM email_reminders WHERE dedupe_key=?", dedupeKey)) {
+                dedupeKey = null;
+            }
+            String validActor = exists(c, "SELECT 1 FROM users WHERE id=?", actorId) ? actorId : "admin";
+            update(c, """
+                INSERT INTO email_reminders(parcel_id,tracking,student_id,recipient_email,stage,status,detail,sent_at,dedupe_key)
+                VALUES(?,?,?,?,?,?,?,?,?)
+                """, parcelId, tracking, studentId, recipientEmail, stage, status, safeDetail, Timestamp.valueOf(ts), dedupeKey);
+            if ("SENT".equals(status)) {
+                String stageText = "OVERDUE".equals(stage) ? "已超时催取" : "DUE_SOON".equals(stage) ? "即将到期提醒" : "人工催取提醒";
+                notifyStudent(c, studentId, "已向您的邮箱 " + recipientEmail + " 发送包裹 " + tracking + " 的" + stageText + "，请及时领取。");
+                update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES(?,?,?,?)",
+                        validActor, "邮箱提醒", tracking + " · " + recipientEmail + " · " + stageText, Timestamp.valueOf(ts));
+            }
+            return first(c, "SELECT * FROM email_reminders WHERE parcel_id=? ORDER BY id DESC LIMIT 1",
+                    StationService::readEmailReminder, parcelId);
+        });
     }
 
     public void saveKind(User actor, Kind kind, boolean create) {
@@ -316,6 +510,10 @@ public final class StationService {
     @FunctionalInterface
     private interface Work<T> { T perform(Connection connection) throws SQLException; }
 
+    private void verifySessionAndRole(User actor, String... roles) {
+        as(actor, false, c -> null, roles);
+    }
+
     private <T> T as(User actor, boolean write, Work<T> work, String... roles) {
         synchronized (sessions) {
             require(actor != null && sessions.stream().anyMatch(ref -> ref.get() == actor), "请先登录");
@@ -358,7 +556,7 @@ public final class StationService {
     }
 
     private static User findUser(Connection c, String id) throws SQLException {
-        return first(c, "SELECT id,name,role,phone,active FROM users WHERE LOWER(id)=LOWER(?)",
+        return first(c, "SELECT id,name,role,phone,email,active FROM users WHERE LOWER(id)=LOWER(?)",
                      StationService::readUser, id);
     }
 
@@ -382,7 +580,7 @@ public final class StationService {
 
     private static User readUser(ResultSet r) throws SQLException {
         return new User(r.getString("id"), r.getString("name"), r.getString("role"),
-                        r.getString("phone"), r.getBoolean("active"));
+                        r.getString("phone"), r.getString("email"), r.getBoolean("active"));
     }
 
     private static Slot readSlot(ResultSet r) throws SQLException {
@@ -403,6 +601,13 @@ public final class StationService {
 
     private static Notice readNotice(ResultSet r) throws SQLException {
         return new Notice(r.getLong("id"), r.getString("student_id"), r.getString("body"), time(r, "created"));
+    }
+
+    private static EmailReminder readEmailReminder(ResultSet r) throws SQLException {
+        return new EmailReminder(r.getLong("id"), r.getLong("parcel_id"), r.getString("tracking"),
+                                 r.getString("student_id"), r.getString("recipient_email"),
+                                 r.getString("stage"), r.getString("status"),
+                                 r.getString("detail"), time(r, "sent_at"));
     }
 
     private static LocalDateTime time(ResultSet r, String column) throws SQLException {
@@ -433,6 +638,21 @@ public final class StationService {
 
     private static String trackingId(String tracking) {
         return identifier(tracking, "运单号", 40).toUpperCase(Locale.ROOT);
+    }
+
+    private static String validateEmail(String raw) {
+        String value = trim(raw);
+        if (value.isEmpty()) return "";
+        require(value.length() <= 120, "提醒邮箱不能超过 120 个字符");
+        require(value.codePoints().noneMatch(Character::isISOControl), "提醒邮箱不能包含控制字符");
+        require(value.matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$"), "邮箱格式不正确，例如 1265466664@qq.com");
+        return value;
+    }
+
+    private static String validateEmailRequired(String raw, String field) {
+        String value = validateEmail(raw);
+        require(!value.isEmpty(), "请填写" + field);
+        return value;
     }
 
     private static void validatePassword(String password) {

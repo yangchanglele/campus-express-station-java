@@ -77,6 +77,7 @@ public final class StationFrame extends JFrame {
         addWindowListener(new WindowAdapter() {
             @Override public void windowClosed(WindowEvent e) {
                 if (actor != null) service.logout(actor);
+                service.close();
             }
         });
         initOverlay();
@@ -711,19 +712,33 @@ public final class StationFrame extends JFrame {
                 if (p.delegated()) acts.add(new StationTable.RowAction("撤销委托", false, () -> dialogs.revoke(p)));
             } else if (!student() && p.waiting()) {
                 acts.add(new StationTable.RowAction("核验出库", true, () -> dialogs.checkout(p)));
+                if (warning) acts.add(new StationTable.RowAction("发邮件", false, () -> dialogs.sendParcelMail(p)));
             }
             acts.add(new StationTable.RowAction("详情", false, () -> dialogs.parcel(p)));
             return acts;
         });
         t.details(dialogs::parcel);
         if (!student()) {
-            if (warning) t.addAction("导出 CSV", "export", false, false, () -> exportCsv(t, "超时预警"));
+            if (warning) {
+                t.addAction("一键邮箱提醒", "notice", true, false, dialogs::triggerExpiryBatch);
+                t.addAction("QQ邮箱配置", "edit", false, false, dialogs::mailConfig);
+                t.addAction("邮件记录", null, false, false, dialogs::emailLog);
+                t.addAction("导出 CSV", "export", false, false, () -> exportCsv(t, "超时预警"));
+            }
             if (!warning) t.addAction("新件入库上架", "plus", true, false, dialogs::receive);
+        } else if (page == Page.PARCEL) {
+            t.addAction("绑定提醒邮箱", "notice", false, false, dialogs::bindOwnEmail);
         }
         table = t;
         stack.add(t, BorderLayout.CENTER);
         if (warning) {
-            JLabel foot = text("列出已超时或 2 小时内到期的包裹。费用按刷新时间估算，出库时重新核算。", 12.5f, true, INK);
+            MailConfig mc = service.getMailConfig();
+            ExpiryReminderEngine.EngineStatus es = service.reminderEngineStatus();
+            long sentTotal = data.reminders().stream().filter(r -> "SENT".equals(r.status())).count();
+            String statusText = "到期提醒通道：" + mc.maskedSummary()
+                    + " · 提前 " + mc.leadHours() + " 小时预警 · 累计已送达 " + sentTotal + " 封"
+                    + " · 投递线程 " + es.dispatcherState() + "（队列 " + es.queuedNow() + "/" + es.capacity() + "）";
+            JLabel foot = text(statusText, 12.2f, true, INK);
             foot.setBorder(gap(2, 2, 0, 2));
             stack.add(foot, BorderLayout.SOUTH);
         }
@@ -743,12 +758,13 @@ public final class StationFrame extends JFrame {
     }
 
     private StationTable<User> students() {
-        StationTable<User> t = new StationTable<>("搜学号、姓名或手机号",
-                new String[]{"学号", "学生姓名", "联系电话", "账号状态"},
-                new int[]{215, 210, 280, 155}, 3, "全部状态", "已启用", "已停用");
+        StationTable<User> t = new StationTable<>("搜学号、姓名、手机号或邮箱",
+                new String[]{"学号", "学生姓名", "联系电话", "提醒邮箱", "账号状态"},
+                new int[]{145, 130, 155, 285, 120}, 4, "全部状态", "已启用", "已停用");
         for (User u : data.users()) if ("STUDENT".equals(u.role()))
-            t.record(u, "", u.id(), u.name(), u.phone(), state(u.active()));
-        return master(t, u -> dialogs.info("学生信息", "学号", u.id(), "姓名", u.name(), "手机", u.phone(), "状态", state(u.active())), dialogs::student);
+            t.record(u, "", u.id(), u.name(), u.phone(), u.email().isEmpty() ? "—" : u.email(), state(u.active()));
+        return master(t, u -> dialogs.info("学生信息", "学号", u.id(), "姓名", u.name(),
+                "手机", u.phone(), "提醒邮箱", u.email(), "状态", state(u.active())), dialogs::student);
     }
 
     private StationTable<Slot> slots() {

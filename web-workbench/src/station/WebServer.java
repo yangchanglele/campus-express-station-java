@@ -160,7 +160,10 @@ public final class WebServer {
             t.setDaemon(false);
             return t;
         }));
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> server.stop(1)));
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            server.stop(1);
+            app.service.close();
+        }));
         server.start();
         System.out.println("Campus Express WebServer started on http://" + host + ":" + port
                 + " (" + modeLabel + ", engine=" + dbEngine + ")");
@@ -374,6 +377,7 @@ public final class WebServer {
                     str(body.get("name")),
                     "STUDENT",
                     str(body.get("phone")),
+                    str(body.get("email")),
                     boolVal(body.get("active"), true)
                 );
                 String password = str(body.get("password"));
@@ -415,6 +419,85 @@ public final class WebServer {
                 Snapshot snap = svc.load(s.user);
                 sendMutationOk(ex, "快递类型与收费标准已保存。", s.user, snap, svc);
             }
+            case "/api/me/email" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                String email = str(body.get("email")).strip();
+                StationService svc = this.service;
+                svc.updateOwnEmail(s.user, email);
+                Snapshot snap = svc.load(s.user);
+                String msg = email.isEmpty() ? "已清空提醒邮箱。" : "提醒邮箱已更新为：" + email;
+                sendMutationOk(ex, msg, s.user, snap, svc);
+            }
+            case "/api/mail/config" -> {
+                Session s = requireSession(ex);
+                StationService svc = this.service;
+                if ("GET".equals(method)) {
+                    if (!s.user.isAdmin() && !s.user.isStaff()) {
+                        throw new IllegalArgumentException("当前账号无权查看邮箱配置");
+                    }
+                    StringBuilder sb = new StringBuilder();
+                    appendMailStatus(sb, svc);
+                    sendJson(ex, 200, sb.toString());
+                    return;
+                }
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 GET 或 POST")); return; }
+                Map<String, Object> body = readJsonObject(ex);
+                MailConfig cur = svc.getMailConfig();
+                String host = str(body.get("host")).isBlank() ? cur.host() : str(body.get("host")).strip();
+                int port = body.containsKey("port") ? intVal(body.get("port"), "SMTP 端口") : cur.port();
+                String from = str(body.get("fromAddress")).isBlank() ? cur.fromAddress() : str(body.get("fromAddress")).strip();
+                String user = str(body.get("username")).isBlank() ? from : str(body.get("username")).strip();
+                String pass = str(body.get("password")).strip();
+                int lead = body.containsKey("leadHours") ? intVal(body.get("leadHours"), "提前提醒窗口") : cur.leadHours();
+                boolean auto = boolVal(body.get("autoEnabled"), cur.autoEnabled());
+                int interval = body.containsKey("scanIntervalSec") ? intVal(body.get("scanIntervalSec"), "巡检周期") : cur.scanIntervalSec();
+                boolean persist = boolVal(body.get("persistLocal"), false);
+                boolean sendTest = boolVal(body.get("sendTest"), false);
+                String testEmail = str(body.get("testEmail")).strip();
+
+                MailConfig next = new MailConfig(host, port, user, pass, from, MailConfig.DEFAULT_FROM_NAME, lead, auto, interval);
+                svc.updateMailConfig(s.user, next, persist);
+                String msg = "QQ 邮箱提醒配置已更新（" + svc.getMailConfig().maskedSummary() + "）。";
+                if (sendTest) {
+                    msg = svc.sendTestEmail(s.user, testEmail.isEmpty() ? from : testEmail);
+                }
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, msg, s.user, snap, svc);
+            }
+            case "/api/reminders/scan" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                StationService svc = this.service;
+                StationService.ReminderBatchReport report = svc.triggerExpiryReminders(s.user);
+                Snapshot snap = svc.load(s.user);
+                StringBuilder sb = new StringBuilder();
+                sb.append("{\"ok\":true,\"message\":").append(q(report.summary()))
+                  .append(",\"report\":{\"scanned\":").append(report.scanned())
+                  .append(",\"queued\":").append(report.queued())
+                  .append(",\"sent\":").append(report.sent())
+                  .append(",\"failed\":").append(report.failed())
+                  .append(",\"skippedNoEmail\":").append(report.skippedNoEmail())
+                  .append(",\"skippedNoSmtp\":").append(report.skippedNoSmtp())
+                  .append("},\"snapshot\":");
+                appendSnapshot(sb, s.user, snap, svc);
+                sb.append('}');
+                sendJson(ex, 200, sb.toString());
+            }
+            case "/api/reminders/send" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                String overrideEmail = str(body.get("email")).strip();
+                StationService svc = this.service;
+                EmailReminder res = svc.sendManualParcelReminder(s.user, parcelId, overrideEmail);
+                Snapshot snap = svc.load(s.user);
+                String msg = "运单 " + res.tracking() + " 邮件提醒状态：" + res.statusLabel()
+                        + "\n收件邮箱：" + res.recipientEmail() + "\n" + res.detail();
+                sendMutationOk(ex, msg, s.user, snap, svc);
+            }
             case "/api/reset-demo" -> {
                 if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
                 Session s = requireSession(ex);
@@ -441,6 +524,7 @@ public final class WebServer {
                     for (Session existing : sessions.values()) {
                         prevService.logout(existing.user);
                     }
+                    prevService.close();
                     sessions.clear();
                     lastResetMs = System.currentTimeMillis();
                 }
@@ -661,9 +745,56 @@ public final class WebServer {
               .append(",\"detail\":").append(q(e.detail()))
               .append(",\"created\":").append(q(FULL.format(e.created()))).append('}');
         }
-        sb.append("],\"analytics\":");
+        sb.append("],\"reminders\":[");
+        for (int i = 0; i < data.reminders().size(); i++) {
+            if (i > 0) sb.append(',');
+            EmailReminder r = data.reminders().get(i);
+            sb.append("{\"id\":").append(r.id())
+              .append(",\"parcelId\":").append(r.parcelId())
+              .append(",\"tracking\":").append(q(r.tracking()))
+              .append(",\"studentId\":").append(q(r.studentId()))
+              .append(",\"recipientEmail\":").append(q(r.recipientEmail()))
+              .append(",\"stage\":").append(q(r.stage()))
+              .append(",\"stageLabel\":").append(q(r.stageLabel()))
+              .append(",\"status\":").append(q(r.status()))
+              .append(",\"statusLabel\":").append(q(r.statusLabel()))
+              .append(",\"detail\":").append(q(r.detail()))
+              .append(",\"sentAt\":").append(q(FULL.format(r.sentAt()))).append('}');
+        }
+        sb.append("],\"mailStatus\":");
+        if (isStudent) {
+            sb.append("{\"fromAddress\":").append(q(svc.getMailConfig().fromAddress()))
+              .append(",\"leadHours\":").append(svc.getMailConfig().leadHours()).append('}');
+        } else {
+            appendMailStatus(sb, svc);
+        }
+        sb.append(",\"analytics\":");
         appendAnalytics(sb, data, isStudent);
         sb.append('}');
+    }
+
+    private static void appendMailStatus(StringBuilder sb, StationService svc) {
+        MailConfig cfg = svc.getMailConfig();
+        ExpiryReminderEngine.EngineStatus st = svc.reminderEngineStatus();
+        sb.append("{\"configured\":").append(cfg.isConfigured())
+          .append(",\"host\":").append(q(cfg.host()))
+          .append(",\"port\":").append(cfg.port())
+          .append(",\"username\":").append(q(cfg.username()))
+          .append(",\"fromAddress\":").append(q(cfg.fromAddress()))
+          .append(",\"leadHours\":").append(cfg.leadHours())
+          .append(",\"autoEnabled\":").append(cfg.autoEnabled())
+          .append(",\"scanIntervalSec\":").append(cfg.scanIntervalSec())
+          .append(",\"summary\":").append(q(cfg.maskedSummary()))
+          .append(",\"engine\":{\"running\":").append(st.running())
+          .append(",\"scannerState\":").append(q(st.scannerState()))
+          .append(",\"dispatcherState\":").append(q(st.dispatcherState()))
+          .append(",\"queuedNow\":").append(st.queuedNow())
+          .append(",\"capacity\":").append(st.capacity())
+          .append(",\"totalEnqueued\":").append(st.totalEnqueued())
+          .append(",\"totalSent\":").append(st.totalSent())
+          .append(",\"totalFailed\":").append(st.totalFailed())
+          .append(",\"totalSkipped\":").append(st.totalSkipped())
+          .append("}}");
     }
 
     private void appendAnalytics(StringBuilder sb, Snapshot data, boolean isStudent) {
@@ -735,6 +866,7 @@ public final class WebServer {
           .append(",\"role\":").append(q(u.role()))
           .append(",\"roleLabel\":").append(q(u.roleLabel()))
           .append(",\"phone\":").append(q(u.phone()))
+          .append(",\"email\":").append(q(u.email()))
           .append(",\"active\":").append(u.active()).append('}');
     }
 
