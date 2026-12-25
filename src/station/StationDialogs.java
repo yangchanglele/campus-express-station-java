@@ -9,6 +9,7 @@ import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -393,39 +394,204 @@ final class StationDialogs {
     }
 
     void receive() {
+        receive(false);
+    }
+
+    private void receive(boolean defaultContinue) {
         Form f = new Form();
         JTextField tracking = field("", "例如 SF123456789 或 XY20261218");
-        JTextField student = field("", "例如 20250001");
+        JTextField student = field("", "输入学号或姓名（如 20250001 或 林一帆）");
         JComboBox<Choice> types = choices("NORMAL", true);
         if (types.getItemCount() == 0) { frame.warn("请先启用至少一种快递类型"); return; }
-        f.addRow("运单号", tracking); f.addRow("收件学号", student); f.addRow("快递类型", types);
+        JLabel matchHint = text("输入学号或姓名自动匹配收件同学", 12f, true, NAVY);
+        JCheckBox keepOpen = new JCheckBox("入库成功后继续录入下一件（高峰连录）", defaultContinue);
+
+        f.addRow("运单号", tracking);
+        f.addRow("收件学生", student);
+        f.line(matchHint, 3, 2);
+        f.addRow("快递类型", types);
+        f.addRow("连录模式", keepOpen);
+
+        Runnable refreshStudent = () -> {
+            User matched = resolveStudentInput(student.getText());
+            if (student.getText().isBlank()) {
+                matchHint.setForeground(NAVY);
+                matchHint.setText("输入学号或姓名自动匹配收件同学");
+            } else if (matched != null) {
+                matchHint.setForeground(FOREST);
+                matchHint.setText("已匹配：" + matched.name() + "（" + matched.id() + "）"
+                        + (matched.email().isEmpty() ? " · 未绑邮箱" : " · 已绑邮箱"));
+            } else {
+                List<User> hits = searchActiveStudents(student.getText(), 3);
+                if (hits.isEmpty()) {
+                    matchHint.setForeground(ALERT_RED);
+                    matchHint.setText("未找到匹配的活跃学生账号");
+                } else {
+                    matchHint.setForeground(NAVY);
+                    StringBuilder sb = new StringBuilder("候选：");
+                    for (int i = 0; i < hits.size(); i++) {
+                        if (i > 0) sb.append(" / ");
+                        sb.append(hits.get(i).name()).append('(').append(hits.get(i).id()).append(')');
+                    }
+                    matchHint.setText(sb.toString());
+                }
+            }
+        };
+        DocumentListener stuWatch = new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) { refreshStudent.run(); }
+            public void removeUpdate(DocumentEvent e) { refreshStudent.run(); }
+            public void changedUpdate(DocumentEvent e) { refreshStudent.run(); }
+        };
+        student.getDocument().addDocumentListener(stuWatch);
+
         f.rule(tracking, () -> {
             String problem = identifier(tracking, 40, "运单号");
             if (problem != null) return problem;
             return frame.data.parcels().stream().anyMatch(p -> p.tracking().equalsIgnoreCase(tracking.getText().strip()))
                     ? "此运单号已登记，请核对包裹" : null;
         });
-        f.rule(student, () -> studentById(student.getText()) == null ? "请填写已启用的收件学生学号" : null);
+        f.rule(student, () -> resolveStudentInput(student.getText()) == null ? "请填写准确的活跃学生学号或唯一姓名" : null);
 
         JLabel rate = text("", 13f, true, INK);
         rate.setOpaque(true);
         rate.setBackground(ICE);
         rate.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(Color.BLACK, 1), gap(7, 10, 7, 10)));
-        Runnable refreshRate = () -> frame.data.kinds().stream()
-                .filter(k -> k.id().equals(((Choice) types.getSelectedItem()).key())).findFirst()
-                .ifPresent(k -> rate.setText("免费 " + k.freeHours() + " 小时，超时每天 " + yuan(k.dailyCents())));
+        Runnable refreshRate = () -> {
+            String selId = ((Choice) types.getSelectedItem()).key();
+            long totalSlots = frame.data.slots().stream().filter(s -> s.active() && s.kindId().equals(selId)).count();
+            long busySlots = frame.data.parcels().stream().filter(p -> p.waiting() && p.kindId().equals(selId)).count();
+            long freeSlots = Math.max(0, totalSlots - busySlots);
+            frame.data.kinds().stream().filter(k -> k.id().equals(selId)).findFirst().ifPresent(k ->
+                    rate.setText("免费 " + k.freeHours() + " 小时 · 超期 " + yuan(k.dailyCents()) + "/天 · 当前空闲货位 " + freeSlots + "/" + totalSlots));
+        };
         types.addActionListener(e -> refreshRate.run());
         refreshRate.run();
         f.line(rate, 8, 0);
-        f.tip("系统将优先选择当前较空闲货区的可用货位，入库后自动向收件人发送取件通知。");
+        f.tip("系统按最小负载策略自动选区并生成 6 位取件码，入库后同步发送站内取件通知。");
         if (!f.confirm("入库上架", "确认入库")) return;
-        String number = tracking.getText(), owner = student.getText(), type = ((Choice) types.getSelectedItem()).key();
-        frame.write(() -> {
+
+        User targetStu = resolveStudentInput(student.getText());
+        String number = tracking.getText().strip();
+        String owner = targetStu != null ? targetStu.id() : student.getText().strip();
+        String type = ((Choice) types.getSelectedItem()).key();
+        boolean cont = keepOpen.isSelected();
+        frame.writeThen(() -> {
             Parcel saved = frame.service.receive(frame.actor, number, owner, type);
             return "运单  " + saved.tracking() + "  已入库\n货位  " + saved.slotId() + "       取件码  " + saved.code()
                     + "\n免费截止  " + date(saved.deadline()) + "\n已向 " + saved.studentId() + " 发送站内通知。";
+        }, cont ? () -> receive(true) : null);
+    }
+
+    /** 柜台极速核销入口（Ctrl+K）：按 6 位取件码或运单号直达双栏核验出库窗。 */
+    void quickCheckout() {
+        Form f = new Form(440);
+        JTextField query = field("", "输入学生报出的 6 位取件码或扫码运单号");
+        f.addRow("取件码 / 运单号", query);
+        f.rule(query, () -> query.getText().strip().isEmpty() ? "请输入 6 位取件码或运单号" : null);
+        f.tip("支持 6 位在库有效取件码（命中唯一索引）或运单号秒级定位包裹，定位后进入双栏核验出库确认。");
+        if (!f.confirm("取件码快捷核销", "查找并核验")) return;
+        String q = query.getText().strip();
+        frame.job("正在检索在库包裹…",
+                () -> frame.service.lookupWaitingParcel(frame.actor, q),
+                this::checkout,
+                frame::warn);
+    }
+
+    /** 学生专属电子取件凭证卡：大字号展示货位号、6 位取件码与一键复制文本。 */
+    void pickupVoucher(Parcel p) {
+        if (!waiting(p)) return;
+        Form f = new Form(460);
+        f.label("运单号", p.tracking());
+        f.label("收件人", frame.who(p.studentId()));
+        if (p.delegateId() != null) f.label("当前代取人", frame.who(p.delegateId()));
+        f.line(yellowHighlight("货位 " + p.slotId() + "  ·  取件码", p.code(), true), 8, 4);
+        f.label("免费截止", date(p.deadline()));
+        f.label("当前预估费用", yuan(frame.fee(p)) + "（" + p.statusLabel(frame.data.now()) + "）");
+        String copyText = "【郑州大学校园快递驿站取件凭证】运单 " + p.tracking()
+                + "｜货位 " + p.slotId() + "｜取件码 " + p.code()
+                + "｜免费截止 " + date(p.deadline());
+        JButton copyBtn = button("复制凭证发给同学", null, false, () -> {
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
+                    new java.awt.datatransfer.StringSelection(copyText), null);
+            frame.info("取件凭证已复制到剪贴板：\n" + copyText);
         });
+        f.line(copyBtn, 8, 2);
+        f.tip("前往驿站取件时请向值班站员出示上方 6 位取件码与本人学生证。");
+        f.showInfo("电子取件凭证");
+    }
+
+    /** 站员/管理员柜台移库换位窗。 */
+    void relocate(Parcel p) {
+        if (!waiting(p)) return;
+        List<Slot> freeSlots = frame.data.slots().stream()
+                .filter(s -> s.active() && s.kindId().equals(p.kindId())
+                        && !s.id().equals(p.slotId())
+                        && frame.data.parcels().stream().noneMatch(x -> x.waiting() && s.id().equals(x.slotId())))
+                .toList();
+        if (freeSlots.isEmpty()) {
+            frame.warn("当前没有同类型（" + frame.kind(p.kindId()) + "）的其它空闲货位可供移库。");
+            return;
+        }
+        Form f = new Form(460);
+        f.label("运单号 / 收件人", p.tracking() + " · " + frame.who(p.studentId()));
+        f.label("当前货位 / 类型", p.slotId() + " · " + frame.kind(p.kindId()));
+        JComboBox<Choice> slotBox = new JComboBox<>();
+        slotBox.setFont(font(13.5f, true));
+        slotBox.setForeground(INK);
+        slotBox.setBackground(WHITE);
+        slotBox.putClientProperty("FlatLaf.style", Map.of(
+                "arc", 0, "borderWidth", 1.25f, "borderColor", Color.BLACK, "focusedBorderColor", CRIMSON));
+        for (Slot s : freeSlots) slotBox.addItem(new Choice(s.id(), s.id() + "（" + s.zone() + " · 空闲）"));
+        JTextField reason = field("货架整理调位", "移库原因（选填，最多 80 字）");
+        f.addRow("目标空闲货位", slotBox);
+        f.addRow("移库原因", reason);
+        f.rule(reason, () -> reason.getText().strip().length() > 80 ? "移库原因不能超过 80 个字符" : null);
+        f.tip("确认后将在排他行锁下原子变更货位，并自动向收件人及代取人发送站内换位通知（原 6 位取件码不变）。");
+        if (!f.confirm("移库换位", "确认换位")) return;
+        String targetSlot = ((Choice) slotBox.getSelectedItem()).key();
+        String r = reason.getText().strip();
+        frame.write(() -> {
+            Parcel moved = frame.service.relocateParcel(frame.actor, p.id(), targetSlot, r);
+            return "运单 " + moved.tracking() + " 已移库至货位 " + moved.slotId() + "，已通知收件学生。";
+        });
+    }
+
+    /** 受托人主动退回代取委托（自动轮换取件码防旧截屏冒领）。 */
+    void declineDelegation(Parcel p) {
+        if (!waiting(p)) return;
+        Form f = new Form(440);
+        f.label("运单号", p.tracking());
+        f.label("委托同学", frame.who(p.studentId()));
+        f.label("所在货位", p.slotId());
+        f.tip("退回后您将不再拥有该包裹的代取权限，系统会立即轮换新的 6 位取件码并通知原收件同学自行领取或改派。");
+        if (!f.confirm("退回代取委托", "确认退回")) return;
+        frame.write(() -> {
+            frame.service.declineDelegation(frame.actor, p.id());
+            return "已退回运单 " + p.tracking() + " 的代取委托，原取件码已作废并已通知收件人。";
+        });
+    }
+
+    private User resolveStudentInput(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String q = raw.strip();
+        User byId = studentById(q);
+        if (byId != null) return byId;
+        List<User> byName = frame.data.users().stream()
+                .filter(u -> u.active() && u.isStudent() && u.name().equalsIgnoreCase(q))
+                .toList();
+        return byName.size() == 1 ? byName.get(0) : null;
+    }
+
+    private List<User> searchActiveStudents(String raw, int limit) {
+        String q = raw == null ? "" : raw.strip().toLowerCase(java.util.Locale.ROOT);
+        if (q.isEmpty()) return List.of();
+        return frame.data.users().stream()
+                .filter(u -> u.active() && u.isStudent()
+                        && (u.id().toLowerCase(java.util.Locale.ROOT).contains(q)
+                        || u.name().toLowerCase(java.util.Locale.ROOT).contains(q)))
+                .limit(limit)
+                .toList();
     }
 
     private boolean waiting(Parcel p) {
@@ -473,7 +639,21 @@ final class StationDialogs {
         right.add(columnTag("取件人信息核验"));
         right.add(Box.createVerticalStrut(10));
         right.add(labeledInput("实际取件人学号", picker));
-        right.add(Box.createVerticalStrut(12));
+        JPanel quickFill = panel(new FlowLayout(FlowLayout.LEADING, 6, 0));
+        quickFill.setAlignmentX(Component.LEFT_ALIGNMENT);
+        quickFill.add(linkButton("填入本人(" + p.studentId() + ")", true, () -> {
+            picker.setText(p.studentId());
+            code.requestFocusInWindow();
+        }));
+        if (p.delegateId() != null) {
+            quickFill.add(linkButton("填入代取人(" + p.delegateId() + ")", true, () -> {
+                picker.setText(p.delegateId());
+                code.requestFocusInWindow();
+            }));
+        }
+        right.add(Box.createVerticalStrut(4));
+        right.add(quickFill);
+        right.add(Box.createVerticalStrut(10));
         right.add(labeledInput("6 位有效取件码", code));
         right.add(Box.createVerticalStrut(14));
         JPanel tip = tipBox("请当面核对取件人学生证学号及应收费用。确认出库后，系统将自动完成核销、登记实收金额并释放对应货位（费用由现场收取，暂不支持线上支付）。", 290);
@@ -532,19 +712,51 @@ final class StationDialogs {
         if (!waiting(p)) return;
         Form f = new Form();
         f.label("运单号", p.tracking());
-        JTextField student = field("", "例如 20250002");
+        JTextField student = field("", "输入代取同学的学号或姓名（如 20250002）");
+        JLabel matchHint = text("支持按学号或姓名搜索同校活跃同学（仅展示姓名与学号）", 12f, true, NAVY);
         if (p.delegateId() != null) f.label("原代取人", frame.who(p.delegateId()));
-        f.addRow("代取人学号", student);
+        f.addRow("代取同学", student);
+        f.line(matchHint, 3, 2);
+        DocumentListener watch = new DocumentListener() {
+            void sync() {
+                User m = resolveStudentInput(student.getText());
+                if (student.getText().isBlank()) {
+                    matchHint.setForeground(NAVY);
+                    matchHint.setText("支持按学号或姓名搜索同校活跃同学（仅展示姓名与学号）");
+                } else if (m != null && !m.id().equals(frame.actor.id())) {
+                    matchHint.setForeground(FOREST);
+                    matchHint.setText("已匹配：" + m.name() + "（" + m.id() + "）");
+                } else {
+                    List<User> hits = searchActiveStudents(student.getText(), 3).stream()
+                            .filter(u -> !u.id().equals(frame.actor.id())).toList();
+                    if (hits.isEmpty()) {
+                        matchHint.setForeground(ALERT_RED);
+                        matchHint.setText("未找到匹配的其他活跃同学");
+                    } else {
+                        matchHint.setForeground(NAVY);
+                        StringBuilder sb = new StringBuilder("候选：");
+                        for (int i = 0; i < hits.size(); i++) {
+                            if (i > 0) sb.append(" / ");
+                            sb.append(hits.get(i).name()).append('(').append(hits.get(i).id()).append(')');
+                        }
+                        matchHint.setText(sb.toString());
+                    }
+                }
+            }
+            public void insertUpdate(DocumentEvent e) { sync(); }
+            public void removeUpdate(DocumentEvent e) { sync(); }
+            public void changedUpdate(DocumentEvent e) { sync(); }
+        };
+        student.getDocument().addDocumentListener(watch);
         f.rule(student, () -> {
-            User target = studentById(student.getText());
-            if (target == null || target.id().equals(frame.actor.id())) return "请填写另一名已启用学生的学号";
+            User target = resolveStudentInput(student.getText());
+            if (target == null || target.id().equals(frame.actor.id())) return "请填写另一名已启用学生的学号或唯一姓名";
             return target.id().equals(p.delegateId()) ? "该同学已是当前代取人，请核对学号" : null;
         });
         f.tip("请在下一步核对姓名。代取人将收到包含取件码的站内通知，变更委托时原取件码失效。");
         while (f.confirm("委托代取", "核对姓名")) {
-            String id = student.getText().strip();
-            User target = studentById(id);
-            if (target == null || target.id().equals(frame.actor.id())) { frame.warn("请填写另一名有效学生的学号。"); continue; }
+            User target = resolveStudentInput(student.getText());
+            if (target == null || target.id().equals(frame.actor.id())) { frame.warn("请填写另一名有效学生的学号或姓名。"); continue; }
             Form review = new Form();
             review.label("运单号", p.tracking());
             review.highlight("授权给", value(frame.who(target.id()), review.width - 115));
@@ -697,24 +909,138 @@ final class StationDialogs {
         });
     }
 
-    /** 学生本人绑定或修改接收到期提醒的 QQ 邮箱。 */
-    void bindOwnEmail() {
+    /** 统一自助个人资料维护窗（手机号 + 提醒邮箱）。 */
+    void profile() {
         User self = frame.data.users().stream().filter(u -> u.id().equals(frame.actor.id())).findFirst().orElse(frame.actor);
-        Form f = new Form(440);
-        f.label("当前学号", self.id() + " · " + self.name());
-        JTextField email = field(self.email(), "例如 1265466664@qq.com（留空取消）");
+        Form f = new Form(460);
+        f.label("账号 / 角色", self.id() + " · " + self.name() + "（" + self.roleLabel() + "）");
+        JTextField phone = field(self.phone(), "11 位手机号，可留空");
+        JTextField email = field(self.email(), "例如 1265466664@qq.com（用于临期提醒与找回密码）");
+        f.addRow("联系电话（选填）", phone);
         f.addRow("提醒邮箱（选填）", email);
+        f.rule(phone, () -> phone.getText().strip().matches("(?:[0-9]{11})?") ? null : "手机号须为 11 位数字或留空");
         f.rule(email, () -> {
             String s = email.getText().strip();
             return s.isEmpty() || s.matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$") ? null : "请输入有效邮箱地址或留空";
         });
-        f.tip("包裹即将超出免费保管期或已超时时，驿站将从 1265466664@qq.com 向该邮箱发送提醒。");
-        if (!f.confirm("绑定到期提醒邮箱", "保存邮箱")) return;
-        String next = email.getText().strip();
+        f.tip("绑定提醒邮箱后，包裹临期或超期时将由 1265466664@qq.com 自动发信提醒；学生账号还可通过该邮箱自助找回密码。");
+        if (!f.confirm("个人资料与提醒设置", "保存资料")) return;
+        String nextPhone = phone.getText().strip(), nextEmail = email.getText().strip();
         frame.write(() -> {
-            frame.service.updateOwnEmail(frame.actor, next);
-            return next.isEmpty() ? "已清空提醒邮箱。" : "提醒邮箱已更新为：" + next;
+            frame.service.updateOwnProfile(frame.actor, nextPhone, nextEmail);
+            return "个人资料已更新。";
         });
+    }
+
+    /** 管理员专属：新增或编辑值班站员账号。 */
+    void staffAccount(User current) {
+        boolean create = current == null;
+        Form f = new Form(460);
+        JTextField id = id(create ? null : current.id(), "站员工号，如 staff02");
+        JTextField name = field(create ? "" : current.name(), "值班站员姓名");
+        JTextField phone = field(create ? "" : current.phone(), "11 位手机号");
+        JTextField email = field(create ? "" : current.email(), "工作邮箱（选填）");
+        JPasswordField pass = secret(create ? "6 至 64 位初始口令" : "留空保留原密码");
+        JCheckBox active = new JCheckBox("启用站员账号（停用后立即踢出在线会话）", create || current.active());
+        f.addRow("站员工号", id);
+        f.addRow("姓名", name);
+        f.addRow("联系电话（选填）", phone);
+        f.addRow("联系邮箱（选填）", email);
+        f.addRow(create ? "初始密码" : "重置密码（选填）", pass);
+        f.addRow("状态", active);
+        if (create) f.rule(id, () -> frame.data.users().stream().anyMatch(u -> u.id().equalsIgnoreCase(id.getText().strip()))
+                ? "该工号或账号已存在" : identifier(id, 32, "站员工号"));
+        f.rule(name, () -> name(name, 40, "站员姓名"));
+        f.rule(phone, () -> phone.getText().strip().matches("(?:[0-9]{11})?") ? null : "请输入 11 位手机号或留空");
+        f.rule(email, () -> {
+            String s = email.getText().strip();
+            return s.isEmpty() || s.matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$") ? null : "请输入有效邮箱地址或留空";
+        });
+        f.rule(pass, () -> password(pass, !create));
+        f.tip("站员可办理包裹入库、取件码核销、移库换位、催取发信与站内公告，无权修改系统 SMTP 授权码与货架费率规则。");
+        if (!f.confirm(create ? "新增站员账号" : "编辑站员账号", "保存")) return;
+        User u = new User(id.getText(), name.getText(), "STAFF", phone.getText(), email.getText(), active.isSelected());
+        String password = new String(pass.getPassword());
+        frame.write(() -> { frame.service.saveStaff(frame.actor, u, password, create); return "站员账号已保存。"; });
+    }
+
+    /** 管理员专属：按前缀和起止编号批量开设整排货位。 */
+    void batchSlots() {
+        Form f = new Form(460);
+        JTextField prefix = field("E", "前缀，如 E（将生成 E-01、E-02…）");
+        JTextField zone = field("E 区", "分区名称，如 E 区");
+        JComboBox<Choice> types = choices("NORMAL", true);
+        if (types.getItemCount() == 0) { frame.warn("请先启用至少一种快递类型"); return; }
+        JTextField startNo = field("1", "起始编号（1–999）");
+        JTextField count = field("8", "批量数量（1–50）");
+        f.addRow("货位前缀", prefix);
+        f.addRow("所属分区", zone);
+        f.addRow("适用类型", types);
+        f.addRow("起始编号", startNo);
+        f.addRow("新增数量", count);
+        f.rule(prefix, () -> prefix.getText().strip().matches("[\\p{IsHan}A-Za-z0-9_]{1,10}") ? null : "前缀仅支持 1–10 位汉字/字母/数字/下划线");
+        f.rule(zone, () -> name(zone, 20, "分区"));
+        f.rule(startNo, () -> {
+            String s = startNo.getText().strip();
+            return s.matches("[0-9]{1,3}") && Integer.parseInt(s) >= 1 ? null : "起始编号须为 1 至 999 整数";
+        });
+        f.rule(count, () -> {
+            String s = count.getText().strip();
+            return s.matches("[0-9]{1,2}") && Integer.parseInt(s) >= 1 && Integer.parseInt(s) <= 50 ? null : "单次数量须为 1 至 50 整数";
+        });
+        f.tip("单事务原子生成整排货位；若其中任意编号已存在，系统将整批回滚并提示调整。");
+        if (!f.confirm("批量新增货位", "批量生成")) return;
+        String pre = prefix.getText().strip(), zn = zone.getText().strip(), kindId = ((Choice) types.getSelectedItem()).key();
+        int st = Integer.parseInt(startNo.getText().strip()), cnt = Integer.parseInt(count.getText().strip());
+        frame.write(() -> {
+            int created = frame.service.batchCreateSlots(frame.actor, pre, zn, kindId, st, cnt);
+            return "已成功在 " + zn + " 批量新增 " + created + " 个可用货位。";
+        });
+    }
+
+    /** 管理员/站员发布全站公告或定向站内通知。 */
+    void publishNotice() {
+        Form f = new Form(480);
+        JTextField target = field("ALL", "填 ALL 广播全部活跃学生，或填指定学号/姓名");
+        JTextArea content = new JTextArea(4, 30);
+        content.setLineWrap(true);
+        content.setWrapStyleWord(true);
+        content.setFont(font(13.5f, false));
+        content.setForeground(INK);
+        content.setBackground(WHITE);
+        content.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Color.BLACK, 1), gap(6, 8, 6, 8)));
+        JScrollPane contentScroll = new JScrollPane(content);
+        contentScroll.setBorder(null);
+        f.addRow("通知对象", target);
+        f.addRow("通知内容", contentScroll);
+        contentScroll.setPreferredSize(new Dimension(f.width, 96));
+        f.rule(target, () -> {
+            String t = target.getText().strip();
+            if (t.isEmpty() || "ALL".equalsIgnoreCase(t)) return null;
+            return resolveStudentInput(t) == null ? "请填 ALL（全员）或准确的活跃学生学号/唯一姓名" : null;
+        });
+        f.rule(content, () -> {
+            String s = content.getText().strip();
+            return s.isEmpty() || s.length() > 240 ? "通知内容须为 1 至 240 个字符" : null;
+        });
+        f.tip("适用于期末营业时间调整、暴雨延时取件公告或对个别滞留同学发送专属提醒。");
+        if (!f.confirm("发布站内通知 / 全站公告", "立即发送")) return;
+        String rawTarget = target.getText().strip();
+        String finalTarget = (rawTarget.isEmpty() || "ALL".equalsIgnoreCase(rawTarget))
+                ? "ALL" : resolveStudentInput(rawTarget).id();
+        String body = content.getText().strip();
+        frame.write(() -> {
+            int n = frame.service.publishNotice(frame.actor, finalTarget, body);
+            return "ALL".equals(finalTarget)
+                    ? "全站公告已成功送达 " + n + " 名活跃学生。"
+                    : "定向通知已成功发送给 " + finalTarget + "。";
+        });
+    }
+
+    /** 学生本人绑定或修改接收到期提醒的 QQ 邮箱（兼容入口，转至统一个人资料窗）。 */
+    void bindOwnEmail() {
+        profile();
     }
 
     /** 邮件提醒审计记录查看窗。 */

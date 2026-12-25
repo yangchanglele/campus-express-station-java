@@ -85,6 +85,8 @@ public final class StationFrame extends JFrame {
                 KeyStroke.getKeyStroke("F5"), JComponent.WHEN_IN_FOCUSED_WINDOW);
         getRootPane().registerKeyboardAction(e -> { if (!busy && table != null) table.focusSearch(); },
                 KeyStroke.getKeyStroke("control F"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        getRootPane().registerKeyboardAction(e -> { if (!busy && actor != null && !student()) dialogs.quickCheckout(); },
+                KeyStroke.getKeyStroke("control K"), JComponent.WHEN_IN_FOCUSED_WINDOW);
         loginScreen();
     }
 
@@ -220,7 +222,7 @@ public final class StationFrame extends JFrame {
         }.execute();
     }
 
-    private void refresh() {
+    void refresh() {
         long t0 = System.nanoTime();
         job("正在刷新数据…", () -> service.load(actor), value -> {
             lastPingMs = Math.max(1L, Math.round((System.nanoTime() - t0) / 1_000_000.0));
@@ -246,12 +248,17 @@ public final class StationFrame extends JFrame {
     }
 
     void write(Callable<String> operation) {
+        writeThen(operation, null);
+    }
+
+    void writeThen(Callable<String> operation, Runnable afterSuccess) {
         job("正在提交…", operation, message -> {
             long t0 = System.nanoTime();
             job("提交成功，正在同步…", () -> service.load(actor), value -> {
                 lastPingMs = Math.max(1L, Math.round((System.nanoTime() - t0) / 1_000_000.0));
                 data = value; index(); table = null; render();
                 present.accept("操作成功", new JOptionPane(message, JOptionPane.INFORMATION_MESSAGE));
+                if (afterSuccess != null) SwingUtilities.invokeLater(afterSuccess);
             }, problem -> warn(message + "\n\n数据已提交，界面未刷新。请按 F5 重试刷新。\n" + problem));
         }, this::warn);
     }
@@ -278,23 +285,27 @@ public final class StationFrame extends JFrame {
     private String title(Page p) {
         if (student() && p == Page.PARCEL) return "我的包裹";
         if (student() && p == Page.NOTICE) return "我的通知";
+        if (p == Page.STUDENT) return admin() ? "账号管理" : "学生名录";
         return p.label;
     }
 
     private String railLabel(Page p) {
         if (student() && p == Page.PARCEL) return "我的";
+        if (p == Page.STUDENT && admin()) return "账号";
         return p.shortLabel;
     }
 
-    private record Counts(int today, int pending, int late, int warning, List<AnalyticsPanel.Zone> zones) {}
+    private record Counts(int today, int pending, int late, int warning, int myOwnPending, int myDelegatedPending, List<AnalyticsPanel.Zone> zones) {}
 
     private Counts liveCounts() {
-        int today = 0, pending = 0, late = 0, warning = 0;
+        int today = 0, pending = 0, late = 0, warning = 0, myOwn = 0, myDel = 0;
         for (Parcel p : data.parcels()) {
             if (student() && !actor.id().equals(p.studentId()) && !actor.id().equals(p.delegateId())) continue;
             if (p.arrived().toLocalDate().equals(data.now().toLocalDate())) today++;
             if (p.waiting()) {
                 pending++;
+                if (student() && actor.id().equals(p.studentId())) myOwn++;
+                if (student() && actor.id().equals(p.delegateId())) myDel++;
                 if (p.overdue(data.now())) late++;
                 String st = p.statusLabel(data.now());
                 if ("已超时".equals(st) || "即将超时".equals(st)) warning++;
@@ -306,7 +317,7 @@ public final class StationFrame extends JFrame {
             AnalyticsPanel.Zone cur = areaMap.getOrDefault(s.zone(), new AnalyticsPanel.Zone(s.zone(), 0, 0));
             areaMap.put(s.zone(), new AnalyticsPanel.Zone(s.zone(), cur.occupied() + (occupied.containsKey(s.id()) ? 1 : 0), cur.capacity() + 1));
         }
-        return new Counts(today, pending, late, warning, List.copyOf(areaMap.values()));
+        return new Counts(today, pending, late, warning, myOwn, myDel, List.copyOf(areaMap.values()));
     }
 
     private void render() {
@@ -579,14 +590,25 @@ public final class StationFrame extends JFrame {
         kpi.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 1, 0, 0, Color.BLACK),
                 gap(0, 12, 0, 0)));
-        kpi.add(text("今日入库", 13f, true, INK));
-        kpi.add(numLabel(Integer.toString(counts.today), 14f, true, INK));
-        kpi.add(text("|", 13f, true, INK));
-        kpi.add(text("在库", 13f, true, INK));
-        kpi.add(numLabel(Integer.toString(counts.pending), 14f, true, INK));
-        kpi.add(text("|", 13f, true, INK));
-        kpi.add(text("已超时", 13f, true, INK));
-        kpi.add(numLabel(Integer.toString(counts.late), 14f, true, counts.late > 0 ? ALERT_RED : INK));
+        if (student()) {
+            kpi.add(text("待取包裹", 13f, true, INK));
+            kpi.add(numLabel(Integer.toString(counts.myOwnPending), 14f, true, INK));
+            kpi.add(text("|", 13f, true, INK));
+            kpi.add(text("受托代取", 13f, true, INK));
+            kpi.add(numLabel(Integer.toString(counts.myDelegatedPending), 14f, true, INK));
+            kpi.add(text("|", 13f, true, INK));
+            kpi.add(text("临期/超时", 13f, true, INK));
+            kpi.add(numLabel(Integer.toString(counts.warning), 14f, true, counts.warning > 0 ? ALERT_RED : INK));
+        } else {
+            kpi.add(text("今日入库", 13f, true, INK));
+            kpi.add(numLabel(Integer.toString(counts.today), 14f, true, INK));
+            kpi.add(text("|", 13f, true, INK));
+            kpi.add(text("在库", 13f, true, INK));
+            kpi.add(numLabel(Integer.toString(counts.pending), 14f, true, INK));
+            kpi.add(text("|", 13f, true, INK));
+            kpi.add(text("已超时", 13f, true, INK));
+            kpi.add(numLabel(Integer.toString(counts.late), 14f, true, counts.late > 0 ? ALERT_RED : INK));
+        }
         left.add(kpi);
         p.add(left, BorderLayout.WEST);
 
@@ -607,6 +629,9 @@ public final class StationFrame extends JFrame {
 
         JButton refreshBtn = linkButton("刷新", false, this::refresh);
         refreshBtn.setToolTipText("刷新当前数据 (F5)");
+        JButton profileBtn = linkButton("资料", false, dialogs::profile);
+        profileBtn.setToolTipText("维护联系电话与提醒邮箱");
+        profileBtn.getAccessibleContext().setAccessibleName("个人资料");
         JButton pwdBtn = linkButton("改密", false, dialogs::password);
         pwdBtn.setToolTipText("修改当前账号密码");
         pwdBtn.getAccessibleContext().setAccessibleName("修改密码");
@@ -615,6 +640,7 @@ public final class StationFrame extends JFrame {
         outBtn.getAccessibleContext().setAccessibleName("退出登录");
 
         right.add(refreshBtn);
+        right.add(profileBtn);
         right.add(pwdBtn);
         right.add(outBtn);
         p.add(right, BorderLayout.EAST);
@@ -741,12 +767,21 @@ public final class StationFrame extends JFrame {
         t.retentionCell(5, this::retentionOf);
         t.rowActions(8, p -> {
             List<StationTable.RowAction> acts = new ArrayList<>();
-            if (student() && page == Page.PARCEL && p.waiting()) {
-                acts.add(new StationTable.RowAction(p.delegated() ? "改派代取" : "委托代取", true, () -> dialogs.delegate(p)));
-                if (p.delegated()) acts.add(new StationTable.RowAction("撤销委托", false, () -> dialogs.revoke(p)));
+            if (student() && p.waiting()) {
+                acts.add(new StationTable.RowAction("凭证", true, () -> dialogs.pickupVoucher(p)));
+                if (page == Page.PARCEL) {
+                    acts.add(new StationTable.RowAction(p.delegated() ? "改派" : "委托代取", false, () -> dialogs.delegate(p)));
+                    if (p.delegated()) acts.add(new StationTable.RowAction("撤销", false, () -> dialogs.revoke(p)));
+                } else if (page == Page.DELEGATED) {
+                    acts.add(new StationTable.RowAction("退回委托", false, () -> dialogs.declineDelegation(p)));
+                }
             } else if (!student() && p.waiting()) {
                 acts.add(new StationTable.RowAction("核验出库", true, () -> dialogs.checkout(p)));
-                if (warning) acts.add(new StationTable.RowAction("发邮件", false, () -> dialogs.sendParcelMail(p)));
+                if (warning) {
+                    acts.add(new StationTable.RowAction("发邮件", false, () -> dialogs.sendParcelMail(p)));
+                } else {
+                    acts.add(new StationTable.RowAction("换位", false, () -> dialogs.relocate(p)));
+                }
             }
             acts.add(new StationTable.RowAction("详情", false, () -> dialogs.parcel(p)));
             return acts;
@@ -755,13 +790,16 @@ public final class StationFrame extends JFrame {
         if (!student()) {
             if (warning) {
                 t.addAction("一键邮箱提醒", "notice", true, false, dialogs::triggerExpiryBatch);
-                t.addAction("QQ邮箱配置", "edit", false, false, dialogs::mailConfig);
+                if (admin()) t.addAction("QQ邮箱配置", "edit", false, false, dialogs::mailConfig);
                 t.addAction("邮件记录", null, false, false, dialogs::emailLog);
                 t.addAction("导出 CSV", "export", false, false, () -> exportCsv(t, "超时预警"));
+            } else {
+                t.addAction("取件码核销", null, false, false, dialogs::quickCheckout);
+                t.addAction("新件入库上架", "plus", true, false, dialogs::receive);
+                t.addAction("导出 CSV", "export", false, false, () -> exportCsv(t, "包裹台账"));
             }
-            if (!warning) t.addAction("新件入库上架", "plus", true, false, dialogs::receive);
         } else if (page == Page.PARCEL) {
-            t.addAction("绑定提醒邮箱", "notice", false, false, dialogs::bindOwnEmail);
+            t.addAction("个人资料/邮箱", "notice", false, false, dialogs::profile);
         }
         table = t;
         stack.add(t, BorderLayout.CENTER);
@@ -773,6 +811,14 @@ public final class StationFrame extends JFrame {
                     + " · 提前 " + mc.leadHours() + " 小时预警 · 累计已送达 " + sentTotal + " 封"
                     + " · 投递线程 " + es.dispatcherState() + "（队列 " + es.queuedNow() + "/" + es.capacity() + "）";
             JLabel foot = text(statusText, 12.2f, true, INK);
+            foot.setBorder(gap(2, 2, 0, 2));
+            stack.add(foot, BorderLayout.SOUTH);
+        } else if (student() && page == Page.PARCEL) {
+            User self = data.users().stream().filter(u -> u.id().equals(actor.id())).findFirst().orElse(actor);
+            String mailTip = self.email().isEmpty()
+                    ? "尚未绑定提醒邮箱：点击右上角「个人资料/邮箱」绑定 QQ 邮箱，包裹临期时即可收到自动提醒。"
+                    : "已绑定到期提醒邮箱：" + self.email() + "（发件通道：1265466664@qq.com SMTPS）";
+            JLabel foot = text(mailTip, 12.2f, true, self.email().isEmpty() ? ALERT_RED : FOREST);
             foot.setBorder(gap(2, 2, 0, 2));
             stack.add(foot, BorderLayout.SOUTH);
         }
@@ -792,11 +838,43 @@ public final class StationFrame extends JFrame {
     }
 
     private StationTable<User> students() {
+        if (admin()) {
+            StationTable<User> t = new StationTable<>("搜学号/工号、姓名、手机号或邮箱",
+                    new String[]{"账号/学号", "姓名", "角色", "联系电话", "提醒邮箱", "账号状态"},
+                    new int[]{132, 118, 86, 138, 250, 102}, 5,
+                    "全部账号", "学生", "站员", "已启用", "已停用");
+            for (User u : data.users()) {
+                if ("STUDENT".equals(u.role()) || "STAFF".equals(u.role())) {
+                    t.record(u, state(u.active()), u.id(), u.name(), u.roleLabel(),
+                            u.phone().isEmpty() ? "—" : u.phone(),
+                            u.email().isEmpty() ? "—" : u.email(), state(u.active()));
+                }
+            }
+            t.filterRule((u, opt) -> "学生".equals(opt) ? u.isStudent()
+                    : "站员".equals(opt) ? u.isStaff()
+                    : "已启用".equals(opt) ? u.active()
+                    : "已停用".equals(opt) ? !u.active() : true);
+            Consumer<User> view = u -> dialogs.info("账号详情", "账号", u.id(), "姓名", u.name(),
+                    "角色", u.roleLabel(), "手机", u.phone(), "提醒邮箱", u.email(), "状态", state(u.active()));
+            Consumer<User> edit = u -> {
+                if (u.isStaff()) dialogs.staffAccount(u);
+                else dialogs.student(u);
+            };
+            t.details(view);
+            t.action("详情", null, false, () -> t.selected(view));
+            t.action("编辑", "edit", false, () -> t.selected(edit));
+            t.addAction("新增学生", "plus", true, false, () -> dialogs.student(null));
+            t.addAction("新增站员", "plus", false, false, () -> dialogs.staffAccount(null));
+            t.addAction("导出 CSV", "export", false, false, () -> exportCsv(t, "账号管理"));
+            table = t;
+            return t;
+        }
         StationTable<User> t = new StationTable<>("搜学号、姓名、手机号或邮箱",
                 new String[]{"学号", "学生姓名", "联系电话", "提醒邮箱", "账号状态"},
                 new int[]{145, 130, 155, 285, 120}, 4, "全部状态", "已启用", "已停用");
         for (User u : data.users()) if ("STUDENT".equals(u.role()))
-            t.record(u, "", u.id(), u.name(), u.phone(), u.email().isEmpty() ? "—" : u.email(), state(u.active()));
+            t.record(u, "", u.id(), u.name(), u.phone().isEmpty() ? "—" : u.phone(),
+                    u.email().isEmpty() ? "—" : u.email(), state(u.active()));
         return master(t, u -> dialogs.info("学生信息", "学号", u.id(), "姓名", u.name(),
                 "手机", u.phone(), "提醒邮箱", u.email(), "状态", state(u.active())), dialogs::student);
     }
@@ -811,8 +889,11 @@ public final class StationFrame extends JFrame {
                     !s.active() ? "已停用" : parcel == null ? "空闲" : "使用中",
                     parcel == null ? "—" : parcel.tracking());
         }
-        return master(t, s -> dialogs.info("货位详情", "货位编号", s.id(), "分区", s.zone(), "适用类型", kind(s.kindId()),
+        master(t, s -> dialogs.info("货位详情", "货位编号", s.id(), "分区", s.zone(), "适用类型", kind(s.kindId()),
                 "状态", state(s.active()), "运单", occupied.containsKey(s.id()) ? occupied.get(s.id()).tracking() : "—"), dialogs::slot);
+        if (admin()) t.addAction("批量增位", "plus", false, false, dialogs::batchSlots);
+        t.addAction("导出 CSV", "export", false, false, () -> exportCsv(t, "货架管理"));
+        return t;
     }
 
     private StationTable<Kind> kinds() {
@@ -831,6 +912,7 @@ public final class StationFrame extends JFrame {
         for (Notice n : data.notices()) t.record(n, "", date(n.created()), who(n.studentId()), n.body());
         t.details(n -> dialogs.info("站内通知", "时间", date(n.created()), "收件人", who(n.studentId()), "内容", n.body()));
         t.action("查看通知", "notice", false, () -> t.selected(n -> dialogs.info("站内通知", "时间", date(n.created()), "收件人", who(n.studentId()), "内容", n.body())));
+        if (!student()) t.addAction("发布通知", "plus", true, false, dialogs::publishNotice);
         table = t; return t;
     }
 

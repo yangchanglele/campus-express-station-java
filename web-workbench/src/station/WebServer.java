@@ -440,6 +440,43 @@ public final class WebServer {
                 }
                 sendMutationOk(ex, msg, s.user, snap, svc);
             }
+            case "/api/parcels/decline-delegation" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                StationService svc = this.service;
+                svc.declineDelegation(s.user, parcelId);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "已退回代取委托，原取件码已失效并已通知收件同学。", s.user, snap, svc);
+            }
+            case "/api/parcels/lookup" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                StationService svc = this.service;
+                Parcel found = svc.lookupWaitingParcel(s.user, str(body.get("query")));
+                Snapshot snap = svc.load(s.user);
+                StringBuilder sb = new StringBuilder();
+                sb.append("{\"ok\":true,\"parcelId\":").append(found.id())
+                  .append(",\"tracking\":").append(q(found.tracking()))
+                  .append(",\"snapshot\":");
+                appendSnapshot(sb, s.user, snap, svc);
+                sb.append('}');
+                sendJson(ex, 200, sb.toString());
+            }
+            case "/api/parcels/relocate" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                String targetSlotId = str(body.get("targetSlotId"));
+                String reason = str(body.get("reason"));
+                StationService svc = this.service;
+                Parcel moved = svc.relocateParcel(s.user, parcelId, targetSlotId, reason);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "运单 " + moved.tracking() + " 已移库至货位 " + moved.slotId() + "，已通知收件人。", s.user, snap, svc);
+            }
             case "/api/students" -> {
                 if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
                 Session s = requireSession(ex);
@@ -459,6 +496,24 @@ public final class WebServer {
                 Snapshot snap = svc.load(s.user);
                 sendMutationOk(ex, "学生信息已保存。", s.user, snap, svc);
             }
+            case "/api/staff" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                boolean create = boolVal(body.get("create"), false);
+                String id = str(body.get("id"));
+                boolean active = boolVal(body.get("active"), true);
+                User staffUser = new User(id, str(body.get("name")), "STAFF",
+                        str(body.get("phone")), str(body.get("email")), active);
+                String password = str(body.get("password"));
+                StationService svc = this.service;
+                svc.saveStaff(s.user, staffUser, password, create);
+                if (!create && (!active || !password.isBlank())) {
+                    sessions.entrySet().removeIf(e -> e.getValue().user.id().equalsIgnoreCase(id.strip()));
+                }
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "站员账号已保存。", s.user, snap, svc);
+            }
             case "/api/slots" -> {
                 if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
                 Session s = requireSession(ex);
@@ -474,6 +529,34 @@ public final class WebServer {
                 svc.saveSlot(s.user, slot, create);
                 Snapshot snap = svc.load(s.user);
                 sendMutationOk(ex, "货位信息已保存。", s.user, snap, svc);
+            }
+            case "/api/slots/batch" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                String prefix = str(body.get("prefix"));
+                String zone = str(body.get("zone"));
+                String kindId = str(body.get("kindId"));
+                int startNo = intVal(body.get("startNo"), "起始编号");
+                int count = intVal(body.get("count"), "新增数量");
+                StationService svc = this.service;
+                int created = svc.batchCreateSlots(s.user, prefix, zone, kindId, startNo, count);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "已成功在 " + zone.strip() + " 批量新增 " + created + " 个货位。", s.user, snap, svc);
+            }
+            case "/api/notices" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                String target = str(body.get("targetStudentId")).strip();
+                String content = str(body.get("body"));
+                StationService svc = this.service;
+                int sentCount = svc.publishNotice(s.user, target, content);
+                Snapshot snap = svc.load(s.user);
+                String msg = (target.isEmpty() || "ALL".equalsIgnoreCase(target))
+                        ? "全站公告已送达 " + sentCount + " 名活跃学生。"
+                        : "定向站内通知已发送至 " + target + "。";
+                sendMutationOk(ex, msg, s.user, snap, svc);
             }
             case "/api/kinds" -> {
                 if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
@@ -502,6 +585,17 @@ public final class WebServer {
                 Snapshot snap = svc.load(s.user);
                 String msg = email.isEmpty() ? "已清空提醒邮箱。" : "提醒邮箱已更新为：" + email;
                 sendMutationOk(ex, msg, s.user, snap, svc);
+            }
+            case "/api/me/profile" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                String phone = str(body.get("phone")).strip();
+                String email = str(body.get("email")).strip();
+                StationService svc = this.service;
+                svc.updateOwnProfile(s.user, phone, email);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "个人资料与提醒设置已保存。", s.user, snap, svc);
             }
             case "/api/mail/config" -> {
                 Session s = requireSession(ex);
@@ -574,8 +668,8 @@ public final class WebServer {
             case "/api/reset-demo" -> {
                 if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
                 Session s = requireSession(ex);
-                if (!s.user.isAdmin() && !s.user.isStaff()) {
-                    throw new IllegalArgumentException("当前账号无权执行此操作");
+                if (!s.user.isAdmin()) {
+                    throw new IllegalArgumentException("仅管理员有权重置演示数据库");
                 }
                 if (!canResetDemo) {
                     sendJson(ex, 400, errorJson("当前数据库模式不支持一键重置演示库"));

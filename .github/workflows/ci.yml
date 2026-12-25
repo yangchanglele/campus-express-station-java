@@ -27,7 +27,7 @@ jobs:
           cp -f src/station/assets/* classes/station/assets/
           javac --release 17 -encoding UTF-8 -cp "classes:lib/*" -d test-classes test/station/*.java
 
-      - name: Run StationTest (114 assertions)
+      - name: Run StationTest (135 assertions)
         run: |
           java -Dfile.encoding=UTF-8 -Djava.awt.headless=true -cp "test-classes:classes:lib/*" station.StationTest
 

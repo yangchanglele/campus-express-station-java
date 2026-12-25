@@ -154,6 +154,20 @@ public final class StationService implements AutoCloseable {
         }, "ADMIN", "STAFF", "STUDENT");
     }
 
+    /** 允许已登录用户自助维护本人手机号与提醒邮箱（不涉及角色与密码变更）。 */
+    public void updateOwnProfile(User actor, String rawPhone, String rawEmail) {
+        String phone = trim(rawPhone);
+        require(phone.isEmpty() || phone.matches("[0-9]{11}"), "手机号应为 11 位数字，未登记时可留空");
+        String email = validateEmail(rawEmail);
+        as(actor, true, c -> {
+            update(c, "UPDATE users SET phone=?,email=? WHERE id=?", phone, email, actor.id());
+            log(c, actor, "更新个人资料", actor.id()
+                    + " · 手机 " + (phone.isEmpty() ? "未填" : phone)
+                    + " · 邮箱 " + (email.isEmpty() ? "未填" : email));
+            return null;
+        }, "ADMIN", "STAFF", "STUDENT");
+    }
+
     /** 新同学自助注册：发送 6 位 QQ 邮箱一次性验证码（慢速 SMTPS 严格在数据库事务外执行）。 */
     public VerificationDispatch sendRegistrationCode(String rawStudentId, String rawEmail) {
         String id = identifier(rawStudentId, "学号", 32);
@@ -328,7 +342,38 @@ public final class StationService implements AutoCloseable {
         if (!create && (!student.active() || reset)) invalidateOthers(id, null);
     }
 
-    /** 更新 QQ 邮箱发件通道配置（默认从 1265466664@qq.com 经 smtp.qq.com:465 发送）。 */
+    /** 管理员专属：新增或维护驿站值班站员账号（启停离职站员或重置口令时即时踢出其在线会话）。 */
+    public void saveStaff(User actor, User staffUser, String password, boolean create) {
+        require(staffUser != null && "STAFF".equals(staffUser.role()), "只能维护站员账号");
+        String id = identifier(staffUser.id(), "站员工号", 32);
+        String name = text(staffUser.name(), "站员姓名", 40);
+        String phone = trim(staffUser.phone());
+        require(phone.isEmpty() || phone.matches("[0-9]{11}"), "手机号应为 11 位数字，未登记时可留空");
+        String email = validateEmail(staffUser.email());
+        boolean reset = password != null && !password.isBlank();
+        if (create || reset) validatePassword(password);
+        as(actor, true, c -> {
+            User existing = findUser(c, id);
+            if (create) {
+                require(existing == null, "该工号或账号已存在");
+                update(c, "INSERT INTO users(id,name,role,phone,email,active,pwd) VALUES(?,?,'STAFF',?,?,?,?)",
+                       id, name, phone, email, staffUser.active(), Passwords.hash(password));
+            } else {
+                require(existing != null && "STAFF".equals(existing.role()), "找不到要修改的站员账号");
+                require(existing.id().equals(id), "编辑时请保持原站员工号");
+                update(c, "UPDATE users SET name=?,phone=?,email=?,active=? WHERE id=?",
+                       name, phone, email, staffUser.active(), id);
+                if (reset) update(c, "UPDATE users SET pwd=? WHERE id=?", Passwords.hash(password), id);
+            }
+            log(c, actor, create ? "新增站员" : "修改站员",
+                id + " · " + name + (email.isEmpty() ? "" : " · " + email)
+                + status(staffUser.active()) + (!create && reset ? " · 已重置密码" : ""));
+            return null;
+        }, "ADMIN");
+        if (!create && (!staffUser.active() || reset)) invalidateOthers(id, null);
+    }
+
+    /** 管理员专属：更新 QQ 邮箱发件通道配置（默认从 1265466664@qq.com 经 smtp.qq.com:465 发送）。 */
     public void updateMailConfig(User actor, MailConfig incoming, boolean persistLocal) {
         Objects.requireNonNull(incoming, "邮箱配置不能为空");
         validateEmailRequired(incoming.fromAddress(), "发件人邮箱");
@@ -337,7 +382,7 @@ public final class StationService implements AutoCloseable {
             log(c, actor, "邮箱配置", merged.fromAddress() + " · " + merged.host() + ":" + merged.port()
                     + " · 提前 " + merged.leadHours() + " 小时 · " + (merged.autoEnabled() ? "自动巡检开启" : "手动触发"));
             return null;
-        }, "ADMIN", "STAFF");
+        }, "ADMIN");
         this.mailConfig = merged;
         if (persistLocal) {
             try {
@@ -351,10 +396,10 @@ public final class StationService implements AutoCloseable {
         }
     }
 
-    /** 发送测试邮件验证 1265466664@qq.com -> 目标邮箱 SMTPS 链路（在事务外执行慢速网络 I/O）。 */
+    /** 管理员专属：发送测试邮件验证 1265466664@qq.com -> 目标邮箱 SMTPS 链路（在事务外执行慢速网络 I/O）。 */
     public String sendTestEmail(User actor, String targetEmail) {
         String to = validateEmailRequired(targetEmail, "测试收件邮箱");
-        verifySessionAndRole(actor, "ADMIN", "STAFF");
+        verifySessionAndRole(actor, "ADMIN");
         MailConfig cfg = this.mailConfig;
         require(cfg.isConfigured(), "请先填写 QQ 邮箱 16 位 SMTP 授权码后再发送测试邮件");
         MailTransport.MailMessage msg = QqSmtpTransport.buildTestMessage(to, cfg, now());
@@ -366,7 +411,7 @@ public final class StationService implements AutoCloseable {
         as(actor, true, c -> {
             log(c, actor, "测试邮件", cfg.fromAddress() + " → " + to + " · SMTPS 连通");
             return null;
-        }, "ADMIN", "STAFF");
+        }, "ADMIN");
         return "测试邮件已由 " + cfg.fromAddress() + " 成功发往 " + to + "，请查收！";
     }
 
@@ -513,6 +558,105 @@ public final class StationService implements AutoCloseable {
         }, "ADMIN");
     }
 
+    /** 管理员专属：按前缀与起止编号单事务原子批量开设整排货位，任一冲突自动整批回滚。 */
+    public int batchCreateSlots(User actor, String rawPrefix, String rawZone, String rawKindId, int startNo, int count) {
+        String prefix = text(rawPrefix, "货位前缀", 10).toUpperCase(Locale.ROOT);
+        require(prefix.matches("[\\p{IsHan}A-Z0-9_]{1,10}"), "货位前缀仅支持汉字、字母、数字或下划线");
+        String zone = text(rawZone, "分区", 20);
+        String type = identifier(rawKindId, "类型编号", 20).toUpperCase(Locale.ROOT);
+        require(startNo >= 1 && startNo <= 999, "起始编号应在 1 至 999 之间");
+        require(count >= 1 && count <= 50, "单次批量新增数量应在 1 至 50 之间");
+        return as(actor, true, c -> {
+            Kind kind = findKind(c, type);
+            require(kind != null && kind.active(), "请选择已启用的快递类型");
+            List<String> ids = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                int num = startNo + i;
+                String id = prefix + "-" + (num < 10 ? "0" : "") + num;
+                require(id.length() <= 24, "生成的货位编号超过 24 位：" + id);
+                require(!exists(c, "SELECT 1 FROM slots WHERE id=?", id), "货位编号 " + id + " 已存在，请调整前缀或起始编号");
+                ids.add(id);
+            }
+            for (String id : ids) {
+                update(c, "INSERT INTO slots(id,zone,kind_id,active) VALUES(?,?,?,TRUE)", id, zone, type);
+            }
+            String range = ids.get(0) + (ids.size() > 1 ? " ~ " + ids.get(ids.size() - 1) : "");
+            log(c, actor, "批量增位", zone + " · " + range + "（共 " + count + " 个 · " + kind.name() + "）");
+            return count;
+        }, "ADMIN");
+    }
+
+    /** 柜台快捷核销检索：按 6 位有效取件码或运单号秒级定位待取包裹（命中 live_code / tracking 唯一索引）。 */
+    public Parcel lookupWaitingParcel(User actor, String rawQuery) {
+        String q = text(rawQuery, "取件码或运单号", 40);
+        return as(actor, false, c -> {
+            Parcel found = null;
+            if (q.matches("[0-9]{6}")) {
+                found = first(c, "SELECT * FROM parcels WHERE live_code=?", StationService::readParcel, q);
+            }
+            if (found == null) {
+                found = first(c, "SELECT * FROM parcels WHERE UPPER(tracking)=? AND picked IS NULL",
+                        StationService::readParcel, q.toUpperCase(Locale.ROOT));
+            }
+            require(found != null && found.waiting(), "未找到匹配的在库包裹，请核对 6 位取件码或运单号");
+            return found;
+        }, "ADMIN", "STAFF");
+    }
+
+    /** 站员/管理员柜台移库换位：在写锁下原子更换在库包裹货位并双向通知收件人与代取人。 */
+    public Parcel relocateParcel(User actor, long parcelId, String rawTargetSlotId, String rawReason) {
+        String targetId = text(rawTargetSlotId, "目标货位编号", 24).toUpperCase(Locale.ROOT);
+        String reason = trim(rawReason);
+        if (reason.isEmpty()) reason = "货架整理调位";
+        require(reason.length() <= 80 && reason.codePoints().noneMatch(Character::isISOControl), "移库原因最多 80 字");
+        final String finalReason = reason;
+        return as(actor, true, c -> {
+            Parcel parcel = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcelId);
+            require(parcel != null, "未找到对应包裹记录");
+            require(parcel.waiting(), "该包裹已出库，无法移库换位");
+            require(!parcel.slotId().equalsIgnoreCase(targetId), "包裹已在该货位上，无需重复移库");
+            Slot target = first(c, "SELECT * FROM slots WHERE id=?", StationService::readSlot, targetId);
+            require(target != null && target.active(), "目标货位不存在或已停用");
+            Kind parcelKind = findKind(c, parcel.kindId());
+            require(target.kindId().equals(parcel.kindId()),
+                    "目标货位适用类型与包裹类型不一致（该包裹须存放于" + (parcelKind == null ? parcel.kindId() : parcelKind.name()) + "货位）");
+            require(!exists(c, "SELECT 1 FROM parcels WHERE live_slot=?", target.id()), "目标货位当前已被占用，请选择空闲货位");
+
+            int changed = update(c, "UPDATE parcels SET slot_id=?,live_slot=? WHERE id=? AND picked IS NULL",
+                    target.id(), target.id(), parcel.id());
+            require(changed == 1, "包裹状态已变化，请刷新");
+            String body = "包裹 " + parcel.tracking() + " 已由货位 " + parcel.slotId() + " 移库至 " + target.id()
+                    + "（" + finalReason + "），原取件码 " + parcel.code() + " 不变。";
+            notifyStudent(c, parcel.studentId(), body);
+            if (parcel.delegateId() != null) notifyStudent(c, parcel.delegateId(), body);
+            log(c, actor, "移库换位", parcel.tracking() + " · " + parcel.slotId() + " → " + target.id() + " · " + finalReason);
+            return first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcel.id());
+        }, "ADMIN", "STAFF");
+    }
+
+    /** 管理员/站员主动发布站内通知（支持 ALL 全员广播或指定学号定向提醒）。 */
+    public int publishNotice(User actor, String rawTargetStudentId, String rawBody) {
+        String body = text(rawBody, "通知内容", 240);
+        String target = trim(rawTargetStudentId);
+        boolean broadcast = target.isEmpty() || "ALL".equalsIgnoreCase(target);
+        String snippet = body.length() > 48 ? body.substring(0, 48) + "…" : body;
+        return as(actor, true, c -> {
+            if (broadcast) {
+                List<String> ids = list(c, "SELECT id FROM users WHERE role='STUDENT' AND active=TRUE ORDER BY id",
+                        r -> r.getString(1));
+                require(!ids.isEmpty(), "当前没有活跃的学生账号可接收公告");
+                for (String sid : ids) notifyStudent(c, sid, "【驿站公告】" + body);
+                log(c, actor, "全站公告", "向 " + ids.size() + " 名活跃学生广播 · " + snippet);
+                return ids.size();
+            } else {
+                User stu = activeStudent(c, identifier(target, "收件学生学号", 32));
+                notifyStudent(c, stu.id(), "【驿站通知】" + body);
+                log(c, actor, "定向通知", stu.id() + "（" + stu.name() + "）· " + snippet);
+                return 1;
+            }
+        }, "ADMIN", "STAFF");
+    }
+
     /** 入库和通知必须同成同败。费率存入包裹，后续调价不会追溯到这次入库。 */
     public Parcel receive(User actor, String tracking, String studentId, String kindId) {
         String waybill = trackingId(tracking);
@@ -568,6 +712,27 @@ public final class StationService implements AutoCloseable {
             String action = nextId == null ? "撤销委托" : oldId == null ? "委托代取" : "变更代取人";
             log(c, actor, action, parcel.tracking() + " · " + (oldId == null ? "无" : oldId)
                     + " → " + (nextId == null ? "无" : nextId));
+            return null;
+        }, "STUDENT");
+    }
+
+    /** 受托人主动退回代取委托：解除代取关系并立即轮换 6 位取件码，防旧凭证继续使用。 */
+    public void declineDelegation(User actor, long parcelId) {
+        as(actor, true, c -> {
+            Parcel parcel = first(c, "SELECT * FROM parcels WHERE id=? AND delegate_id=?",
+                                  StationService::readParcel, parcelId, actor.id());
+            require(parcel != null, "只能退回委托给本人的待取包裹");
+            require(parcel.waiting(), "该包裹已出库，无法退回委托");
+            String nextCode = newCode(c);
+            int changed = update(c, "UPDATE parcels SET delegate_id=NULL,code=?,live_code=? WHERE id=? AND picked IS NULL",
+                                 nextCode, nextCode, parcelId);
+            require(changed == 1, "包裹状态已变化，请刷新");
+            notifyStudent(c, parcel.studentId(),
+                    "受托人 " + actor.id() + " 已退回包裹 " + parcel.tracking()
+                    + " 的代取委托，取件码已自动更新为 " + nextCode + "，请本人领取或改派他人。");
+            notifyStudent(c, actor.id(),
+                    "您已退回 " + parcel.studentId() + " 委托的包裹 " + parcel.tracking() + "，原取件码已失效。");
+            log(c, actor, "退回委托", parcel.tracking() + " · " + actor.id() + " → 本人领取");
             return null;
         }, "STUDENT");
     }

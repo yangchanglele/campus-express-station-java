@@ -54,6 +54,7 @@
 
   function railLabel(key) {
     if (isStudent() && key === 'PARCEL') return '我的';
+    if (key === 'STUDENT' && isAdmin()) return '账号';
     return PAGES[key]?.short || PAGES[key]?.label || key;
   }
 
@@ -266,7 +267,26 @@
   function pageTitle(key) {
     if (isStudent() && key === 'PARCEL') return '我的包裹';
     if (isStudent() && key === 'NOTICE') return '我的通知';
+    if (key === 'STUDENT') return isAdmin() ? '账号管理' : '学生名录';
     return PAGES[key].label;
+  }
+
+  function resolveActiveStudent(raw) {
+    const q = String(raw || '').trim().toLowerCase();
+    if (!q || !state.snapshot) return null;
+    const byId = state.snapshot.users.find((u) => u.active && u.role === 'STUDENT' && u.id.toLowerCase() === q);
+    if (byId) return byId;
+    const byName = state.snapshot.users.filter((u) => u.active && u.role === 'STUDENT' && u.name.toLowerCase() === q);
+    return byName.length === 1 ? byName[0] : null;
+  }
+
+  function buildStudentDatalist(listId, excludeId = '') {
+    const ex = String(excludeId || '').toLowerCase();
+    return el('datalist', { id: listId },
+      (state.snapshot?.users || [])
+        .filter((u) => u.active && u.role === 'STUDENT' && u.id.toLowerCase() !== ex)
+        .map((u) => el('option', { value: u.id, label: `${u.name}（${u.id}）` }))
+    );
   }
 
   function availablePages() {
@@ -733,12 +753,14 @@
     const actor = snap.actor;
     const student = isStudent();
     const todayPrefix = (snap.now || '').slice(0, 10);
-    let today = 0, pending = 0, late = 0, warning = 0;
+    let today = 0, pending = 0, late = 0, warning = 0, myOwn = 0, myDel = 0;
     for (const p of snap.parcels) {
       if (student && p.studentId !== actor.id && p.delegateId !== actor.id) continue;
       if ((p.arrived || '').startsWith(todayPrefix)) today++;
       if (p.waiting) {
         pending++;
+        if (student && p.studentId === actor.id) myOwn++;
+        if (student && p.delegateId === actor.id) myDel++;
         if (p.overdue) late++;
         if (p.statusLabel === '已超时' || p.statusLabel === '即将超时') warning++;
       }
@@ -752,7 +774,7 @@
       zoneMap.set(s.zone, cur);
     }
     const zones = Array.from(zoneMap.values()).sort((a, b) => a.zone.localeCompare(b.zone, 'zh-CN'));
-    return { today, pending, late, warning, zones };
+    return { today, pending, late, warning, myOwn, myDel, zones };
   }
 
   function buildDrawerContent(counts) {
@@ -788,6 +810,15 @@
     const foot = el('div', { className: 'drawer-foot' },
       el('div', { text: `${nameOf(actor.id)}（${isStudent() ? actor.roleLabel : actor.id}）` }),
       el('div', { className: 'drawer-foot-btns' },
+        el('button', {
+          type: 'button',
+          className: 'btn',
+          text: '个人资料',
+          onClick: () => {
+            if (navDrawer.open) navDrawer.close();
+            openProfileDialog();
+          },
+        }),
         el('button', {
           type: 'button',
           className: 'btn',
@@ -881,32 +912,43 @@
             `${nameOf(actor.id)}（`, el('span', { className: 'cell-num', text: actor.id }), '）')
         : el('span', { className: 'header-actor', title: whoOf(actor.id), text: `值班：${nameOf(actor.id)}` }),
       el('button', { type: 'button', className: 'header-link-btn', text: '刷新', title: '刷新当前数据 (F5)', onClick: () => refreshSnapshot(false) }),
+      el('button', { type: 'button', className: 'header-link-btn', text: '资料', title: '维护联系电话与提醒邮箱', onClick: openProfileDialog }),
       el('button', { type: 'button', className: 'header-link-btn', text: '改密', title: '修改当前账号密码', onClick: openPasswordDialog }),
     ];
-    if (!isStudent()) {
+    if (isAdmin()) {
       rightBtns.push(el('button', {
         type: 'button',
         className: 'header-link-btn',
         'data-reset-demo-btn': '1',
         hidden: !state.dbHealth.canResetDemo,
         text: '重置演示',
-        title: '恢复初始 196 条演示台账',
+        title: '恢复初始 196 条演示台账（仅管理员）',
         onClick: openResetDemoDialog,
       }));
     }
     rightBtns.push(el('button', { type: 'button', className: 'header-link-btn', text: '退出', title: '退出当前登录会话', onClick: doLogout }));
 
-    const topHeader = el('header', { className: 'top-header' },
-      el('div', { className: 'top-header-left' },
-        menuBtn,
-        el('h1', { className: 'breadcrumb-title', text: `校园快递驿站 / ${pageTitle(state.page)}` }),
-        el('div', { className: 'kpi-inline' },
+    const kpiItems = isStudent()
+      ? [
+          el('span', null, '待取包裹 ', el('span', { className: 'kpi-num', text: String(counts.myOwn) })),
+          el('span', { text: '|' }),
+          el('span', null, '受托代取 ', el('span', { className: 'kpi-num', text: String(counts.myDel) })),
+          el('span', { text: '|' }),
+          el('span', null, '临期/超时 ', el('span', { className: 'kpi-num' + (counts.warning > 0 ? ' is-alert' : ''), text: String(counts.warning) })),
+        ]
+      : [
           el('span', null, '今日入库 ', el('span', { className: 'kpi-num', text: String(counts.today) })),
           el('span', { text: '|' }),
           el('span', null, '在库 ', el('span', { className: 'kpi-num', text: String(counts.pending) })),
           el('span', { text: '|' }),
-          el('span', null, '已超时 ', el('span', { className: 'kpi-num' + (counts.late > 0 ? ' is-alert' : ''), text: String(counts.late) }))
-        )
+          el('span', null, '已超时 ', el('span', { className: 'kpi-num' + (counts.late > 0 ? ' is-alert' : ''), text: String(counts.late) })),
+        ];
+
+    const topHeader = el('header', { className: 'top-header' },
+      el('div', { className: 'top-header-left' },
+        menuBtn,
+        el('h1', { className: 'breadcrumb-title', text: `校园快递驿站 / ${pageTitle(state.page)}` }),
+        el('div', { className: 'kpi-inline' }, ...kpiItems)
       ),
       el('div', { className: 'top-header-right' }, ...rightBtns)
     );
@@ -1430,15 +1472,16 @@
     if (!student) {
       if (warningPage) {
         actions.push({ label: '一键邮箱提醒', glyph: 'notice', primary: true, requiresRecord: false, run: openBatchReminderDialog });
-        actions.push({ label: 'QQ邮箱配置', glyph: 'edit', requiresRecord: false, run: openMailConfigDialog });
+        if (isAdmin()) actions.push({ label: 'QQ邮箱配置', glyph: 'edit', requiresRecord: false, run: openMailConfigDialog });
         actions.push({ label: '邮件记录', requiresRecord: false, run: openEmailLogDialog });
         actions.push({ label: '导出 CSV', glyph: 'export', requiresRecord: false, run: (getVis) => exportTableCsv('超时预警', columns, getVis()) });
-      }
-      if (!warningPage) {
+      } else {
+        actions.push({ label: '取件码核销', requiresRecord: false, run: openQuickCheckoutDialog });
         actions.push({ label: '新件入库上架', glyph: 'plus', primary: true, requiresRecord: false, run: openReceiveDialog });
+        actions.push({ label: '导出 CSV', glyph: 'export', requiresRecord: false, run: (getVis) => exportTableCsv('包裹台账', columns, getVis()) });
       }
     } else if (state.page === 'PARCEL') {
-      actions.push({ label: '绑定提醒邮箱', glyph: 'notice', requiresRecord: false, run: openBindOwnEmailDialog });
+      actions.push({ label: '个人资料/邮箱', glyph: 'notice', requiresRecord: false, run: openProfileDialog });
     }
 
     buildDataTable(container, {
@@ -1456,12 +1499,18 @@
       renderCell: (cIdx, p) => (cIdx === 5 ? renderParcelRetentionCell(p, nowMs) : null),
       rowActions: (p) => {
         const list = [];
-        if (student && state.page === 'PARCEL' && p.waiting) {
-          list.push({ label: p.delegated ? '改派代取' : '委托代取', kind: 'primary', run: openDelegateDialog });
-          if (p.delegated) list.push({ label: '撤销委托', run: openRevokeDialog });
+        if (student && p.waiting) {
+          list.push({ label: '凭证', kind: 'primary', run: openPickupVoucherDialog });
+          if (state.page === 'PARCEL') {
+            list.push({ label: p.delegated ? '改派' : '委托代取', run: openDelegateDialog });
+            if (p.delegated) list.push({ label: '撤销', run: openRevokeDialog });
+          } else if (state.page === 'DELEGATED') {
+            list.push({ label: '退回委托', run: openDeclineDelegationDialog });
+          }
         } else if (!student && p.waiting) {
           list.push({ label: '核验出库', kind: 'primary', run: openCheckoutDialog });
           if (warningPage) list.push({ label: '发邮件', run: openSingleParcelMailDialog });
+          else list.push({ label: '换位', run: openRelocateDialog });
         }
         list.push({ label: '详情', run: openParcelDetail });
         return list;
@@ -1485,24 +1534,67 @@
         className: 'page-footnote',
         text: summaryText,
       }));
+    } else if (student && state.page === 'PARCEL') {
+      const self = snap.users.find((u) => u.id === actor.id) || actor;
+      const mailNote = self.email
+        ? `已绑定临期提醒邮箱：${self.email}（发件通道：${snap.mailStatus?.fromAddress || '1265466664@qq.com'} SMTPS）`
+        : '尚未绑定提醒邮箱：点击右上角「个人资料/邮箱」绑定 QQ 邮箱，包裹临期时即可自动收到邮件提醒。';
+      container.appendChild(el('div', {
+        className: 'page-footnote' + (self.email ? '' : ' is-warn'),
+        text: mailNote,
+      }));
     }
   }
 
   function renderStudentsPage(container) {
+    if (isAdmin()) {
+      const columns = ['账号/学号', '姓名', '角色', '联系电话', '提醒邮箱', '账号状态'];
+      const rows = state.snapshot.users
+        .filter((u) => u.role === 'STUDENT' || u.role === 'STAFF')
+        .map((u) => {
+          const roleLabel = u.role === 'STAFF' ? '站员' : '学生';
+          const st = u.active ? '已启用' : '已停用';
+          const cells = [u.id, u.name, roleLabel, u.phone || '—', u.email || '—', st];
+          return { key: u.id, item: u, cells, searchText: cells.join(' ').toLowerCase() };
+        });
+      const detail = (u) => showInfoDialog('账号详情', [
+        '账号/学号', u.id, '姓名', u.name, '角色', u.role === 'STAFF' ? '站员' : '学生',
+        '手机', u.phone || '—', '提醒邮箱', u.email || '—', '状态', u.active ? '已启用' : '已停用',
+      ]);
+      const edit = (u) => (u.role === 'STAFF' ? openStaffDialog(u) : openStudentDialog(u));
+      const actions = [
+        { label: '详情', requiresRecord: true, run: detail },
+        { label: '编辑', glyph: 'edit', requiresRecord: true, run: edit },
+        { label: '新增学生', glyph: 'plus', primary: true, requiresRecord: false, run: () => openStudentDialog(null) },
+        { label: '新增站员', glyph: 'plus', requiresRecord: false, run: () => openStaffDialog(null) },
+        { label: '导出 CSV', glyph: 'export', requiresRecord: false, run: (getVis) => exportTableCsv('账号管理', columns, getVis()) },
+      ];
+      buildDataTable(container, {
+        pageKey: 'STUDENT',
+        hint: '搜学号/工号、姓名、手机号或邮箱',
+        columns,
+        statusCol: 5,
+        options: ['全部账号', '学生', '站员', '已启用', '已停用'],
+        filterRule: (u, opt) => (opt === '学生' ? u.role === 'STUDENT'
+          : opt === '站员' ? u.role === 'STAFF'
+          : opt === '已启用' ? u.active
+          : opt === '已停用' ? !u.active : true),
+        rows,
+        actions,
+        onDetail: detail,
+        emptyMessage: '点击“新增学生”或“新增站员”登记账号。',
+      });
+      return;
+    }
     const columns = ['学号', '学生姓名', '联系电话', '提醒邮箱', '账号状态'];
     const rows = state.snapshot.users
       .filter((u) => u.role === 'STUDENT')
       .map((u) => {
         const st = u.active ? '已启用' : '已停用';
-        const cells = [u.id, u.name, u.phone || '', u.email || '—', st];
+        const cells = [u.id, u.name, u.phone || '—', u.email || '—', st];
         return { key: u.id, item: u, cells, searchText: cells.join(' ').toLowerCase() };
       });
     const detail = (u) => showInfoDialog('学生信息', ['学号', u.id, '姓名', u.name, '手机', u.phone || '—', '提醒邮箱', u.email || '—', '状态', u.active ? '已启用' : '已停用']);
-    const actions = [{ label: '详情', requiresRecord: true, run: detail }];
-    if (isAdmin()) {
-      actions.push({ label: '编辑', glyph: 'edit', requiresRecord: true, run: (u) => openStudentDialog(u) });
-      actions.push({ label: '新增', glyph: 'plus', primary: true, requiresRecord: false, run: () => openStudentDialog(null) });
-    }
     buildDataTable(container, {
       pageKey: 'STUDENT',
       hint: '搜学号、姓名、手机号或邮箱',
@@ -1510,9 +1602,9 @@
       statusCol: 4,
       options: ['全部状态', '已启用', '已停用'],
       rows,
-      actions,
+      actions: [{ label: '详情', requiresRecord: true, run: detail }],
       onDetail: detail,
-      emptyMessage: isAdmin() ? '点击“新增”登记第一条记录。' : '请联系管理员录入基础数据。',
+      emptyMessage: '请联系管理员录入学生基础数据。',
     });
   }
 
@@ -1532,7 +1624,9 @@
     if (isAdmin()) {
       actions.push({ label: '编辑', glyph: 'edit', requiresRecord: true, run: (s) => openSlotDialog(s) });
       actions.push({ label: '新增', glyph: 'plus', primary: true, requiresRecord: false, run: () => openSlotDialog(null) });
+      actions.push({ label: '批量增位', glyph: 'plus', requiresRecord: false, run: openBatchSlotsDialog });
     }
+    actions.push({ label: '导出 CSV', glyph: 'export', requiresRecord: false, run: (getVis) => exportTableCsv('货架管理', columns, getVis()) });
     buildDataTable(container, {
       pageKey: 'SLOT',
       hint: '搜货位、分区、类型或运单',
@@ -1542,7 +1636,7 @@
       rows,
       actions,
       onDetail: detail,
-      emptyMessage: isAdmin() ? '点击“新增”登记第一条记录。' : '请联系管理员录入基础数据。',
+      emptyMessage: isAdmin() ? '点击“新增”或“批量增位”开设货架。' : '请联系管理员录入基础数据。',
     });
   }
 
@@ -1586,6 +1680,10 @@
       return { key: String(n.id), item: n, cells, searchText: cells.join(' ').toLowerCase() };
     });
     const detail = (n) => showInfoDialog('站内通知', ['时间', fullDate(n.created), '收件人', whoOf(n.studentId), '内容', n.body]);
+    const actions = [{ label: '查看通知', glyph: 'notice', requiresRecord: true, run: detail }];
+    if (!isStudent()) {
+      actions.push({ label: '发布通知', glyph: 'plus', primary: true, requiresRecord: false, run: openPublishNoticeDialog });
+    }
     buildDataTable(container, {
       pageKey: 'NOTICE',
       hint: '搜通知内容、收件人或日期',
@@ -1593,7 +1691,7 @@
       statusCol: -1,
       options: [],
       rows,
-      actions: [{ label: '查看通知', glyph: 'notice', requiresRecord: true, run: detail }],
+      actions,
       onDetail: detail,
       emptyMessage: '入库、委托和取件后，站内通知会显示在这里。',
     });
@@ -2034,23 +2132,31 @@
       return;
     }
     const trackingIn = el('input', { id: 'rcvTracking', type: 'text', className: 'text-input', placeholder: '例如 SF123456789 或 XY20261218' });
-    const studentIn = el('input', { id: 'rcvStudent', type: 'text', className: 'text-input', placeholder: '例如 20250001' });
+    const dlId = 'rcvStudentList';
+    const studentIn = el('input', { id: 'rcvStudent', type: 'text', list: dlId, className: 'text-input', placeholder: '输入学号或姓名（如 20250001 或 林一帆）' });
     const studentMatch = el('div', { className: 'form-tip', style: { marginTop: '-6px', marginBottom: '4px' } });
     const kindSel = el('select', { id: 'rcvKind', className: 'select-input' },
       activeKinds.map((k) => el('option', { value: k.id, text: `${k.name}   /   ${k.id}`, selected: k.id === 'NORMAL' }))
     );
+    const keepChk = el('input', { type: 'checkbox', checked: false });
     const ratePreview = el('div', { className: 'rate-preview' });
 
     const refreshRate = () => {
       const k = activeKinds.find((x) => x.id === kindSel.value);
-      if (k) ratePreview.textContent = `免费 ${k.freeHours} 小时，超时每天 ${yuan(k.dailyCents)}`;
+      if (!k) return;
+      const total = state.snapshot.slots.filter((s) => s.active && s.kindId === k.id).length;
+      const busy = state.snapshot.parcels.filter((p) => p.waiting && p.kindId === k.id).length;
+      const free = Math.max(0, total - busy);
+      ratePreview.textContent = `免费 ${k.freeHours} 小时 · 超期 ${yuan(k.dailyCents)}/天 · 空闲货位 ${free}/${total}`;
     };
     kindSel.addEventListener('change', refreshRate);
     refreshRate();
 
     studentIn.addEventListener('input', () => {
-      const stu = activeStudentById(studentIn.value);
-      studentMatch.textContent = stu ? `匹配收件人：${stu.name}（${stu.id}）` : '';
+      const stu = resolveActiveStudent(studentIn.value);
+      studentMatch.textContent = stu
+        ? `已匹配收件人：${stu.name}（${stu.id}）${stu.email ? ' · 已绑邮箱' : ' · 未绑邮箱'}`
+        : (studentIn.value.trim() ? '提示：请输入准确的活跃学生学号或唯一姓名' : '');
     });
 
     openModal({
@@ -2059,15 +2165,17 @@
       cancelText: '取消',
       bodyNodes: [
         formField({ label: '运单号', input: trackingIn, required: true }),
-        formField({ label: '收件学号', input: studentIn, required: true }),
+        formField({ label: '收件学生（学号或姓名）', input: studentIn, required: true }),
+        buildStudentDatalist(dlId),
         studentMatch,
         formField({ label: '快递类型', input: kindSel }),
         ratePreview,
-        el('div', { className: 'form-tip', text: '系统将优先选择当前较空闲货区的可用货位，入库后自动向收件人发送取件通知。' }),
+        el('label', { className: 'checkbox-row' }, keepChk, el('span', { text: '入库成功后继续录入下一件（高峰连录）' })),
+        el('div', { className: 'form-tip', text: '系统按最小负载策略自动选区并生成 6 位取件码，入库后自动发送站内通知。' }),
       ],
       onSubmit({ setError, close }) {
         const tracking = trackingIn.value.trim();
-        const studentId = studentIn.value.trim();
+        const targetStu = resolveActiveStudent(studentIn.value);
         const kindId = kindSel.value;
         if (!tracking) { setError('请填写运单号', trackingIn); return false; }
         if (tracking.length > 40 || !/^[A-Za-z0-9_-]+$/.test(tracking)) {
@@ -2076,24 +2184,102 @@
         if (state.snapshot.parcels.some((p) => p.tracking.toLowerCase() === tracking.toLowerCase())) {
           setError('此运单号已登记，请核对包裹', trackingIn); return false;
         }
-        if (!activeStudentById(studentId)) {
-          setError('请填写已启用的收件学生学号', studentIn); return false;
+        if (!targetStu) {
+          setError('请填写已启用的收件学生学号或唯一姓名', studentIn); return false;
         }
+        const continueIntake = keepChk.checked;
         close();
-        runMutation('正在提交…', () => api('api/parcels/receive', { method: 'POST', body: { tracking, studentId, kindId } }));
+        setBusy(true, '正在入库上架…');
+        api('api/parcels/receive', { method: 'POST', body: { tracking, studentId: targetStu.id, kindId } })
+          .then((data) => {
+            if (data.snapshot) indexSnapshot(data.snapshot);
+            setBusy(false);
+            renderShell();
+            if (continueIntake) {
+              openReceiveDialog();
+            } else if (data.message) {
+              showMessage('操作成功', data.message);
+            }
+          })
+          .catch((err) => {
+            setBusy(false);
+            showMessage('操作提示', err.message || '入库失败，请重试');
+          });
         return false;
       },
     });
   }
 
-  function openCheckoutDialog(p) {
+  function openQuickCheckoutDialog() {
+    const queryIn = el('input', {
+      id: 'quickChkQuery',
+      type: 'text',
+      className: 'text-input',
+      placeholder: '输入学生报出的 6 位取件码或扫码运单号',
+      autocomplete: 'off',
+    });
+    let busyLookup = false;
+    openModal({
+      title: '取件码快捷核销（Ctrl+K）',
+      primaryText: '查找并进入核验',
+      cancelText: '取消',
+      primaryAccent: true,
+      bodyNodes: [
+        formField({ label: '6 位取件码 / 运单号', input: queryIn, required: true }),
+        el('div', {
+          className: 'form-tip',
+          text: '支持 6 位在库有效取件码（命中唯一索引）或运单号秒级定位，定位后直接弹出双栏核验出库窗。',
+        }),
+      ],
+      onSubmit({ setError, close }) {
+        if (busyLookup) return false;
+        const query = queryIn.value.trim();
+        if (!query) { setError('请输入 6 位取件码或运单号', queryIn); return false; }
+        busyLookup = true;
+        setBusy(true, '正在检索在库包裹…');
+        api('api/parcels/lookup', { method: 'POST', body: { query } })
+          .then((data) => {
+            busyLookup = false;
+            setBusy(false);
+            if (data.snapshot) indexSnapshot(data.snapshot);
+            const parcel = state.snapshot.parcels.find((x) => x.id === data.parcelId);
+            close();
+            if (parcel) openCheckoutDialog(parcel, /^[0-9]{6}$/.test(query) ? query : '');
+            else showMessage('操作提示', '未在最新台账中找到该在库包裹，请刷新重试。');
+          })
+          .catch((err) => {
+            busyLookup = false;
+            setBusy(false);
+            setError(err.message || '未找到匹配的在库包裹', queryIn);
+          });
+        return false;
+      },
+    });
+  }
+
+  function openCheckoutDialog(p, prefillCode = '') {
     if (!p.waiting) {
       showMessage('操作提示', '该包裹已出库。');
       return;
     }
     const pickerIn = el('input', { id: 'chkPicker', type: 'text', className: 'text-input', placeholder: '核验学生证上的学号' });
-    const codeIn = el('input', { id: 'chkCode', type: 'text', className: 'text-input', placeholder: '输入 6 位数字取件码', inputmode: 'numeric', maxlength: '6' });
+    const codeIn = el('input', { id: 'chkCode', type: 'text', className: 'text-input', value: prefillCode || '', placeholder: '输入 6 位数字取件码', inputmode: 'numeric', maxlength: '6' });
     const amount = p.feeCents;
+
+    const quickFillRow = el('div', { className: 'quick-fill-row' },
+      el('button', {
+        type: 'button',
+        className: 'preset-link',
+        text: `填入本人(${p.studentId})`,
+        onClick: () => { pickerIn.value = p.studentId; codeIn.focus(); },
+      }),
+      p.delegateId ? el('button', {
+        type: 'button',
+        className: 'preset-link',
+        text: `填入代取人(${p.delegateId})`,
+        onClick: () => { pickerIn.value = p.delegateId; codeIn.focus(); },
+      }) : null
+    );
 
     // Two-column checkout verification dialog
     const leftVoucher = el('div', { className: 'modal3-left' },
@@ -2110,6 +2296,7 @@
     const rightInput = el('div', { className: 'modal3-right' },
       el('div', { className: 'modal3-col-tag', text: '取件人信息核验' }),
       formField({ label: '实际取件人学号', input: pickerIn, required: true }),
+      quickFillRow,
       formField({ label: '6 位有效取件码', input: codeIn, required: true }),
       el('div', {
         className: 'form-tip',
@@ -2145,16 +2332,261 @@
     });
   }
 
+  function openPickupVoucherDialog(p) {
+    if (!p.waiting) { showMessage('操作提示', '该包裹已出库。'); return; }
+    const copyText = `【郑州大学校园快递驿站取件凭证】运单 ${p.tracking}｜货位 ${p.slotId}｜取件码 ${p.code || '—'}｜免费截止 ${fullDate(p.deadline)}`;
+    const copyFeedback = el('div', { className: 'otp-status' });
+    const copyBtn = el('button', {
+      type: 'button',
+      className: 'btn',
+      text: '复制取件凭证发给同学',
+      onClick: async () => {
+        try {
+          await navigator.clipboard.writeText(copyText);
+          copyFeedback.className = 'otp-status';
+          copyFeedback.textContent = '已复制到剪贴板，可直接粘贴发给代取同学。';
+        } catch {
+          copyFeedback.className = 'otp-status is-info';
+          copyFeedback.textContent = copyText;
+        }
+      },
+    });
+    openModal({
+      title: '电子取件凭证',
+      primaryText: '关闭',
+      bodyNodes: [
+        detailRow('运单号', p.tracking),
+        detailRow('收件人', whoOf(p.studentId)),
+        p.delegateId ? detailRow('当前代取人', whoOf(p.delegateId)) : null,
+        highlightRow(`货位 ${p.slotId} · 取件码`, p.code || '—'),
+        detailRow('免费截止', fullDate(p.deadline)),
+        detailRow('当前预估费用', `${yuan(p.feeCents)}（${p.statusLabel}）`),
+        el('div', { style: { marginTop: '10px' } }, copyBtn),
+        copyFeedback,
+        el('div', { className: 'form-tip', text: '前往驿站取件时请出示上方 6 位取件码与本人学生证。' }),
+      ],
+      onSubmit({ close }) { close(); return false; },
+    });
+  }
+
+  function openRelocateDialog(p) {
+    if (!p.waiting) { showMessage('操作提示', '该包裹已出库。'); return; }
+    const freeSlots = state.snapshot.slots.filter((s) => s.active && s.kindId === p.kindId && s.id !== p.slotId && !state.occupied.has(s.id));
+    if (freeSlots.length === 0) {
+      showMessage('操作提示', `当前没有同类型（${kindOf(p.kindId)}）的其它空闲货位可供移库。`);
+      return;
+    }
+    const slotSel = el('select', { id: 'relocSlot', className: 'select-input' },
+      freeSlots.map((s) => el('option', { value: s.id, text: `${s.id}（${s.zone} · 空闲）` }))
+    );
+    const reasonIn = el('input', { id: 'relocReason', type: 'text', className: 'text-input', value: '货架整理调位', placeholder: '移库原因（选填，最多 80 字）' });
+    openModal({
+      title: '移库换位',
+      primaryText: '确认换位',
+      cancelText: '取消',
+      bodyNodes: [
+        detailRow('运单号 / 收件人', `${p.tracking} · ${whoOf(p.studentId)}`),
+        detailRow('当前货位 / 类型', `${p.slotId} · ${kindOf(p.kindId)}`),
+        formField({ label: '目标空闲货位', input: slotSel, required: true }),
+        formField({ label: '移库原因', input: reasonIn }),
+        el('div', { className: 'form-tip', text: '原子更换货位并自动向收件人与代取人发送站内换位通知，原 6 位取件码不变。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const reason = reasonIn.value.trim();
+        if (reason.length > 80) { setError('移库原因不能超过 80 个字符', reasonIn); return false; }
+        close();
+        runMutation('正在移库换位…', () => api('api/parcels/relocate', {
+          method: 'POST',
+          body: { parcelId: p.id, targetSlotId: slotSel.value, reason },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openDeclineDelegationDialog(p) {
+    if (!p.waiting) { showMessage('操作提示', '该包裹已出库。'); return; }
+    openModal({
+      title: '退回代取委托',
+      primaryText: '确认退回',
+      cancelText: '取消',
+      bodyNodes: [
+        detailRow('运单号', p.tracking),
+        detailRow('委托同学', whoOf(p.studentId)),
+        detailRow('所在货位', p.slotId),
+        el('div', { className: 'form-tip', text: '退回后您将不再拥有代取权限，系统立即轮换新的 6 位取件码并通知原收件人自行领取或改派。' }),
+      ],
+      onSubmit({ close }) {
+        close();
+        runMutation('正在退回委托…', () => api('api/parcels/decline-delegation', {
+          method: 'POST',
+          body: { parcelId: p.id },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openProfileDialog() {
+    const self = state.snapshot.users.find((u) => u.id === state.snapshot.actor.id) || state.snapshot.actor;
+    const phoneIn = el('input', { id: 'profPhone', type: 'tel', className: 'text-input', value: self.phone || '', placeholder: '11 位手机号，可留空' });
+    const emailIn = el('input', { id: 'profEmail', type: 'email', className: 'text-input', value: self.email || '', placeholder: '例如 1265466664@qq.com（用于临期提醒与找回密码）' });
+    openModal({
+      title: '个人资料与提醒设置',
+      primaryText: '保存资料',
+      cancelText: '取消',
+      bodyNodes: [
+        detailRow('当前账号', `${self.id} · ${self.name}`),
+        formField({ label: '联系电话（选填）', input: phoneIn }),
+        formField({ label: '提醒邮箱（选填）', input: emailIn }),
+        el('div', { className: 'form-tip', text: '绑定邮箱后，包裹临期或超期时将由 1265466664@qq.com 自动发送提醒；学生账号亦可用该邮箱找回密码。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const phone = phoneIn.value.trim();
+        const email = emailIn.value.trim();
+        if (phone && !/^[0-9]{11}$/.test(phone)) { setError('手机号须为 11 位数字或留空', phoneIn); return false; }
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setError('请输入有效邮箱地址或留空', emailIn); return false; }
+        close();
+        runMutation('正在保存个人资料…', () => api('api/me/profile', { method: 'POST', body: { phone, email } }));
+        return false;
+      },
+    });
+  }
+
+  function openStaffDialog(current) {
+    const create = !current;
+    const idIn = el('input', { id: 'staffId', type: 'text', className: 'text-input', value: create ? '' : current.id, readonly: !create, placeholder: '站员工号，如 staff02' });
+    const nameIn = el('input', { id: 'staffName', type: 'text', className: 'text-input', value: create ? '' : current.name, placeholder: '值班站员姓名' });
+    const phoneIn = el('input', { id: 'staffPhone', type: 'tel', className: 'text-input', value: create ? '' : (current.phone || ''), placeholder: '11 位手机号' });
+    const emailIn = el('input', { id: 'staffEmail', type: 'email', className: 'text-input', value: create ? '' : (current.email || ''), placeholder: '工作邮箱（选填）' });
+    const pwdIn = el('input', { id: 'staffPwd', type: 'password', className: 'text-input', placeholder: create ? '6 至 64 位初始口令' : '留空保留原密码' });
+    const activeChk = el('input', { type: 'checkbox', checked: create || current.active });
+    openModal({
+      title: create ? '新增站员账号' : '编辑站员账号',
+      primaryText: '保存',
+      cancelText: '取消',
+      bodyNodes: [
+        formField({ label: '站员工号', input: idIn, required: create }),
+        formField({ label: '姓名', input: nameIn, required: true }),
+        formField({ label: '联系电话（选填）', input: phoneIn }),
+        formField({ label: '联系邮箱（选填）', input: emailIn }),
+        formField({ label: create ? '初始密码' : '重置密码（选填）', input: pwdIn, required: create }),
+        el('label', { className: 'checkbox-row' }, activeChk, el('span', { text: '启用站员账号（停用后立即踢出在线会话）' })),
+        el('div', { className: 'form-tip', text: '站员可办理入库、核销、移库换位、催取发信与发布站内通知，无权修改系统 SMTP 授权码与货架费率。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const id = idIn.value.trim();
+        const name = nameIn.value.trim();
+        const phone = phoneIn.value.trim();
+        const email = emailIn.value.trim();
+        const password = pwdIn.value;
+        if (create) {
+          if (!/^[A-Za-z0-9_-]{1,32}$/.test(id)) { setError('站员工号仅支持字母、数字、下划线和短横线（最多 32 位）', idIn); return false; }
+          if (state.snapshot.users.some((u) => u.id.toLowerCase() === id.toLowerCase())) { setError('该工号或账号已存在', idIn); return false; }
+        }
+        if (!name || name.length > 40) { setError('站员姓名应为 1 至 40 个字符', nameIn); return false; }
+        if (phone && !/^[0-9]{11}$/.test(phone)) { setError('手机号须为 11 位数字或留空', phoneIn); return false; }
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { setError('请输入有效邮箱地址或留空', emailIn); return false; }
+        if ((create || password) && (!password.trim() || password.length < 6 || password.length > 64)) {
+          setError('密码须为 6 至 64 位，不能全为空格', pwdIn); return false;
+        }
+        close();
+        runMutation('正在保存站员账号…', () => api('api/staff', {
+          method: 'POST',
+          body: { id, name, phone, email, active: activeChk.checked, password, create },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openBatchSlotsDialog() {
+    const activeKinds = state.snapshot.kinds.filter((k) => k.active);
+    if (activeKinds.length === 0) { showMessage('操作提示', '请先启用至少一种快递类型'); return; }
+    const preIn = el('input', { id: 'bsPre', type: 'text', className: 'text-input', value: 'E', placeholder: '前缀，如 E（将生成 E-01…）' });
+    const zoneIn = el('input', { id: 'bsZone', type: 'text', className: 'text-input', value: 'E 区', placeholder: '分区名称，如 E 区' });
+    const kindSel = el('select', { id: 'bsKind', className: 'select-input' },
+      activeKinds.map((k) => el('option', { value: k.id, text: `${k.name}   /   ${k.id}`, selected: k.id === 'NORMAL' }))
+    );
+    const startIn = el('input', { id: 'bsStart', type: 'number', min: '1', max: '999', className: 'text-input', value: '1' });
+    const cntIn = el('input', { id: 'bsCount', type: 'number', min: '1', max: '50', className: 'text-input', value: '8' });
+    openModal({
+      title: '批量新增货位',
+      primaryText: '批量生成',
+      cancelText: '取消',
+      bodyNodes: [
+        formField({ label: '货位前缀', input: preIn, required: true }),
+        formField({ label: '所属分区', input: zoneIn, required: true }),
+        formField({ label: '适用类型', input: kindSel }),
+        formField({ label: '起始编号（1–999）', input: startIn, required: true }),
+        formField({ label: '新增数量（1–50）', input: cntIn, required: true }),
+        el('div', { className: 'form-tip', text: '单事务原子批量生成整排货位，若任一编号冲突将自动整批回滚。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const prefix = preIn.value.trim();
+        const zone = zoneIn.value.trim();
+        const startNo = parseInt(startIn.value, 10);
+        const count = parseInt(cntIn.value, 10);
+        if (!/^[\u4e00-\u9fffA-Za-z0-9_]{1,10}$/.test(prefix)) { setError('前缀仅支持 1–10 位汉字/字母/数字/下划线', preIn); return false; }
+        if (!zone || zone.length > 20) { setError('分区应为 1 至 20 个字符', zoneIn); return false; }
+        if (!Number.isInteger(startNo) || startNo < 1 || startNo > 999) { setError('起始编号须为 1 至 999 整数', startIn); return false; }
+        if (!Number.isInteger(count) || count < 1 || count > 50) { setError('单次数量须为 1 至 50 整数', cntIn); return false; }
+        close();
+        runMutation('正在批量生成货位…', () => api('api/slots/batch', {
+          method: 'POST',
+          body: { prefix, zone, kindId: kindSel.value, startNo, count },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openPublishNoticeDialog() {
+    const dlId = 'noticeStudentList';
+    const targetIn = el('input', { id: 'ntTarget', type: 'text', list: dlId, className: 'text-input', value: 'ALL', placeholder: '填 ALL 广播全部活跃学生，或输入学号/姓名' });
+    const bodyIn = el('textarea', { id: 'ntBody', rows: 4, className: 'text-input', placeholder: '例如：期末周 12 月 28 日起营业时间延长至 22:00，请同学们错峰取件。' });
+    openModal({
+      title: '发布站内通知 / 全站公告',
+      primaryText: '立即发送',
+      cancelText: '取消',
+      bodyNodes: [
+        formField({ label: '通知对象（ALL 或学号/姓名）', input: targetIn, required: true }),
+        buildStudentDatalist(dlId),
+        formField({ label: '通知内容', input: bodyIn, required: true }),
+        el('div', { className: 'form-tip', text: '填 ALL 可一键广播给全部活跃学生；填写具体学号或姓名可定向发送提醒。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const rawTarget = targetIn.value.trim();
+        const body = bodyIn.value.trim();
+        let finalTarget = 'ALL';
+        if (rawTarget && rawTarget.toUpperCase() !== 'ALL') {
+          const stu = resolveActiveStudent(rawTarget);
+          if (!stu) { setError('请填 ALL（全员）或准确的活跃学生学号/唯一姓名', targetIn); return false; }
+          finalTarget = stu.id;
+        }
+        if (!body || body.length > 240) { setError('通知内容须为 1 至 240 个字符', bodyIn); return false; }
+        close();
+        runMutation('正在发送站内通知…', () => api('api/notices', {
+          method: 'POST',
+          body: { targetStudentId: finalTarget, body },
+        }));
+        return false;
+      },
+    });
+  }
+
   function openDelegateDialog(p) {
     if (!p.waiting) {
       showMessage('操作提示', '该包裹已出库。');
       return;
     }
-    const studentIn = el('input', { id: 'dlgStudent', type: 'text', className: 'text-input', placeholder: '例如 20250002' });
+    const dlId = 'dlgStudentList';
+    const studentIn = el('input', { id: 'dlgStudent', type: 'text', list: dlId, className: 'text-input', placeholder: '输入代取同学学号或姓名（如 20250002）' });
     const nodes = [detailRow('运单号', p.tracking)];
     if (p.delegateId) nodes.push(detailRow('原代取人', whoOf(p.delegateId)));
     nodes.push(
-      formField({ label: '代取人学号', input: studentIn, required: true }),
+      formField({ label: '代取同学（学号或姓名）', input: studentIn, required: true }),
+      buildStudentDatalist(dlId, state.snapshot.actor.id),
       el('div', { className: 'form-tip', text: '请在下一步核对姓名。代取人将收到包含取件码的站内通知，变更委托时原取件码失效。' })
     );
 
@@ -2164,9 +2596,9 @@
       cancelText: '取消',
       bodyNodes: nodes,
       onSubmit({ setError, close }) {
-        const target = activeStudentById(studentIn.value);
+        const target = resolveActiveStudent(studentIn.value);
         if (!target || target.id.toLowerCase() === state.snapshot.actor.id.toLowerCase()) {
-          setError('请填写另一名已启用学生的学号', studentIn); return false;
+          setError('请填写另一名已启用学生的学号或唯一姓名', studentIn); return false;
         }
         if (p.delegateId && target.id.toLowerCase() === p.delegateId.toLowerCase()) {
           setError('该同学已是当前代取人，请核对学号', studentIn); return false;
@@ -2785,6 +3217,11 @@
       if (state.activeTableCtx) {
         e.preventDefault();
         state.activeTableCtx.focusSearch();
+      }
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if (!isStudent()) {
+        e.preventDefault();
+        openQuickCheckoutDialog();
       }
     }
   });

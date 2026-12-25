@@ -35,7 +35,7 @@ public final class GuiTest {
             });
 
             login("管理员", "admin");
-            for (String page : List.of("学生管理", "货架管理", "类型费率", "站内通知", "操作日志", "超时预警", "数据统计", "包裹台账"))
+            for (String page : List.of("账号管理", "货架管理", "类型费率", "站内通知", "操作日志", "超时预警", "数据统计", "包裹台账"))
                 click(page);
             click("刷新");
             operation("新件入库上架", "已入库");

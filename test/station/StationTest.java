@@ -37,6 +37,7 @@ public final class StationTest {
         test.reopen();
         test.emailReminders();
         test.emailAuthAndRegistration();
+        test.roleWorkflowUpgrades();
         System.out.println("PASS  全部通过，共 " + test.checks + " 项断言（H2 内存数据库）");
     }
 
@@ -676,5 +677,100 @@ public final class StationTest {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("一次性验证码：([0-9]{6})").matcher(plainText);
         if (!m.find()) throw new AssertionError("邮件正文中未找到 6 位验证码：" + plainText);
         return m.group(1);
+    }
+
+    /** 验证三端角色业务闭环升级与 RBAC 权限收紧：个人资料、受托退回、取件码反查、移库换位、站员管理、批量增位与全站公告。 */
+    private void roleWorkflowUpgrades() throws Exception {
+        List<MailTransport.MailMessage> mailSink = Collections.synchronizedList(new ArrayList<>());
+        MailTransport stub = (cfg, msg) -> mailSink.add(msg);
+        MailConfig cfg = new MailConfig("smtp.qq.com", 465, "1265466664@qq.com", "mock-auth-code-16",
+                "1265466664@qq.com", "郑州大学校园快递驿站", 2, false, 60);
+        try (StationService svc = new StationService(db, new LeastLoadedZone(), new StartedDayFee(), stub, cfg)) {
+            User adm = svc.login("admin", "Admin123");
+            User stf = svc.login("staff", "Staff123");
+            User stuA = svc.login(A, TEST_PASSWORD);
+            User stuB = svc.login(B, TEST_PASSWORD);
+
+            // 1. RBAC 权限收紧：站员禁止改写全局 SMTP 授权码配置与发送通道测试邮件，但保留催取发信权
+            reject("站员无权修改全局 QQ 邮箱 SMTP 授权码配置",
+                    () -> svc.updateMailConfig(stf, cfg, false));
+            reject("站员无权调用系统通道测试发信接口",
+                    () -> svc.sendTestEmail(stf, "1265466664@qq.com"));
+            reject("站员无权新增或编辑值班站员账号",
+                    () -> svc.saveStaff(stf, new User("staff_x", "越权站员", "STAFF", "", "", true), "Staff123", true));
+            reject("站员无权批量开设货位",
+                    () -> svc.batchCreateSlots(stf, "Z", "Z 区", "NORMAL", 1, 3));
+
+            // 2. 全角色自助资料维护（手机号 + 提醒邮箱）
+            reject("自助资料维护拒绝非法手机号",
+                    () -> svc.updateOwnProfile(stuA, "12345", "student_a@qq.com"));
+            svc.updateOwnProfile(stuA, "13911112222", "student_a_new@qq.com");
+            User refreshedA = svc.load(stuA).users().stream().filter(u -> u.id().equals(A)).findFirst().orElseThrow();
+            check("13911112222".equals(refreshedA.phone()) && "student_a_new@qq.com".equals(refreshedA.email()),
+                    "用户自助维护联系电话与提醒邮箱成功落库");
+
+            // 3. 管理员批量原子新增货位（冲突时整批回滚）
+            int added = svc.batchCreateSlots(adm, "E", "E 区", "NORMAL", 1, 5);
+            check(added == 5 && svc.load(adm).slots().stream().filter(s -> s.id().startsWith("E-")).count() == 5,
+                    "管理员单事务批量新增 E-01..E-05 共 5 个货位成功");
+            reject("批量新增货位包含已存在编号时整批原子回滚",
+                    () -> svc.batchCreateSlots(adm, "E", "E 区", "NORMAL", 4, 3));
+            check(svc.load(adm).slots().stream().noneMatch(s -> s.id().equals("E-06")),
+                    "批量冲突回滚后未残留部分生成的 E-06 货位");
+
+            // 4. 柜台取件码/运单号反查与移库换位
+            Parcel p = svc.receive(stf, "WF-RELOC-01", A, "NORMAL");
+            Parcel byCode = svc.lookupWaitingParcel(stf, p.code());
+            Parcel byTrack = svc.lookupWaitingParcel(stf, "wf-reloc-01");
+            check(byCode.id() == p.id() && byTrack.id() == p.id(),
+                    "站员可凭 6 位有效取件码或大小写不敏感运单号精确反查在库包裹");
+            reject("学生角色无权调用柜台取件码反查接口",
+                    () -> svc.lookupWaitingParcel(stuA, p.code()));
+
+            // 先委托给 B，再测试移库换位与受托人主动退回委托
+            svc.delegate(stuA, p.id(), B);
+            Parcel delegatedP = svc.lookupWaitingParcel(stf, "WF-RELOC-01");
+            String targetSlot = svc.load(stf).slots().stream()
+                    .filter(s -> s.active() && "NORMAL".equals(s.kindId()) && !s.id().equals(delegatedP.slotId())
+                            && svc.load(stf).parcels().stream().noneMatch(x -> x.waiting() && s.id().equals(x.slotId())))
+                    .findFirst().orElseThrow().id();
+            Parcel moved = svc.relocateParcel(stf, p.id(), targetSlot, "货架整理并区");
+            check(targetSlot.equals(moved.slotId()) && delegatedP.code().equals(moved.code()),
+                    "站员原子移库换位成功且保持原 6 位取件码不变");
+            reject("移库换位拒绝迁往不同包裹类型的货位",
+                    () -> svc.relocateParcel(stf, p.id(), "MAIL-01", "错区测试"));
+
+            // 5. 受托人主动退回代取委托（立即清空代取人并轮换取件码，旧码作废）
+            reject("非当前受托人不可调用退回代取委托",
+                    () -> svc.declineDelegation(stuA, p.id()));
+            String oldCodeBeforeDecline = moved.code();
+            svc.declineDelegation(stuB, p.id());
+            Parcel afterDecline = svc.lookupWaitingParcel(stf, "WF-RELOC-01");
+            check(afterDecline.delegateId() == null && !oldCodeBeforeDecline.equals(afterDecline.code()),
+                    "受托同学主动退回委托后清空代取关系并自动轮换 6 位取件码");
+            reject("退回委托后旧取件码与原代取人立即失效",
+                    () -> svc.checkout(stf, "WF-RELOC-01", oldCodeBeforeDecline, B, 0));
+            svc.checkout(stf, "WF-RELOC-01", afterDecline.code(), A, 0);
+            reject("已出库包裹不可再被取件码反查命中",
+                    () -> svc.lookupWaitingParcel(stf, "WF-RELOC-01"));
+
+            // 6. 管理员维护值班站员账号（新增 + 停用即刻踢出在线会话）
+            svc.saveStaff(adm, new User("staff02", "李值班", "STAFF", "13822223333", "staff02@qq.com", true), "Staff234", true);
+            User stf2 = svc.login("staff02", "Staff234");
+            check(stf2.isStaff() && "staff02".equals(stf2.id()), "管理员新增值班站员后可立即登录值班");
+            svc.saveStaff(adm, new User("staff02", "李值班", "STAFF", "13822223333", "staff02@qq.com", false), "", false);
+            reject("管理员停用值班站员后，其已登录会话立即失效",
+                    () -> svc.load(stf2));
+
+            // 7. 站员/管理员发布全站公告与定向站内通知
+            int broadcastCount = svc.publishNotice(stf, "ALL", "暴雨天气今日延长营业至 22:30，请同学们注意安全。");
+            int directCount = svc.publishNotice(adm, A, "您的易碎件已单独放至柜台内侧，请凭码领取。");
+            check(broadcastCount >= 2 && directCount == 1
+                    && svc.load(stuA).notices().stream().anyMatch(n -> n.body().contains("暴雨天气"))
+                    && svc.load(stuA).notices().stream().anyMatch(n -> n.body().contains("易碎件已单独放至柜台内侧")),
+                    "全站广播公告与定向通知准确送达对应活跃学生");
+            reject("学生无权发布全站公告或定向通知",
+                    () -> svc.publishNotice(stuA, "ALL", "测试越权发公告"));
+        }
     }
 }
