@@ -14,6 +14,7 @@
 项目**零 Spring、零 ORM、零第三方 Web/支付/短信/二维码 SDK**：桌面端与 Web 端共用同一套不可变领域模型（24 个 `record`）、策略接口与 JDBC 事务服务（`StationService`），默认使用本地嵌入式 H2 免配置启动，也可一键直连远程 MySQL 8.0。
 
 - **在线 Web 演示**：https://39.107.82.193/express/ （登录页提供四角色一键填入，支持随时重置 196 条演示台账）
+- **一页功能结构图**：[当前功能结构图（一页 A4 速览 PDF）](docs/feature-map.pdf) · [在线直览](https://39.107.82.193/express/feature-map.pdf)
 - **完整系统设计文档**：[98 页 PDF 技术报告（59 幅架构/定量/实拍图 · 260 项断言实测）](docs/system-design-report.pdf)
 
 ### 工程规模与 `v1 → v7` 能力演进一览
@@ -231,6 +232,7 @@ Cloud.cmd
 | [架构与面向对象设计](docs/architecture.md) | 分层依赖边界、双端共享核心、领域模型与策略 UML、ER 图与并发控制时序 |
 | [性能基准与实证分析](docs/benchmarks.md) | 选位负载均衡、计费封顶曲线、32 线程压测、行锁甘特追踪、EDT 探针与云地延迟拆解 |
 | [全功能界面预览](docs/screenshots.md) | 桌面端与 Web 端全角色页面截图与窄屏响应式展示 |
+| [当前功能结构图（一页 PDF）](docs/feature-map.pdf) | 一页 A4 横向全功能速览图（涵盖 `v1 → v7` 五大业务支柱、四角色分工与在线入口） |
 | [完整系统设计文档（PDF）](docs/system-design-report.pdf) | 需求建模、核心算法伪代码、一致性论证与实验记录全文 |
 | [基准实验原始数据](bench_data/README.md) | 5 组实验的 CSV / JSON 原始记录说明与校验清单 |
 | [第三方依赖说明](lib/README.md) | FlatLaf、H2、MySQL Connector/J 与内嵌字体清单及开源许可 |

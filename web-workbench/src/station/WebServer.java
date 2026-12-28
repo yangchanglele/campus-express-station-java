@@ -47,6 +47,7 @@ public final class WebServer {
         Map.entry(".ttf", "font/ttf"),
         Map.entry(".woff", "font/woff"),
         Map.entry(".woff2", "font/woff2"),
+        Map.entry(".pdf", "application/pdf"),
         Map.entry(".txt", "text/plain; charset=utf-8")
     );
 

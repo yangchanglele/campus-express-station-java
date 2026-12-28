@@ -1,0 +1,37 @@
+{
+  "pdf": "feature-map.pdf",
+  "dimensions_mm": [
+    297.011,
+    209.889
+  ],
+  "placed_width_mm": 297.0,
+  "effective_glyph_pt": {
+    "min": 6.66,
+    "median": 7.36,
+    "max": 15.02,
+    "target": null
+  },
+  "fonts": [
+    {
+      "name": "AAAAAA+LXGWWenKai-Bold",
+      "embedded": true
+    },
+    {
+      "name": "BAAAAA+LXGWWenKai-Regular",
+      "embedded": true
+    }
+  ],
+  "vector_stroke_count": 67,
+  "black_profile_checked": true,
+  "route_count": 0,
+  "failures": [],
+  "warnings": [
+    "No layout JSON supplied; label/route geometry requires visual review"
+  ],
+  "automatic_checks_passed": true,
+  "visual_review_required": true,
+  "scientific_validity_not_assessed": true,
+  "preview": "feature-map_pdf_preview.png",
+  "grayscale_preview": "feature-map_gray_preview.png",
+  "sha256": "9e5873b176ddc6e7ed2f714bdbe847efbbe41d91f2826023b92bb5207786a4f9"
+}
