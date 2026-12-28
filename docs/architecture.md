@@ -32,7 +32,7 @@
 
 - **货位分配策略（`SlotStrategy`）**：默认实现 `LeastLoadedZone` 仅筛选匹配快件类型且启用的货位，使用 `long` 型交叉相乘（`occA * capB` 与 `occB * capA`）比较各区负载率，消除浮点误差，同负载率按货位编号字典序取最小。
 - **超期计费策略（`FeePolicy`）**：`StartedDayFee` 按免费截止时间起每连续 24 小时向上取整一天，并在乘法前做上界防溢出校验；`CappedDayFee` 作为装饰器包装任意基础 `FeePolicy`，在不改动 `StationService` 调用点的前提下增加封顶天数约束。
-- **出站寄件运费策略、支付网关与多通道短信网关策略（`ShippingFeePolicy` / `PaymentGateway` / `SmsTransport`）**：`TieredWeightShippingFee` 以全整型“分”精度执行省内/跨省/偏远首续重 + 顺丰/EMS 附加 + 可选保价计算；`AlipaySandboxGateway` 以纯 JDK 17 `SHA256withRSA` + `HttpClient` 实现 `precreate` / `query` / `verifyCallbackSignature`；`MultiChannelSmsGateway` 以纯 JDK 17 `HMAC-SHA1` + `HttpClient` 同时支持阿里云 SMS（兼容测试模板 `SMS_154950909`）、通用 HTTP/Spug 推送助手 Webhook 与离线仿真手机收件箱三通道无缝切换，全程零第三方 SDK。
+- **出站寄件运费策略、支付网关与多通道短信网关策略（`ShippingFeePolicy` / `PaymentGateway` / `SmsTransport`）**：`TieredWeightShippingFee` 以全整型“分”精度执行省内/跨省/偏远首续重 + 顺丰/EMS 附加 + 可选保价计算；`AlipaySandboxGateway` 以纯 JDK 17 `SHA256withRSA` + `HttpClient` 实现 `precreate` / `query` / `verifyCallbackSignature`；`MultiChannelSmsGateway` 以纯 JDK 17 `HMAC-SHA1` + `HttpClient` 同时支持阿里云号码认证短信（`dypnsapi.aliyuncs.com` `SendSmsVerifyCode`，免企业执照直发任意 11 位手机号）、阿里云普通 SMS（`dysmsapi` `SendSms`）、通用 HTTP/Spug 推送助手 Webhook 与离线仿真手机收件箱无缝切换，全程零第三方 SDK。
 
 ### 2.3 泛型表格与模板方法图表
 

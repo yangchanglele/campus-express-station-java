@@ -31,7 +31,9 @@ public final class MultiChannelSmsGateway implements SmsTransport {
     private static final Pattern JSON_LOW_CODE_STR = Pattern.compile("\"code\"\\s*:\\s*\"([^\"]+)\"");
     private static final Pattern JSON_LOW_CODE_NUM = Pattern.compile("\"code\"\\s*:\\s*(-?[0-9]+)");
     private static final Pattern JSON_MSG = Pattern.compile("\"(?:Message|message|msg|error)\"\\s*:\\s*\"([^\"]+)\"");
-    private static final Pattern JSON_ID = Pattern.compile("\"(?:BizId|RequestId|request_id|msgId|id)\"\\s*:\\s*\"([^\"]+)\"");
+    private static final Pattern JSON_BIZ_ID = Pattern.compile("\"BizId\"\\s*:\\s*\"([^\"]+)\"");
+    private static final Pattern JSON_ID = Pattern.compile("\"(?:RequestId|request_id|msgId|id)\"\\s*:\\s*\"([^\"]+)\"");
+    private static final Pattern SIX_DIGIT_CODE = Pattern.compile("(?<![0-9])([0-9]{6})(?![0-9])");
 
     private final HttpClient http;
 
@@ -61,18 +63,29 @@ public final class MultiChannelSmsGateway implements SmsTransport {
     }
 
     private SmsDispatchResult sendViaAliyun(SmsConfig config, SmsRequest request) throws IOException {
+        boolean pnvs = config.isAliyunPnvs();
         TreeMap<String, String> params = new TreeMap<>();
         params.put("AccessKeyId", config.aliyunAccessKeyId());
-        params.put("Action", "SendSms");
+        params.put("Action", pnvs ? "SendSmsVerifyCode" : "SendSms");
         params.put("Format", "JSON");
-        params.put("PhoneNumbers", request.phone());
+        if (pnvs) {
+            params.put("CodeLength", "6");
+            params.put("CodeType", "1");
+            params.put("PhoneNumber", request.phone());
+            params.put("ReturnVerifyCode", "true");
+            params.put("ValidTime", "300");
+        } else {
+            params.put("PhoneNumbers", request.phone());
+        }
         params.put("RegionId", "cn-hangzhou");
         params.put("SignName", config.signName());
         params.put("SignatureMethod", "HMAC-SHA1");
         params.put("SignatureNonce", UUID.randomUUID().toString());
         params.put("SignatureVersion", "1.0");
         params.put("TemplateCode", config.aliyunTemplateCode());
-        params.put("TemplateParam", buildAliyunTemplateParamJson(config.aliyunTemplateCode(), request));
+        params.put("TemplateParam", pnvs
+                ? buildAliyunPnvsTemplateParamJson(request)
+                : buildAliyunTemplateParamJson(config.aliyunTemplateCode(), request));
         params.put("Timestamp", ALIYUN_UTC.format(Instant.now()));
         params.put("Version", "2017-05-25");
 
@@ -91,14 +104,17 @@ public final class MultiChannelSmsGateway implements SmsTransport {
             HttpResponse<String> resp = http.send(httpReq, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             String respBody = resp.body() == null ? "" : resp.body();
             String code = firstGroup(JSON_STR_CODE, respBody);
-            String bizId = firstGroup(JSON_ID, respBody);
+            String bizId = firstGroup(JSON_BIZ_ID, respBody);
+            if (bizId.isEmpty()) bizId = firstGroup(JSON_ID, respBody);
             String msg = firstGroup(JSON_MSG, respBody);
             if (resp.statusCode() >= 200 && resp.statusCode() < 300 && "OK".equalsIgnoreCase(code)) {
+                String okDesc = pnvs
+                        ? "阿里云号码认证 SMS 已送达（模板 " + config.aliyunTemplateCode() + " · 签名【" + config.signName() + "】）"
+                        : "阿里云 SMS 已受理（模板 " + config.aliyunTemplateCode() + "）";
                 return new SmsDispatchResult("SENT", SmsConfig.PROVIDER_ALIYUN,
-                        bizId.isEmpty() ? "ALI-" + System.currentTimeMillis() : bizId,
-                        "阿里云 SMS 已受理（模板 " + config.aliyunTemplateCode() + "）");
+                        bizId.isEmpty() ? "ALI-" + System.currentTimeMillis() : bizId, okDesc);
             }
-            String err = "阿里云 SMS 拒收（HTTP " + resp.statusCode()
+            String err = (pnvs ? "阿里云号码认证 SMS 拒收（HTTP " : "阿里云 SMS 拒收（HTTP ") + resp.statusCode()
                     + (code.isEmpty() ? "" : " · " + code)
                     + (msg.isEmpty() ? "" : " · " + msg) + "）";
             return new SmsDispatchResult("FAILED", SmsConfig.PROVIDER_ALIYUN, bizId, clip(err, 240));
@@ -142,6 +158,18 @@ public final class MultiChannelSmsGateway implements SmsTransport {
             Thread.currentThread().interrupt();
             throw new IOException("HTTP 短信网关请求被中断", e);
         }
+    }
+
+    /** 构造阿里云号码认证短信（dypnsapi SendSmsVerifyCode）模板参数 JSON：兼容系统赠送模板 100001–100005（code + min）。 */
+    static String buildAliyunPnvsTemplateParamJson(SmsRequest req) {
+        String code = req.pickupCode();
+        if (!code.matches("[0-9]{4,6}")) {
+            String fromBody = firstGroup(SIX_DIGIT_CODE, req.content());
+            code = !fromBody.isEmpty()
+                    ? fromBody
+                    : String.format(Locale.ROOT, "%06d", Math.abs(Objects.hash(req.phone(), req.content())) % 900000 + 100000);
+        }
+        return "{\"code\":" + jsonStr(code) + ",\"min\":\"5\"}";
     }
 
     /** 构造阿里云 TemplateParam JSON；兼容官方免费测试模板 SMS_154950909（仅允许 code 变量）。 */

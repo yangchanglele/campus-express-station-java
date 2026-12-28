@@ -3295,12 +3295,12 @@ final class StationDialogs {
                 break;
             }
         }
-        JTextField signName = field(cur.signName(), "短信签名，如：郑州大学快递驿站（阿里云测试可用 阿里云短信测试）");
-        JTextField aliEndpoint = field(cur.aliyunEndpoint(), SmsConfig.DEFAULT_ALIYUN_ENDPOINT);
+        JTextField signName = field(cur.signName(), "短信签名，如：恒创联众（号码认证赠送签名）或郑州大学快递驿站");
+        JTextField aliEndpoint = field(cur.aliyunEndpoint(), SmsConfig.DEFAULT_ALIYUN_PNVS_ENDPOINT);
         JTextField aliKeyId = field(cur.aliyunAccessKeyId(), "阿里云 AccessKeyId（选择 ALIYUN 时填写）");
         JPasswordField aliSecret = new JPasswordField(24);
         aliSecret.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Color.BLACK, 1), gap(5, 7, 5, 7)));
-        JTextField aliTpl = field(cur.aliyunTemplateCode(), "短信模板 Code，如阿里云免费测试模板 SMS_154950909");
+        JTextField aliTpl = field(cur.aliyunTemplateCode(), "号码认证赠送模板 100001 或普通短信模板 SMS_154950909");
         JTextField hookUrl = field(cur.webhookUrl(), "如 https://push.spug.cc/send/<key> 或自定义 HTTP JSON 短信接口");
         JPasswordField hookTok = new JPasswordField(24);
         hookTok.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Color.BLACK, 1), gap(5, 7, 5, 7)));
@@ -3323,7 +3323,7 @@ final class StationDialogs {
             String ph = testPhone.getText().strip();
             return ph.isEmpty() || ph.matches("1[3-9][0-9]{9}") ? null : "测试手机号须为 11 位中国大陆手机号";
         });
-        f.tip("个人开发者零营业执照实测方式：① 阿里云短信控制台「快速学习与测试」绑定本人手机号，签名填「阿里云短信测试」、模板填 SMS_154950909；② 或使用 Spug 推送助手短信 Webhook。密钥永不落库。");
+        f.tip("个人免营业执照真发推荐：开通阿里云「号码认证服务 · 短信认证」，端点填 https://dypnsapi.aliyuncs.com、模板填 100001、签名填赠送签名（如恒创联众），即可自动走 SendSmsVerifyCode 给任意 11 位手机号下发 6 位取件码；也兼容普通 SendSms 与 HTTP/Spug Webhook。密钥永不落库。");
         if (!f.confirm("多通道手机短信网关配置", "保存配置")) return;
         SmsConfig next = new SmsConfig(
                 ((Choice) providerBox.getSelectedItem()).key(),

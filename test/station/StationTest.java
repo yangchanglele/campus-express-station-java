@@ -184,6 +184,7 @@ public final class StationTest {
 
     private void accounts() {
         admin = service.login("admin", "Admin123");
+        service.updateSmsConfig(admin, SmsConfig.defaults(), false);
         staff = service.login("staff", "Staff123");
         User demo = service.login("20250001", "Student123");
         check(service.load(demo).parcels().stream().anyMatch(p -> "DEMO1002".equals(p.tracking())),
@@ -1669,8 +1670,10 @@ public final class StationTest {
         }
     }
 
-    /** #242-#260: 多通道纯 JDK 手机短信网关（入库自动触发、隔离、仿真降级、阿里云 HMAC-SHA1 环回、HTTP/Spug 环回与 v6->v7 迁移）。 */
+    /** #242-#261: 多通道纯 JDK 手机短信网关（入库自动触发、隔离、仿真降级、阿里云 SendSms/PNVS 环回、HTTP/Spug 环回与 v6->v7 迁移）。 */
     private void multiChannelSmsAndV7Migration() throws Exception {
+        // 强制回归至默认仿真配置，确保单测完全独立于开发者本机 ~/.campus-express-sms.properties
+        service.updateSmsConfig(admin, SmsConfig.defaults(), false);
         // #242: 入库自动触发取件码短信（默认仿真手机收件箱模式）
         String ownerCurPhone = all().users().stream().filter(u -> A.equals(u.id())).findFirst().orElseThrow().phone();
         Parcel smsP1 = service.receive(staff, "SMS-AUTO-01", A, "NORMAL");
@@ -1743,6 +1746,8 @@ public final class StationTest {
         java.util.concurrent.atomic.AtomicBoolean aliReturnError = new java.util.concurrent.atomic.AtomicBoolean(false);
         java.util.concurrent.atomic.AtomicBoolean aliSigVerified = new java.util.concurrent.atomic.AtomicBoolean(false);
         java.util.concurrent.atomic.AtomicReference<String> aliSeenTplParam = new java.util.concurrent.atomic.AtomicReference<>("");
+        java.util.concurrent.atomic.AtomicReference<String> aliSeenAction = new java.util.concurrent.atomic.AtomicReference<>("");
+        java.util.concurrent.atomic.AtomicReference<String> aliSeenPhoneParam = new java.util.concurrent.atomic.AtomicReference<>("");
         java.util.concurrent.atomic.AtomicBoolean hookReturnError = new java.util.concurrent.atomic.AtomicBoolean(false);
         java.util.concurrent.atomic.AtomicReference<String> hookSeenAuth = new java.util.concurrent.atomic.AtomicReference<>("");
         java.util.concurrent.atomic.AtomicReference<String> hookSeenBody = new java.util.concurrent.atomic.AtomicReference<>("");
@@ -1762,9 +1767,14 @@ public final class StationTest {
             }
             aliSigVerified.set(MultiChannelSmsGateway.verifyAliyunSignature(form, aliSecret));
             aliSeenTplParam.set(form.getOrDefault("TemplateParam", ""));
+            aliSeenAction.set(form.getOrDefault("Action", ""));
+            aliSeenPhoneParam.set(form.containsKey("PhoneNumber") ? form.get("PhoneNumber") : form.getOrDefault("PhoneNumbers", ""));
+            boolean isPnvsAction = "SendSmsVerifyCode".equals(form.get("Action"));
             String resp = aliReturnError.get()
                     ? "{\"Code\":\"isv.MOBILE_NUMBER_ILLEGAL\",\"Message\":\"invalid mobile\",\"RequestId\":\"REQ-ERR-1\"}"
-                    : "{\"Code\":\"OK\",\"Message\":\"OK\",\"BizId\":\"BIZ-ALI-20261228\",\"RequestId\":\"REQ-OK-1\"}";
+                    : (isPnvsAction
+                        ? "{\"Message\":\"OK\",\"Model\":{\"RequestId\":\"REQ-PNVS-1\",\"BizId\":\"503609398457572755^0\"},\"Code\":\"OK\",\"Success\":true}"
+                        : "{\"Code\":\"OK\",\"Message\":\"OK\",\"BizId\":\"BIZ-ALI-20261228\",\"RequestId\":\"REQ-OK-1\"}");
             byte[] bytes = resp.getBytes(java.nio.charset.StandardCharsets.UTF_8);
             ex.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
             ex.sendResponseHeaders(200, bytes.length);
@@ -1811,6 +1821,18 @@ public final class StationTest {
             check(aliSecret.equals(service.getSmsConfig().aliyunAccessKeySecret())
                             && "郑州大学快递驿站".equals(service.getSmsConfig().signName()),
                     "管理员修改短信签名且密钥留空时自动保留原 AccessKeySecret 防误覆盖");
+
+            // #256 (PNVS): 真实环回阿里云号码认证 SendSmsVerifyCode（免营业执照赠送模板 100001 + PhoneNumber + 嵌套 Model.BizId）
+            service.updateSmsConfig(admin, new SmsConfig(SmsConfig.PROVIDER_ALIYUN, "恒创联众",
+                    aliUrl, "LTAI5tDemoKeyId01", aliSecret, "100001", "", "", false), false);
+            SmsRecord pnvsSent = service.sendParcelSms(staff, smsP1.id(), "13800008888", "ARRIVAL");
+            check("SENT".equals(pnvsSent.status()) && SmsConfig.PROVIDER_ALIYUN.equals(pnvsSent.channel())
+                            && "SendSmsVerifyCode".equals(aliSeenAction.get())
+                            && "13800008888".equals(aliSeenPhoneParam.get())
+                            && "503609398457572755^0".equals(pnvsSent.providerMsgId())
+                            && aliSigVerified.get()
+                            && ("{\"code\":\"" + smsP1.code() + "\",\"min\":\"5\"}").equals(aliSeenTplParam.get()),
+                    "纯 JDK 阿里云号码认证 SendSmsVerifyCode 环回实测：100001 模板参数、HMAC-SHA1 验签与嵌套 BizId 全通");
 
             // #256: 真实环回 HTTP / Spug 短信 Webhook：Bearer 鉴权 + targets/phone/code/msg JSON 报文 + SENT
             service.updateSmsConfig(admin, new SmsConfig(SmsConfig.PROVIDER_HTTP_WEBHOOK, "郑州大学快递驿站",

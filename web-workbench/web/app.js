@@ -6407,8 +6407,8 @@
       el('option', { value: 'ALIYUN', text: 'ALIYUN · 阿里云 SMS（纯 JDK HMAC-SHA1 直连）', selected: cur.provider === 'ALIYUN' }),
       el('option', { value: 'HTTP_WEBHOOK', text: 'HTTP_WEBHOOK · 通用 HTTP / Spug 推送助手短信网关', selected: cur.provider === 'HTTP_WEBHOOK' })
     );
-    const signIn = el('input', { id: 'smsCfgSign', type: 'text', className: 'text-input', value: cur.signName || '郑州大学快递驿站', placeholder: '如：郑州大学快递驿站（阿里云测试签名可填：阿里云短信测试）' });
-    const aliEpIn = el('input', { id: 'smsCfgAliEp', type: 'text', className: 'text-input', value: cur.aliyunEndpoint || 'https://dysmsapi.aliyuncs.com' });
+    const signIn = el('input', { id: 'smsCfgSign', type: 'text', className: 'text-input', value: cur.signName || '郑州大学快递驿站', placeholder: '如：恒创联众（号码认证赠送签名）或郑州大学快递驿站' });
+    const aliEpIn = el('input', { id: 'smsCfgAliEp', type: 'text', className: 'text-input', value: cur.aliyunEndpoint || 'https://dypnsapi.aliyuncs.com' });
     const aliKeyIn = el('input', { id: 'smsCfgAliKey', type: 'text', className: 'text-input', value: cur.aliyunAccessKeyId || '', placeholder: '阿里云 AccessKeyId' });
     const aliSecIn = el('input', {
       id: 'smsCfgAliSec',
@@ -6416,7 +6416,7 @@
       className: 'text-input',
       placeholder: cur.hasAliyunSecret ? '已配置 AccessKeySecret（留空保持不变）' : '阿里云 AccessKeySecret（绝不落库/不回显）',
     });
-    const aliTplIn = el('input', { id: 'smsCfgAliTpl', type: 'text', className: 'text-input', value: cur.aliyunTemplateCode || '', placeholder: '如阿里云官方测试模板 SMS_154950909' });
+    const aliTplIn = el('input', { id: 'smsCfgAliTpl', type: 'text', className: 'text-input', value: cur.aliyunTemplateCode || '', placeholder: '号码认证赠送模板 100001 或普通模板 SMS_154950909' });
     const hookUrlIn = el('input', { id: 'smsCfgHookUrl', type: 'text', className: 'text-input', value: cur.webhookUrl || '', placeholder: '如 https://push.spug.cc/send/<your_key> 或自定义 HTTP 短信地址' });
     const hookTokIn = el('input', {
       id: 'smsCfgHookTok',
@@ -6510,7 +6510,7 @@
         ),
         el('div', {
           className: 'form-tip',
-          text: '个人开发者免营业执照实测路径：① 阿里云短信控制台「快速学习与测试」绑定本人手机号，签名填「阿里云短信测试」、模板填 SMS_154950909；② 或使用 Spug 推送助手短信 Webhook（原生兼容 targets/code/msg JSON 字段）。密钥绝不入库、绝不提交仓库。',
+          text: '个人免营业执照真发推荐：① 阿里云「号码认证服务 · 短信认证」端点填 https://dypnsapi.aliyuncs.com、模板填 100001、签名填系统赠送签名，纯 JDK 自动走 SendSmsVerifyCode 给任意 11 位手机号下发 6 位取件码；② 也兼容阿里云普通 SendSms（dysmsapi）与 HTTP/Spug Webhook。密钥绝不入库、绝不提交仓库。',
         }),
       ],
       onSubmit({ setError, close }) {

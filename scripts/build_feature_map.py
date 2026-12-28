@@ -134,7 +134,7 @@ PILLARS = [
                 "tag": "v7",
                 "items": [
                     "单件与批量入库提交后\n锁外自动触发取件码短信",
-                    "阿里云 HMAC-SHA1 直连\n兼容测试模板 SMS_154950909",
+                    "阿里云号码认证 SendSmsVerifyCode\n免执照纯 JDK 真发任意 11 位手机",
                     "HTTP / Spug Webhook 推送\n与离线仿真手机收件箱降级",
                     "学生按学号严格隔离收件箱\n站员支持按单重发与催取",
                 ],
@@ -223,7 +223,7 @@ def build_svg() -> str:
     )
     parts.append(
         f'<text x="{W - margin_x}" y="13.8" text-anchor="end" font-family="WenKai" font-weight="400" font-size="2.85" fill="#000000">'
-        f'基线 v7（Schema v7 · 17 张表 · 24 record）  |  Java 17 零框架双端（Swing + Web）  |  260 项断言全绿</text>'
+        f'基线 v7（Schema v7 · 17 张表 · 24 record）  |  Java 17 零框架双端（Swing + Web）  |  261 项断言全绿</text>'
     )
     parts.append(f'<line x1="{margin_x}" y1="16.8" x2="{W - margin_x}" y2="16.8" stroke="#000000" stroke-width="0.32"/>')
 

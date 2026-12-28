@@ -33,6 +33,7 @@ public record SmsConfig(
     public static final String PROVIDER_HTTP_WEBHOOK = "HTTP_WEBHOOK";
     public static final String DEFAULT_SIGN_NAME = "郑州大学快递驿站";
     public static final String DEFAULT_ALIYUN_ENDPOINT = "https://dysmsapi.aliyuncs.com";
+    public static final String DEFAULT_ALIYUN_PNVS_ENDPOINT = "https://dypnsapi.aliyuncs.com";
 
     public SmsConfig {
         provider = normalizeProvider(provider);
@@ -71,6 +72,13 @@ public record SmsConfig(
         return false;
     }
 
+    /** 当前是否为阿里云号码认证短信认证（PNVS SendSmsVerifyCode，个人实名免企业营业执照即可向任意手机号发码）。 */
+    public boolean isAliyunPnvs() {
+        return PROVIDER_ALIYUN.equals(provider)
+                && (aliyunEndpoint.toLowerCase(Locale.ROOT).contains("dypnsapi")
+                || aliyunTemplateCode.matches("[0-9]{6}"));
+    }
+
     /** 实际生效的投递通道：若所选外部通道未配置凭据，则安全降级为 SIMULATED 仿真手机收件箱。 */
     public String effectiveProvider() {
         return isRealChannelConfigured() ? provider : PROVIDER_SIMULATED;
@@ -78,7 +86,7 @@ public record SmsConfig(
 
     public String providerLabel() {
         return switch (provider) {
-            case PROVIDER_ALIYUN -> "阿里云 SMS (HMAC-SHA1)";
+            case PROVIDER_ALIYUN -> isAliyunPnvs() ? "阿里云号码认证 SMS (PNVS)" : "阿里云 SMS (HMAC-SHA1)";
             case PROVIDER_HTTP_WEBHOOK -> "通用 HTTP / Spug 短信网关";
             default -> "离线仿真手机收件箱";
         };
@@ -86,7 +94,7 @@ public record SmsConfig(
 
     public String effectiveProviderLabel() {
         return switch (effectiveProvider()) {
-            case PROVIDER_ALIYUN -> "阿里云 SMS 真发通道";
+            case PROVIDER_ALIYUN -> isAliyunPnvs() ? "阿里云号码认证 SMS 真发通道" : "阿里云 SMS 真发通道";
             case PROVIDER_HTTP_WEBHOOK -> "HTTP / Spug 短信真发通道";
             default -> "离线仿真手机收件箱";
         };
@@ -110,7 +118,9 @@ public record SmsConfig(
             String maskedId = aliyunAccessKeyId.length() > 8
                     ? aliyunAccessKeyId.substring(0, 4) + "****" + aliyunAccessKeyId.substring(aliyunAccessKeyId.length() - 4)
                     : "****";
-            return "阿里云 SMS 已就绪 · Key " + maskedId + " · 模板 " + aliyunTemplateCode + " · 签名【" + signName + "】";
+            String prefix = isAliyunPnvs() ? "阿里云号码认证 SMS 已就绪" : "阿里云 SMS 已就绪";
+            return prefix + " · Key " + maskedId + " · 模板 " + aliyunTemplateCode + " · 签名【" + signName + "】"
+                    + (autoOnReceive ? " · 入库自动触发" : " · 手动/点选真发");
         }
         if (PROVIDER_HTTP_WEBHOOK.equals(provider)) {
             if (!isRealChannelConfigured()) {
