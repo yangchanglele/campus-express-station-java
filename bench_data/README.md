@@ -1,6 +1,6 @@
 # Benchmark Datasets
 
-本目录保存系统性能评估的 5 组原始实测数据与完整性校验清单，对应图表与分析见 [`docs/benchmarks.md`](../docs/benchmarks.md)。
+本目录保存系统性能评估的 6 组原始实测数据与完整性校验清单，对应图表与分析见 [`docs/benchmarks.md`](../docs/benchmarks.md)。
 
 | 文件 | 实验 | 说明 |
 | :--- | :--- | :--- |
@@ -15,4 +15,6 @@
 | `exp4_swing_edt_trace.csv` | Exp 4 | 60 Hz EDT 探针逐帧采样轨迹 |
 | `exp5_cloud_vs_local_summary.csv` | Exp 5 | 本地 H2、云端短连接、云端连接复用三组模式的分阶段延迟汇总 |
 | `exp5_cloud_vs_local_raw.csv` | Exp 5 | 三组模式各操作 12 次重复采样的逐笔记录 |
-| `manifest_sha256.json` | 校验 | 上述 11 份数据文件的字节数与 SHA-256 摘要 |
+| `exp6_v10_pool_index.csv` | Exp 6 | `v10` 纯 JDK 连接池 vs 短连接（1–16 线程）及 5,000 行级样本 9 组复合索引查询耗时实测明细 |
+| `exp6_v10_summary.json` | Exp 6 | Exp 6 连接池复用率、P50/P95 尾延迟与 6 类核心 SQL 索引加速比汇总 JSON |
+| `manifest_sha256.json` | 校验 | 上述 13 份数据文件的字节数与 SHA-256 摘要 |

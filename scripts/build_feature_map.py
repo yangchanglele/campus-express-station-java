@@ -107,10 +107,10 @@ PILLARS = [
             },
             {
                 "name": "校园钱包与自动核验收银",
-                "tag": "v6 / v8",
+                "tag": "v6 / v8 / v10",
                 "items": [
-                    "个人支付宝/微信实码上传\n支持 ¥0.01 起精确到分防撞单",
-                    "收银台 2 秒自动轮询与倒计时\n快捷指令回调 + 邮件 1 秒放行",
+                    "个人支付宝/微信实码上传\n支持 ¥0.01 防撞单与重置保留",
+                    "2 秒轮询 + 异步邮件 1 秒放行\n快捷指令 Webhook 429 频控",
                     "纯 JDK 支付宝沙箱 RSA2 网关\n不可篡改流水与柜台人工兜底",
                 ],
             },
@@ -150,11 +150,11 @@ PILLARS = [
             },
             {
                 "name": "身份认证与权限隔离",
-                "tag": "v1–v9",
+                "tag": "v1–v10",
                 "items": [
                     "站员最小权限与余额/日志脱敏\n收银/仲裁/公告/退款分级控权",
-                    "PBKDF2 60 万轮 + 账号 5 错锁定\nCSP / Referrer / 零 URL Token",
-                    "QQ 邮箱 6 位验证码自助注册\n与找回密码（重置踢旧会话）",
+                    "PBKDF2 60 万轮 + 5 错防爆破\n跨终端 pw_version 即时吊销",
+                    "CSP / Referrer / 零 URL Token\nQQ 邮箱验证码自助注册与找回",
                 ],
             },
         ],
@@ -173,21 +173,21 @@ PILLARS = [
                 ],
             },
             {
-                "name": "双端界面与模块化前端",
-                "tag": "v1–v9",
+                "name": "双端界面与移动端适配",
+                "tag": "v1–v10",
                 "items": [
-                    "Swing 桌面端（FlatLaf）\nSwingWorker 异步零卡顿 EDT",
-                    "Web 三模块前端 + 纯 JDK GZIP\n15s 轻量版本号无感自动同步",
+                    "Swing 桌面端（FlatLaf）\nSwingWorker 异步与批量催取",
+                    "Web 三模块 + 纯 JDK GZIP\n15s 版本号同步与 iPhone 适配",
                     "纯 JDK ISO/IEC 18004 矢量\n二维码生成与扫码枪接入",
                 ],
             },
             {
                 "name": "双引擎连接池与复合索引",
-                "tag": "v1–v9",
+                "tag": "v1–v10",
                 "items": [
-                    "纯 JDK 轻量数据库连接池\nH2（CHECKPOINT）与 MySQL 8.0",
-                    "v1→v9 无损迁移（18 表、6 处\n可空唯一列、9 组复合索引）",
-                    "station_lock 排他行锁串行写\n与 30s 过期收款单后台回收",
+                    "纯 JDK 连接池（实测 6.43×）\nH2（CHECKPOINT）与 MySQL 8.0",
+                    "v1→v10 无损迁移（18 表、6 处\n可空唯一列、9 组索引 3.39×）",
+                    "station_lock 行锁串行写与\n30s 过期单清理 + HTTP 集成测",
                 ],
             },
         ],
@@ -223,7 +223,7 @@ def build_svg() -> str:
     )
     parts.append(
         f'<text x="{W - margin_x}" y="13.8" text-anchor="end" font-family="WenKai" font-weight="400" font-size="2.85" fill="#000000">'
-        f'基线 v9（18 张表 · 9 组索引 · 26 record · 纯 JDK 连接池）  |  Java 17 模块化双端  |  296 项断言全绿</text>'
+        f'基线 v10（18 表 · 9 组索引 · 26 record · 纯 JDK 连接池 · 跨终端改密同步）  |  Java 17 双端  |  303+14 项断言全绿</text>'
     )
     parts.append(f'<line x1="{margin_x}" y1="16.8" x2="{W - margin_x}" y2="16.8" stroke="#000000" stroke-width="0.32"/>')
 

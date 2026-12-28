@@ -2,8 +2,8 @@
 
 [![CI](https://github.com/yangchanglele/campus-express-station-java/actions/workflows/ci.yml/badge.svg)](https://github.com/yangchanglele/campus-express-station-java/actions/workflows/ci.yml)
 [![Java 17](https://img.shields.io/badge/Java-17%20LTS-0E2F56?style=flat-square)](https://adoptium.net/)
-[![Assertions](https://img.shields.io/badge/Assertions-296%2F296%20Passing-15803D?style=flat-square)](test/station/StationTest.java)
-[![Schema](https://img.shields.io/badge/Schema-v9%20%C2%B7%2018%20Tables%20%C2%B7%209%20Indexes-0E2F56?style=flat-square)](docs/architecture.md)
+[![Assertions](https://img.shields.io/badge/Assertions-303%20Core%20%2B%2014%20HTTP%20Passing-15803D?style=flat-square)](test/station/StationTest.java)
+[![Schema](https://img.shields.io/badge/Schema-v10%20%C2%B7%2018%20Tables%20%C2%B7%209%20Indexes-0E2F56?style=flat-square)](docs/architecture.md)
 [![Desktop](https://img.shields.io/badge/Desktop-Swing%20%2B%20FlatLaf-880000?style=flat-square)](#快速开始)
 [![Web](https://img.shields.io/badge/Web-JDK%20HttpServer-0E2F56?style=flat-square)](#快速开始)
 [![Database](https://img.shields.io/badge/DB-MySQL%208.0%20%2F%20H2-15803D?style=flat-square)](#系统架构与核心设计)
@@ -13,11 +13,11 @@
 
 项目**零 Spring、零 ORM、零第三方连接池/Web/支付/短信/二维码 SDK**：桌面端与 Web 端共用同一套不可变领域模型（26 个 `record`）、策略接口、纯 JDK 数据库连接池与 JDBC 事务服务（`StationService`），默认使用本地嵌入式 H2 免配置启动，也可一键直连远程 MySQL 8.0。
 
-- **在线 Web 演示**：https://39.107.82.193/express/ （登录页提供四角色一键填入，支持随时重置 196 条演示台账）
+- **在线 Web 演示**：https://39.107.82.193/express/ （登录页提供四角色一键填入，支持随时重置 196 条演示台账并自动保留收款码）
 - **一页功能结构图**：[当前功能结构图（一页 A4 速览 PDF）](docs/feature-map.pdf) · [在线直览](https://39.107.82.193/express/feature-map.pdf)
-- **完整系统设计文档**：[PDF 技术报告（61 幅架构/定量/实拍图 · 296 项断言实测）](docs/system-design-report.pdf)
+- **完整系统设计文档**：[PDF 技术报告（62 幅架构/定量/实拍图 · 303+14 项断言实测）](docs/system-design-report.pdf)
 
-### 工程规模与 `v1 → v9` 能力演进一览
+### 工程规模与 `v1 → v10` 能力演进一览
 
 | 演进版本 | 核心业务与纯 JDK 工程突破 | 关键数据表 / 策略抽象 | 自动化核验 |
 | :---: | :--- | :--- | :---: |
@@ -30,7 +30,8 @@
 | **`v7`** | 纯 JDK 多通道收件人手机短信网关（阿里云号码认证 `SendSmsVerifyCode` + 传统 `SendSms` + HTTP/Spug + 仿真手机箱）与 H2 落盘加固 | `SmsConfig`、`SmsTransport`、`MultiChannelSmsGateway`、`sms_logs` | `#242–#261` |
 | **`v8`** | 个人支付宝/微信收款码自动核验收银台（`¥0.01` 体验充值、精确到分防撞单、2 秒自动轮询、手机快捷指令 Webhook + iPhone QQ 邮箱 1 秒签名放行） | `PersonalPayConfig`、`StationQrAsset`、`station_qr_assets`、`live_payable_key` | `#262–#271` |
 | **`v8 · RBAC`** | 站员最小权限与财务内控隔离：快照裁剪财务流水、隐藏收银入口，将柜台充值/核验/退款、三方网关配置、全站公告、自由短信与纠纷仲裁收归管理员 | `StationService` 最小权限拦截、`WebServer` 配置鉴权、双端 UI 隔离 | `#272–#281` |
-| **`v9`** | 安全内控彻底收口（`STAFF` 零余额透出 + 财务审计日志裁剪、消灭 `?token=` 改纯 Header + Blob、CSP、`LoginGuard` 5 次锁）、柜台提效（快递公司识别、`Ctrl+K` 手机尾号 4 位聚合、超期多选批量发短信/发邮件）、性能基建（纯 JDK 连接池、9 组复合索引、30s 过期单清道夫、纯 JDK GZIP、15s `/api/version` 轻同步）与双端模块化拆分 | `CarrierDetector`、`LoginGuard`、`StationEventFilter`、`StationMappers`、`Db` 连接池、`WebJson`/`WebHttp`、`js/core.js`/`js/charts.js` | **`#282–#296`** |
+| **`v9`** | 安全内控彻底收口（`STAFF` 零余额透出 + 财务审计日志裁剪、消灭 `?token=` 改纯 Header + Blob、CSP、`LoginGuard` 5 次锁）、柜台提效（快递公司识别、`Ctrl+K` 手机尾号 4 位聚合、超期多选批量发短信/发邮件）、性能基建（纯 JDK 连接池、9 组复合索引、30s 过期单清道夫、纯 JDK GZIP、15s `/api/version` 轻同步）与双端模块化拆分 | `CarrierDetector`、`LoginGuard`、`StationEventFilter`、`StationMappers`、`Db` 连接池、`WebJson`/`WebHttp`、`js/core.js`/`js/charts.js` | `#282–#296` |
+| **`v10`** | 跨终端改密/停用版本号即时吊销（`users.pw_version`）、演示重置自动保留个人收款码、个人收款自动邮件异步不阻塞、Webhook 429 防爆破频控与规范 403 鉴权、Swing 批量邮件与 `Ctrl+N` 补齐、iPhone 移动端无截断适配、纯 JDK HTTP 端到端集成测试及 `Exp 6` 连接池/索引定量基准实测 | `users.pw_version`、`asyncNotifyExecutor`、`WebServerTest`、`exp6_v10_pool_index.csv` | **`#297–#303` + `W01–W14`** |
 
 ---
 
@@ -118,7 +119,7 @@
 
 ## 性能基准与实测图表
 
-项目在本地 H2 与远程 MySQL 8.0 上完成了 5 组定量基准测试（原始 CSV / JSON 数据位于 [`bench_data/`](bench_data/)，完整实验表格与分析见 [`docs/benchmarks.md`](docs/benchmarks.md)）：
+项目在本地 H2 与远程 MySQL 8.0 上完成了 6 组定量基准测试（原始 CSV / JSON 数据位于 [`bench_data/`](bench_data/)，完整实验表格与分析见 [`docs/benchmarks.md`](docs/benchmarks.md)）：
 
 | 1–32 线程并发压测吞吐与尾延迟曲线 | MySQL 8.0 排他行锁竞争甘特追踪 |
 | :---: | :---: |
@@ -127,6 +128,10 @@
 | 60 Hz EDT 界面异步响应实测 | 云地双库延迟拆解与连接复用对比 |
 | :---: | :---: |
 | ![EDT 异步探针](docs/images/bench_edt_probe.png) | ![云地双库对比](docs/images/bench_cloud_local.png) |
+
+| `Exp 6` 纯 JDK 连接池与 9 组复合索引定量实测加速（`v9/v10`） |
+| :---: |
+| ![纯 JDK 连接池与 9 组复合索引定量实测](docs/images/bench_v10_pool_index.png) |
 
 <details>
 <summary>展开算法对照曲线（最小负载选位均衡 / 超期阶梯封顶计费）</summary>
@@ -137,7 +142,8 @@
 
 </details>
 
-- **自动化覆盖**：`StationTest` 296/296 项断言通过（含双线程 `CyclicBarrier` 并发抢位/核销、10 线程公开广场并发抢单行锁互斥、故障注入事务回滚、有界队列 `wait()/notifyAll()` 背压、环回 `127.0.0.1` SMTP 协议实测、本地 `127.0.0.1` HTTP 环回支付宝官方沙箱配真实 2048-bit RSA2 密钥对执行 `precreate`/`query`/回调验签与重放幂等、本地 `127.0.0.1` HTTP 环回阿里云号码认证 `SendSmsVerifyCode` / 传统 `SendSms` `HMAC-SHA1` 签名与 Spug/HTTP 短信网关实测、个人支付宝/微信收款码上传与防撞单精确微调 + 中文通知自动回调 + iPhone 一次性 `HMAC-SHA256` 放行幂等、站员最小权限与财务内控隔离 `#272–#281`、以及 `v9` 安全内控收口/登录防爆破/快递识别/4 位手机尾号聚合/超期批量催取/纯 JDK 连接池复用与 9 组索引迁移 `#282–#296`），每次推送由 GitHub Actions 自动验证。
+- **自动化覆盖**：`StationTest` **303/303** 项核心断言 + `WebServerTest` **14/14** 项本地 `127.0.0.1` 真实 HTTP 端到端集成断言（总计 **317 项断言**，覆盖双线程 `CyclicBarrier` 并发抢位/核销、10 线程公开广场抢单、环回 SMTP/支付宝 RSA2/阿里云 `HMAC-SHA1` 短信网关、个人收款码防撞单 + Webhook + 429 频控 + 重置保留、站员财务隔离、`v9/v10` 跨终端 `pw_version` 吊销、异步自动发信、`LoginGuard` 防爆破、连接池复用与 9 组复合索引全链 `v1 → v10` 迁移），每次推送由 GitHub Actions 自动验证。
+- **纯 JDK 连接池与复合索引实测（`Exp 6`）**：在 1–16 线程并发压测下，自研纯 JDK 连接池复用率达 **96.7%–99.4%**，吞吐由短连接的 `2,652.6 ops/s` 跃升至 **17,046.0 ops/s**（**6.43×**），P95 尾延迟由 `11.22 ms` 降至 **1.08 ms**（降低 **10.37×**）；5,196 包裹 + 5,000 日志样本上 9 组复合索引使 6 类高频 SQL 中位耗时加速 **1.31×–3.39×**。
 - **并发压测（1–32 线程）**：32 线程纯读快照吞吐达 **2,662.2 ops/s**，纯写事务在单行协调锁串行化下稳定在均值 **2,379.2 ops/s**（18 组 3,734 笔事务 0 错误）；2–32 线程共 **100 轮** 热点抢位与同单并发核销全部唯一胜出、0 双分配。
 - **云端行锁交棒**：远程 MySQL 8.0 上 6 条并发写事务交棒间隙为 **0.06–0.09 ms**，冲突核销约 `167.3 ms` 快速回滚让锁，2 条只读快照并发穿透写锁期完成读取。
 - **界面异步响应（60 Hz EDT 探针）**：`SwingWorker` 异步化将 EDT 峰值阻塞由同步调用的 **2,081.6 ms** 降至 **3.16 ms**（降幅约 **659 倍**），716 帧采样 100% 落在 `16.67 ms` 帧预算内。
@@ -174,7 +180,7 @@ Run.cmd
 
 ### 2. 运行自动化测试
 
-包含 `StationTest`（296 项核心业务、三端角色闭环、代取安全交接与拍照留证、离线二维码合单核销、逆向退件/破损挂起/滞留清架、早高峰批量入库与贴纸、公开代取广场 10 线程并发抢单与信用体系、在线寄件/校园钱包/支付宝沙箱 RSA2 环回幂等、个人收款码自动核验与防撞单、多通道手机短信阿里云号码认证 `SendSmsVerifyCode` / `SendSms` / HTTP-Spug 环回、站员最小权限财务内控隔离、异步邮箱提醒与验证码认证，以及 `v9` 登录防爆破/尾号 4 位聚合/批量催取/纯 JDK 连接池与 9 组复合索引断言）与 `GuiTest`（四角色 Swing 界面全链路回归）。
+包含 `StationTest`（303 项核心业务、三端角色闭环、代取安全交接与拍照留证、离线二维码合单核销、逆向退件/破损挂起/滞留清架、早高峰批量入库与贴纸、公开代取广场 10 线程并发抢单与信用体系、在线寄件/校园钱包/支付宝沙箱 RSA2 环回幂等、个人收款码自动核验与防撞单、多通道手机短信阿里云号码认证 `SendSmsVerifyCode` / `SendSms` / HTTP-Spug 环回、站员最小权限财务内控隔离、异步邮箱提醒与验证码认证，以及 `v9/v10` 登录防爆破/跨终端改密 `pw_version` 吊销/尾号 4 位聚合/批量催取/纯 JDK 连接池与 9 组复合索引断言）、`WebServerTest`（14 项端到端 HTTP 集成断言）与 `GuiTest`（四角色 Swing 界面全链路回归）。
 
 ```bat
 :: Windows
@@ -235,9 +241,9 @@ Cloud.cmd
 | [架构与面向对象设计](docs/architecture.md) | 分层依赖边界、双端共享核心、领域模型与策略 UML、ER 图与并发控制时序 |
 | [性能基准与实证分析](docs/benchmarks.md) | 选位负载均衡、计费封顶曲线、32 线程压测、行锁甘特追踪、EDT 探针与云地延迟拆解 |
 | [全功能界面预览](docs/screenshots.md) | 桌面端与 Web 端全角色页面截图与窄屏响应式展示 |
-| [当前功能结构图（一页 PDF）](docs/feature-map.pdf) | 一页 A4 横向全功能速览图（涵盖 `v1 → v9` 五大业务支柱、性能安全基建、站员最小权限分工与在线入口） |
+| [当前功能结构图（一页 PDF）](docs/feature-map.pdf) | 一页 A4 横向全功能速览图（涵盖 `v1 → v10` 五大业务支柱、性能安全基建、站员最小权限分工与在线入口） |
 | [完整系统设计文档（PDF）](docs/system-design-report.pdf) | 需求建模、核心算法伪代码、一致性论证与实验记录全文 |
-| [基准实验原始数据](bench_data/README.md) | 5 组实验的 CSV / JSON 原始记录说明与校验清单 |
+| [基准实验原始数据](bench_data/README.md) | 6 组实验的 CSV / JSON 原始记录说明与校验清单 |
 | [第三方依赖说明](lib/README.md) | FlatLaf、H2、MySQL Connector/J 与内嵌字体清单及开源许可 |
 
 ---
@@ -247,8 +253,8 @@ Cloud.cmd
 ```text
 campus-express-station-java/
 ├── src/station/                 # 桌面端与共享核心源码（38 个 Java 17 源文件，含纯 JDK 连接池与模块化协作器）
-├── test/station/                # StationTest（296 项核心断言）与 GuiTest（Swing 四角色回归）
-├── web-workbench/               # 复用核心服务的模块化 Web 工作台（WebServer/WebJson/WebHttp + js/core.js & charts.js + app.js）
+├── test/station/                # StationTest（303 项核心断言）与 GuiTest（Swing 四角色回归）
+├── web-workbench/               # 模块化 Web 工作台（WebServer/WebJson/WebHttp + WebServerTest 14 项 HTTP 断言 + js/core.js & charts.js）
 ├── scripts/                     # macOS / Linux 编译、测试与启动脚本
 ├── lib/                         # 运行期 JAR 依赖及开源许可说明
 ├── docs/                        # 架构、性能基准、界面预览文档、图集及系统设计 PDF

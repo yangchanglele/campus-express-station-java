@@ -1667,9 +1667,9 @@ public final class StationTest {
             try (Connection c = v5Db.open(); Statement st = c.createStatement(); var rs = st.executeQuery("SELECT revision FROM station_lock WHERE id=1")) {
                 rev = rs.next() ? rs.getInt(1) : -1;
             }
-            check(rev == 9 && ms.parcels().size() == 1 && ms.outbounds().isEmpty()
+            check(rev == 10 && ms.parcels().size() == 1 && ms.outbounds().isEmpty()
                     && ms.payments().isEmpty() && ms.walletLogs().isEmpty() && ms.smsLogs().isEmpty(),
-                    "revision=5 库启动时自动无损升级至最新 revision=9，扩展钱包/寄件/支付/短信/收款码表与复合索引且原数据零丢失");
+                    "revision=5 库启动时自动无损升级至最新 revision=10，扩展钱包/寄件/支付/短信/收款码表、复合索引与改密版本号且原数据零丢失");
         }
     }
 
@@ -1885,8 +1885,8 @@ public final class StationTest {
                 rev = rs.next() ? rs.getInt(1) : -1;
             }
             User keptStu = ms.users().stream().filter(u -> "s1".equals(u.id())).findFirst().orElse(null);
-            check(rev == 9 && ms.parcels().size() == 1 && keptStu != null && keptStu.walletCents() == 2500L && ms.smsLogs().isEmpty(),
-                    "revision=6 库启动时自动无损升级至最新 revision=9，新增 sms_logs/收款码表与复合索引且原余额与包裹零丢失");
+            check(rev == 10 && ms.parcels().size() == 1 && keptStu != null && keptStu.walletCents() == 2500L && ms.smsLogs().isEmpty(),
+                    "revision=6 库启动时自动无损升级至最新 revision=10，新增 sms_logs/收款码表、复合索引与改密版本号且原余额与包裹零丢失");
         }
 
         // #261: 全新教学演示初始化预置学生仿真手机短信收件箱记录（含入库取件码与超期提醒短信）
@@ -2024,8 +2024,8 @@ public final class StationTest {
                 rev = rs.next() ? rs.getInt(1) : -1;
             }
             PaymentOrder kept = ms.payments().stream().filter(x -> "PAY-V7-KEEP".equals(x.outTradeNo())).findFirst().orElse(null);
-            check(rev == 9 && kept != null && kept.payableCents() == 1800 && v8Svc.listPersonalQrMeta().isEmpty(),
-                    "revision=7 旧库无损升级至 revision=9，补齐 station_qr_assets、精确金额列与复合索引且存量支付单自动回填 payable_cents");
+            check(rev == 10 && kept != null && kept.payableCents() == 1800 && v8Svc.listPersonalQrMeta().isEmpty(),
+                    "revision=7 旧库无损升级至 revision=10，补齐 station_qr_assets、精确金额列、复合索引与改密版本号且存量支付单自动回填 payable_cents");
         }
     }
 
@@ -2253,8 +2253,8 @@ public final class StationTest {
                 if (rsIdx.next()) idxHits = rsIdx.getInt(1);
             }
             v8Db.close();
-            check(rev9 == 9 && idxHits == 9,
-                    "revision=8 库无损升级至 revision=9，全部 9 组高频查询复合索引自动补齐就位");
+            check(rev9 == 10 && idxHits == 9,
+                    "revision=8 库无损升级至最新结构，全部 9 组高频查询复合索引自动补齐就位");
 
             // #293: 全局 dataVersion 单调递增机制（读快照不递增，写事务提交递增）
             long v0 = svc.dataVersion();
@@ -2289,6 +2289,101 @@ public final class StationTest {
             Parcel pickedOp = svc.load(adm).parcels().stream().filter(p -> p.id() == opP.id()).findFirst().orElseThrow();
             check(!pickedOp.waiting() && "顺丰速运".equals(pickedOp.carrierName()),
                     "全链路回归闭环：承运商自动识别贯通入库、手机尾号反查、批量催取与核销出库");
+
+            // #297-#302: v10 跨终端改密版本号即时吊销、v9→v10 无损迁移与非阻塞异步收款核验邮件
+            try (StationService peerSvc = new StationService(v9Db)) {
+                User stuTermA = svc.login("20250001", "Student123");
+                User stuTermB = peerSvc.login("20250001", "Student123");
+                svc.changePassword(stuTermA, "Student123", "Student456");
+                boolean termAStillOk = svc.load(stuTermA).users().stream().anyMatch(u -> "20250001".equals(u.id()));
+                boolean termBKicked = false;
+                try { peerSvc.load(stuTermB); } catch (IllegalArgumentException e) {
+                    termBKicked = e.getMessage() != null && e.getMessage().contains("其他终端");
+                }
+                check(termAStillOk && termBKicked,
+                        "跨终端改密版本号同步：本端改密后保持在线，另一独立服务实例旧会话立即被 pw_version 吊销");
+
+                // #298: 管理员重置学生密码立即踢出其他终端会话
+                User stuTermB2 = peerSvc.login("20250001", "Student456");
+                User curStu = svc.load(adm).users().stream().filter(u -> "20250001".equals(u.id())).findFirst().orElseThrow();
+                svc.saveStudent(adm, curStu, "Student123", false);
+                boolean kickedByAdminReset = false;
+                try { peerSvc.load(stuTermB2); } catch (IllegalArgumentException e) {
+                    kickedByAdminReset = e.getMessage() != null && e.getMessage().contains("重新登录");
+                }
+                check(kickedByAdminReset,
+                        "管理员重置学生密码自增 pw_version，跨终端旧会话零延迟失效");
+
+                // #299: 停用再启用站员账号仍彻底废止停用前持有的旧终端会话
+                User stfTermB = peerSvc.login("staff", "Staff123");
+                User curStf = svc.load(adm).users().stream().filter(u -> "staff".equals(u.id())).findFirst().orElseThrow();
+                svc.saveStaff(adm, new User(curStf.id(), curStf.name(), curStf.role(), curStf.phone(), curStf.email(), false), "", false);
+                svc.saveStaff(adm, new User(curStf.id(), curStf.name(), curStf.role(), curStf.phone(), curStf.email(), true), "", false);
+                boolean oldStaffStillBlocked = false;
+                try { peerSvc.load(stfTermB); } catch (IllegalArgumentException e) {
+                    oldStaffStillBlocked = e.getMessage() != null && e.getMessage().contains("重新登录");
+                }
+                check(oldStaffStillBlocked,
+                        "停用再启用站员账号：因停用时已递增 pw_version，恢复后停用前的旧会话依然无法复活");
+            }
+
+            // #300: 邮箱验证码找回密码同步递增 pw_version 并跨终端吊销旧会话
+            java.util.List<MailTransport.MailMessage> resetBox = new java.util.concurrent.CopyOnWriteArrayList<>();
+            MailTransport capMail = (cfg, m) -> resetBox.add(m);
+            MailConfig activeMail = new MailConfig("smtp.qq.com", 465, "1265466664@qq.com", "mockpass1234", "1265466664@qq.com", "郑州大学校园快递驿站", 2, false, 60);
+            try (StationService resetSvcA = new StationService(v9Db, new LeastLoadedZone(), new StartedDayFee(), capMail, activeMail);
+                 StationService resetSvcB = new StationService(v9Db)) {
+                User stu2A = resetSvcA.login("20250002", "Student123");
+                User stu2B = resetSvcB.login("20250002", "Student123");
+                resetSvcA.updateOwnEmail(stu2A, "stu2_reset@qq.com");
+                resetSvcA.sendPasswordResetCode("20250002", "stu2_reset@qq.com");
+                String mailBody = resetBox.get(resetBox.size() - 1).plainText();
+                java.util.regex.Matcher mCode = java.util.regex.Pattern.compile("验证码[：:\\s]*([0-9]{6})").matcher(mailBody);
+                check(mCode.find(), "邮箱找回密码成功签发 6 位一次性验证码");
+                resetSvcA.resetStudentPassword("20250002", "stu2_reset@qq.com", mCode.group(1), "NewPass789");
+                boolean peerBlocked = false;
+                try { resetSvcB.load(stu2B); } catch (IllegalArgumentException e) {
+                    peerBlocked = e.getMessage() != null && e.getMessage().contains("重新登录");
+                }
+                check(peerBlocked, "邮箱找回密码递增 pw_version，跨终端旧会话立即失效");
+            }
+
+            // #301: v9 → v10 无损迁移验证（老库补齐 users.pw_version 且保留全部既有账号）
+            Db v9OldDb = new Db("jdbc:h2:mem:v9_to_v10_mig_" + System.nanoTime() + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+            Bootstrap.initialize(v9OldDb, true);
+            try (Connection c = v9OldDb.open(); Statement st = c.createStatement()) {
+                st.execute("ALTER TABLE users DROP COLUMN pw_version");
+                st.execute("UPDATE station_lock SET revision=9 WHERE id=1");
+            }
+            Bootstrap.initialize(v9OldDb, false);
+            int rev10 = 0, pwvCol = 0;
+            try (Connection c = v9OldDb.open(); Statement st = c.createStatement()) {
+                var rs = st.executeQuery("SELECT revision FROM station_lock WHERE id=1");
+                if (rs.next()) rev10 = rs.getInt(1);
+                var rs2 = st.executeQuery("SELECT pw_version FROM users WHERE id='admin'");
+                if (rs2.next()) pwvCol = rs2.getInt(1);
+            }
+            v9OldDb.close();
+            check(rev10 == 10 && pwvCol == 1,
+                    "revision=9 库无损平滑升级至 revision=10，自动补齐 users.pw_version=1 且既有账号完整保留");
+
+            // #302: 个人收款码下单自动通知站长邮件改为异步线程投递，不阻塞下单响应
+            java.util.concurrent.CountDownLatch asyncSent = new java.util.concurrent.CountDownLatch(1);
+            MailTransport slowMail = (cfg, m) -> {
+                try { Thread.sleep(220); } catch (InterruptedException ignored) {}
+                asyncSent.countDown();
+            };
+            try (StationService asyncSvc = new StationService(v9Db, new LeastLoadedZone(), new StartedDayFee(), slowMail, activeMail)) {
+                User aAdm = asyncSvc.login("admin", "Admin123");
+                User aStu = asyncSvc.login("20250001", "Student123");
+                asyncSvc.updatePersonalPayConfig(aAdm, new PersonalPayConfig("asyncTok1234567890", "owner@qq.com", "https://example.test/express", 5, true), false);
+                long tStart = System.nanoTime();
+                PaymentOrder poAsync = asyncSvc.createRechargeOrder(aStu, 1, "ALIPAY_COUNTER", "异步邮件不阻塞下单实测");
+                long createMs = (System.nanoTime() - tStart) / 1_000_000L;
+                boolean deliveredAsync = asyncSent.await(2, java.util.concurrent.TimeUnit.SECONDS);
+                check(poAsync.isPending() && createMs < 180 && deliveredAsync,
+                        "个人收款下单自动发信全异步解耦：下单接口 " + createMs + " ms 瞬返，慢速 SMTP 在后台线程完成投递");
+            }
         }
     }
 

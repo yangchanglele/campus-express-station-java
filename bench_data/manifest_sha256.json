@@ -42,5 +42,13 @@
   "exp5_cloud_vs_local_summary.csv": {
     "bytes": 1701,
     "sha256": "2efc81a0f94e1911e3e4418ddf7338ad01b01f4a92b4c9ea43bcb77982636586"
+  },
+  "exp6_v10_pool_index.csv": {
+    "bytes": 1822,
+    "sha256": "22870d2352baa292e59f0e74da6d0adc4e51961315bcc9eee922b564d84c52c6"
+  },
+  "exp6_v10_summary.json": {
+    "bytes": 2438,
+    "sha256": "689274f8b3bcf60c20340e2eec16c3fd2be7bd48c990fcaaf0b4e46d74ab8eba"
   }
 }

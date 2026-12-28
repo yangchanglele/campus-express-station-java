@@ -28,19 +28,29 @@ public final class Db implements AutoCloseable {
     private record Pooled(Connection raw, long returnedAtMs) {}
 
     private final String url, user, password;
+    private final boolean poolingEnabled;
     private final ArrayBlockingQueue<Pooled> idle = new ArrayBlockingQueue<>(MAX_IDLE);
     private final AtomicLong borrowedTotal = new AtomicLong();
     private final AtomicLong reusedTotal = new AtomicLong();
     private final AtomicLong createdTotal = new AtomicLong();
 
     Db(String url, String user, String password) {
+        this(url, user, password, true);
+    }
+
+    Db(String url, String user, String password, boolean poolingEnabled) {
         this.url = url;
         this.user = user;
         this.password = password;
+        this.poolingEnabled = poolingEnabled;
     }
 
     Connection open() throws SQLException {
         borrowedTotal.incrementAndGet();
+        if (!poolingEnabled) {
+            createdTotal.incrementAndGet();
+            return DriverManager.getConnection(url, user, password);
+        }
         long now = System.currentTimeMillis();
         Pooled candidate;
         while ((candidate = idle.poll()) != null) {

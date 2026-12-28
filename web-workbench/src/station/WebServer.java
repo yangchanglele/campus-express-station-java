@@ -13,8 +13,10 @@ import java.nio.file.*;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -37,6 +39,7 @@ public final class WebServer {
     private static final long SESSION_TTL_MS = 8L * 3600 * 1000;
     private static final long RESET_COOLDOWN_MS = 8_000L;
     private static final int MAX_LOGIN_PER_MIN = 30;
+    private static final int MAX_CALLBACK_PER_MIN = 30;
 
     private static final Map<String, String> MIME = Map.ofEntries(
         Map.entry(".html", "text/html; charset=utf-8"),
@@ -76,6 +79,7 @@ public final class WebServer {
     private final ConcurrentHashMap<String, Session> sessions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Deque<Long>> loginBuckets = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Deque<Long>> authMailBuckets = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Deque<Long>> callbackBuckets = new ConcurrentHashMap<>();
     private final Object resetLock = new Object();
     private volatile StationService service;
     private volatile long lastResetMs = 0L;
@@ -159,25 +163,42 @@ public final class WebServer {
         boolean canResetDemo = "h2".equals(dbEngine);
 
         WebServer app = new WebServer(db, webRoot, modeLabel, dbEngine, canResetDemo);
-        HttpServer server = HttpServer.create(new InetSocketAddress(host, port), 64);
-        server.createContext("/", app::dispatch);
-        server.setExecutor(Executors.newFixedThreadPool(8, r -> {
-            Thread t = new Thread(r, "station-http");
-            t.setDaemon(false);
-            return t;
-        }));
+        HttpServer server = app.startServer(host, port);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             server.stop(1);
-            app.service.close();
+            app.closeService();
             if ("h2".equals(dbEngine)) {
                 try (Connection c = db.open(); Statement st = c.createStatement()) {
                     st.execute("SHUTDOWN");
                 } catch (Exception ignored) {}
             }
+            db.close();
         }));
-        server.start();
         System.out.println("Campus Express WebServer started on http://" + host + ":" + port
                 + " (" + modeLabel + ", engine=" + dbEngine + ")");
+    }
+
+    /** 启动底层 HttpServer（供生产入口与自动化 HTTP 集成测试共用）。 */
+    public HttpServer startServer(String host, int port) throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress(host, port), 64);
+        server.createContext("/", this::dispatch);
+        server.setExecutor(Executors.newFixedThreadPool(8, r -> {
+            Thread t = new Thread(r, "station-http");
+            t.setDaemon(true);
+            return t;
+        }));
+        server.start();
+        return server;
+    }
+
+    /** 关闭当前服务实例并释放后台线程与空闲连接。 */
+    public void closeService() {
+        this.service.close();
+    }
+
+    /** 供 HTTP 集成测试访问底层核心服务（例如查询随机生成的个人回调密钥）。 */
+    StationService serviceForTest() {
+        return this.service;
     }
 
     private static String env(String name, String fallback) {
@@ -213,11 +234,12 @@ public final class WebServer {
         } catch (IllegalArgumentException e) {
             String msg = e.getMessage() == null ? "请求参数无效" : e.getMessage();
             int status = ("请先登录".equals(msg) || msg.contains("重新登录")) ? 401
-                    : msg.contains("无权") ? 403 : 400;
+                    : (msg.contains("无权") || msg.contains("仅管理员") || msg.contains("仅允许")) ? 403 : 400;
             sendJson(ex, status, errorJson(msg));
         } catch (IllegalStateException e) {
             String msg = e.getMessage() == null ? "服务状态异常" : e.getMessage();
-            sendJson(ex, 409, errorJson(msg));
+            int status = msg.contains("频繁") ? 429 : 409;
+            sendJson(ex, status, errorJson(msg));
         } catch (Exception e) {
             System.err.println("[WebServer] Unexpected error on " + ex.getRequestURI() + ": " + e);
             e.printStackTrace(System.err);
@@ -1197,6 +1219,7 @@ public final class WebServer {
             }
             case "/api/pay/personal/callback" -> {
                 if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                enforceCallbackRateLimit(clientIp(ex));
                 String rawBody = readRawBody(ex, MAX_BODY_BYTES);
                 String headerTok = ex.getRequestHeaders().getFirst("X-Callback-Token");
                 if (headerTok == null || headerTok.isBlank()) {
@@ -1610,11 +1633,40 @@ public final class WebServer {
                     StationService prevService = this.service;
                     // 验证当前账号在数据库内仍有效（先验证再重置，重置成功后再清理会话）
                     prevService.load(s.user);
+                    // 重置演示库前保留站长已上传的支付宝/微信个人收款码资产，避免访客重置导致真实收款码丢失
+                    List<StationQrAsset> savedQrs = new ArrayList<>();
+                    for (String ch : List.of("ALIPAY_COUNTER", "WECHAT_COUNTER")) {
+                        try {
+                            StationQrAsset asset = prevService.loadPersonalQrAsset(ch);
+                            if (asset != null && asset.data().length > 0) savedQrs.add(asset);
+                        } catch (RuntimeException ignored) {}
+                    }
                     try (Connection c = db.open(); Statement st = c.createStatement()) {
                         st.execute("DROP ALL OBJECTS");
                         st.execute("CHECKPOINT SYNC");
                     }
                     Bootstrap.initialize(db, true);
+                    if (!savedQrs.isEmpty()) {
+                        try (Connection c = db.open();
+                             PreparedStatement ps = c.prepareStatement("""
+                                 INSERT INTO station_qr_assets(channel,mime,size_bytes,sha256,data,updated_by,updated_at)
+                                 VALUES(?,?,?,?,?,?,?)
+                                 """)) {
+                            for (StationQrAsset a : savedQrs) {
+                                ps.setString(1, a.channel());
+                                ps.setString(2, a.mime());
+                                ps.setInt(3, a.sizeBytes());
+                                ps.setString(4, a.sha256());
+                                ps.setBytes(5, a.dataCopy());
+                                ps.setString(6, a.updatedBy());
+                                ps.setTimestamp(7, Timestamp.valueOf(a.updatedAt()));
+                                ps.executeUpdate();
+                            }
+                            try (Statement st = c.createStatement()) {
+                                st.execute("CHECKPOINT SYNC");
+                            }
+                        }
+                    }
                     this.service = new StationService(db);
                     for (Session existing : sessions.values()) {
                         prevService.logout(existing.user);
@@ -1776,6 +1828,27 @@ public final class WebServer {
             authMailBuckets.entrySet().removeIf(e -> {
                 synchronized (e.getValue()) {
                     return e.getValue().isEmpty() || now - e.getValue().peekLast() > 600_000L;
+                }
+            });
+        }
+    }
+
+    private void enforceCallbackRateLimit(String ip) {
+        long now = System.currentTimeMillis();
+        Deque<Long> bucket = callbackBuckets.computeIfAbsent(ip, k -> new ArrayDeque<>());
+        synchronized (bucket) {
+            while (!bucket.isEmpty() && now - bucket.peekFirst() > 60_000L) {
+                bucket.pollFirst();
+            }
+            if (bucket.size() >= MAX_CALLBACK_PER_MIN) {
+                throw new IllegalStateException("收款回调请求过于频繁，请一分钟后再试");
+            }
+            bucket.addLast(now);
+        }
+        if (callbackBuckets.size() > 512) {
+            callbackBuckets.entrySet().removeIf(e -> {
+                synchronized (e.getValue()) {
+                    return e.getValue().isEmpty() || now - e.getValue().peekLast() > 60_000L;
                 }
             });
         }

@@ -5260,7 +5260,12 @@
           el('div', { className: 'wallet-balance-big', text: yuan(bal) })
         ),
         el('div', { style: { textAlign: 'right' } },
-          el('span', { className: 'credit-tier-badge', text: alipay.configured ? '支付宝官方沙箱已连通' : '支付宝沙箱未配 · 柜台审核降级' }),
+          el('span', {
+            className: 'credit-tier-badge',
+            text: (snap.personalPayStatus?.hasAlipayQr || snap.personalPayStatus?.hasWechatQr)
+              ? '个人实码自动核验已就绪'
+              : (alipay.configured ? '支付宝官方沙箱已连通' : '支付宝沙箱未配 · 柜台审核降级'),
+          }),
           el('div', { style: { fontSize: '12px', fontWeight: '700', marginTop: '4px' }, text: `待支付订单 ${pendingCount} 笔 · 支持超期费实时扣款与寄件秒付` })
         )
       );

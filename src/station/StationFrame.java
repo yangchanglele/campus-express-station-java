@@ -96,6 +96,8 @@ public final class StationFrame extends JFrame {
                 KeyStroke.getKeyStroke("control F"), JComponent.WHEN_IN_FOCUSED_WINDOW);
         getRootPane().registerKeyboardAction(e -> { if (!busy && actor != null && !student()) dialogs.quickCheckout(); },
                 KeyStroke.getKeyStroke("control K"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        getRootPane().registerKeyboardAction(e -> { if (!busy && actor != null && !student()) dialogs.receive(); },
+                KeyStroke.getKeyStroke("control N"), JComponent.WHEN_IN_FOCUSED_WINDOW);
         loginScreen();
     }
 
@@ -1057,7 +1059,15 @@ public final class StationFrame extends JFrame {
                             }).toList();
                     dialogs.batchSendOverdueSms(warnList);
                 });
-                t.addAction("一键邮箱提醒", "notice", false, false, dialogs::triggerExpiryBatch);
+                t.addAction("批量发邮件", "notice", false, false, () -> {
+                    List<Parcel> warnList = data.parcels().stream()
+                            .filter(p -> {
+                                String st = p.statusLabel(data.now());
+                                return "已超时".equals(st) || "即将超时".equals(st);
+                            }).toList();
+                    dialogs.batchSendOverdueEmail(warnList);
+                });
+                t.addAction("全量扫描发信", "notice", false, false, dialogs::triggerExpiryBatch);
                 if (admin()) t.addAction("QQ邮箱配置", "edit", false, false, dialogs::mailConfig);
                 t.addAction("邮件记录", null, false, false, dialogs::emailLog);
                 t.addAction("导出 CSV", "export", false, false, () -> exportCsv(t, "超时预警"));

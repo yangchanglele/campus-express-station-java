@@ -51,7 +51,7 @@
 
 ## 3. 数据库不变量与并发控制
 
-底层在 `revision=9` 下共包含 18 张业务表（`users`、`kinds`、`slots`、`parcels`、`notices`、`events`、`email_reminders`、`delegations`、`delegation_photos`、`parcel_cases`、`parcel_case_photos`、`delegation_pool`、`credit_ledger`、`wallet_ledger`、`payment_orders`、`outbound_orders`、`sms_logs`、`station_qr_assets`）、9 组跨库高频复合索引与 1 张单行协调锁表（`station_lock`），H2（MySQL 兼容模式，初始化与迁移自动执行 `CHECKPOINT SYNC` 落盘）与 MySQL 8.0 共用同一套建表、平滑迁移（`v1 → v2 → v3 → v4 → v5 → v6 → v7 → v8 → v9`）与查询 SQL，并由纯 JDK 轻量数据库连接池（`Db.java`，基于 `ArrayBlockingQueue` + 动态代理归还复用与 15 秒空闲探活）复用长连接。
+底层在 `revision=10` 下共包含 18 张业务表（`users`、`kinds`、`slots`、`parcels`、`notices`、`events`、`email_reminders`、`delegations`、`delegation_photos`、`parcel_cases`、`parcel_case_photos`、`delegation_pool`、`credit_ledger`、`wallet_ledger`、`payment_orders`、`outbound_orders`、`sms_logs`、`station_qr_assets`）、9 组跨库高频复合索引与 1 张单行协调锁表（`station_lock`），H2（MySQL 兼容模式，初始化与迁移自动执行 `CHECKPOINT SYNC` 落盘）与 MySQL 8.0 共用同一套建表、平滑迁移（`v1 → v2 → v3 → v4 → v5 → v6 → v7 → v8 → v9 → v10`）与查询 SQL，并由纯 JDK 轻量数据库连接池（`Db.java`，基于 `ArrayBlockingQueue` + 动态代理归还复用与 15 秒空闲探活）复用长连接。
 
 ### 3.1 可空唯一列与双向 `CHECK` 约束
 
@@ -79,7 +79,11 @@
   - **安全内控收口**：`StationService.load()` 对站员返回的 `users` 快照统一清零 `wallet_cents`、经 `StationEventFilter` 过滤全部财务/配置/仲裁/广播类审计日志；Web 端彻底消灭 `/api/pay/personal/qr?token=...` URL 令牌，统一改为 `X-Station-Token` 请求头配合 `fetch` → Blob URL 渲染；`WebHttp` 全局下发严格 `Content-Security-Policy` 与 `Referrer-Policy: no-referrer`；新增线程安全 `LoginGuard` 实现单账号 5 分钟内连续 5 次错密自动锁定 5 分钟（登录成功自动清零）；
   - **柜台高频提效**：新增 `CarrierDetector` 从运单号前缀自动识别顺丰/京东/圆通/中通/申通/韵达/极兔/EMS/德邦/校内驿站；`Ctrl+K`（`lookupPickupBundle`）新增 4 位手机尾号直查聚合（撞尾号时给出脱敏候选姓名引导，零误领）；超期预警页（`OVERDUE`）在 Swing 与 Web 同步支持多选勾选批量发短信（`sendParcelSmsBatch`）与批量发邮件（`sendOverdueEmailBatch`）；
   - **性能与多端同步基建**：`Db.java` 升级为纯 JDK `ArrayBlockingQueue` + 动态代理连接池（`MAX_IDLE=16`，支持 `PoolStats` 监控）；`Bootstrap.migrateV8ToV9()` 无损新建 9 组高频复合索引（跨 H2 与 MySQL 8.0 自动幂等建索引），并对 6 张日志/流水表加 `LIMIT 1000` 上限；`StationService` 内置 30 秒后台守护清道夫 `sweepExpiredPersonalOrders()` 主动释放超时个人收款单金额槽位；`WebHttp` 支持纯 JDK `GZIPOutputStream` 透明压缩；新增 `GET /api/version`（与单调递增 `dataVersion`），Web 前端每 15 秒轻量比对实现多终端自动刷新；
-  - **模块化拆分**：后端拆出 `StationMappers`、`CarrierDetector`、`LoginGuard`、`StationEventFilter` 与 `WebJson`/`WebHttp`，Web 前端零构建拆出 `js/core.js`（`StationCore`）与 `js/charts.js`（`StationCharts`），全套回归扩充至 `StationTest` `#282–#296`（总计 **296/296** 项断言全绿）；
+  - **模块化拆分**：后端拆出 `StationMappers`、`CarrierDetector`、`LoginGuard`、`StationEventFilter` 与 `WebJson`/`WebHttp`，Web 前端零构建拆出 `js/core.js`（`StationCore`）与 `js/charts.js`（`StationCharts`）；
+- **跨终端改密版本号同步、生产级韧性与移动端深度打磨（`v10`）**：
+  - **跨终端即时吊销（`users.pw_version`）**：`Bootstrap.migrateV9ToV10()` 无损新增 `users.pw_version INT NOT NULL DEFAULT 1`；用户自主改密、邮箱验证码找回密码、管理员重置口令或停用账号时均自增版本号，服务层 `as()` 鉴权实时核对数据库版本号，即便在双终端 / 双 JVM 共享数据库（如 Swing + Web 共用 MySQL）场景下，其他终端旧会话也在毫秒内失效且停用后再启用无法复活旧会话；
+  - **生产韧性与 HTTP 契约闭环**：`/api/reset-demo` 重建演示库前自动暂存并回填站长上传的支付宝/微信个人收款码资产；`autoEmailOnOrder` 改由独立守护线程 `asyncNotifyExecutor` 异步投递（下单响应 `< 1 ms`，不阻塞前端生成二维码）；`POST /api/pay/personal/callback` 增加单 IP 滑动窗口防爆破频控（超 30 次/分返回 RFC-6585 HTTP `429`），权限拒绝统一规范为 HTTP `403`；新增纯 JDK `WebServerTest`（14 项端到端 HTTP 集成断言，连同 `StationTest` 303 项总计 **317 项自动化断言**）与 Swing 超期页「批量发邮件」及 `Ctrl+N` 快捷入库；
+  - **iPhone / 移动端无截断体验**：针对 `≤ 640px` 手机视口取消表格右侧操作列吸顶截断，优化全宽收银台弹窗、二维码缩放、大触控区按钮与底部安全区留白；
 - **读写分离隔离**：所有修改状态的写事务在 `READ COMMITTED` 下锁定 `station_lock(id=1) FOR UPDATE` 串行化选位、换码、单件/合单核销及逆向状态迁移，提交后立即可见最新状态；快照查询在 `REPEATABLE READ` 下免协调锁并发执行，不阻塞柜台读写。
 
 | 委托代取与动态换码跨角色泳道图 | 并发入库与排他行锁串行化时序图 |

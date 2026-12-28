@@ -18,7 +18,7 @@ import static station.Sql.*;
  */
 final class Bootstrap {
     private Bootstrap() {}
-    private static final int CURRENT_REVISION = 9;
+    private static final int CURRENT_REVISION = 10;
 
     /** 高频查询复合索引清单（兼容 H2 与 MySQL 8.0，由 v9 无损迁移与新库初始化共同保障）。 */
     private static final String[][] PERFORMANCE_INDEXES = {
@@ -318,6 +318,7 @@ final class Bootstrap {
             phone VARCHAR(20) NOT NULL, email VARCHAR(120) NOT NULL DEFAULT '',
             active BOOLEAN NOT NULL, pwd VARCHAR(160) NOT NULL,
             wallet_cents BIGINT NOT NULL DEFAULT 0,
+            pw_version INT NOT NULL DEFAULT 1,
             CHECK(role IN ('ADMIN','STAFF','STUDENT')),
             CHECK(wallet_cents >= 0))
         """,
@@ -396,6 +397,7 @@ final class Bootstrap {
                     if (version <= 6) migrateV6ToV7(c, st);
                     if (version <= 7) migrateV7ToV8(c, st, scope);
                     if (version <= 8) migrateV8ToV9(c, st, isH2);
+                    if (version <= 9) migrateV9ToV10(c, st, scope);
                     checkpointIfH2(isH2, st);
                     return;
                 }
@@ -590,6 +592,23 @@ final class Bootstrap {
     /** 兼容已有 revision=8 库：无损补齐 9 组高频查询复合索引，覆盖学生查件、在库筛选、日志与短信排序及支付过期回收。 */
     private static void migrateV8ToV9(Connection c, Statement st, boolean isH2) throws SQLException {
         ensurePerformanceIndexes(c, st, isH2);
+        c.setAutoCommit(false);
+        try {
+            update(c, "UPDATE station_lock SET revision=9 WHERE id=1");
+            c.commit();
+        } catch (SQLException | RuntimeException e) {
+            c.rollback();
+            throw e;
+        } finally {
+            c.setAutoCommit(true);
+        }
+    }
+
+    /** 兼容已有 revision=9 库：无损补齐跨终端改密/停用即时吊销版本号列 users.pw_version（v10）。 */
+    private static void migrateV9ToV10(Connection c, Statement st, String scope) throws SQLException {
+        if (columnMissing(c, scope, "users", "pw_version")) {
+            st.execute("ALTER TABLE users ADD COLUMN pw_version INT NOT NULL DEFAULT 1");
+        }
         c.setAutoCommit(false);
         try {
             update(c, "UPDATE station_lock SET revision=? WHERE id=1", CURRENT_REVISION);

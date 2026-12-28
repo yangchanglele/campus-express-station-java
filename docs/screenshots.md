@@ -190,4 +190,14 @@
 
 ---
 
+## 15. iPhone 移动端无截断响应式适配（`v10` · `390×844` 2× 实测）
+
+针对 iPhone 及小屏移动设备（`≤ 640px`）完成专项响应式打磨：取消表格右侧操作列吸顶以彻底杜绝遮挡左侧运单号与快递胶囊、优化学生钱包卡片纵向堆叠、收银台弹窗全宽自适应与底部安全区留白，并在真实 Let's Encrypt HTTPS 与严格 CSP 下实测零控制台报错、零水平溢出。
+
+| iPhone 移动端 · 学生「我的包裹」（运单与快递胶囊完整清晰） | iPhone 移动端 · 校园钱包卡片与流水明细（全宽无溢出） |
+| :---: | :---: |
+| <img src="../screenshots/web/v10_mobile_student.png" alt="iPhone 学生端包裹台账" width="270"> | <img src="../screenshots/web/v10_mobile_wallet.png" alt="iPhone 学生端校园钱包" width="270"> |
+
+---
+
 [返回项目首页](../README.md)

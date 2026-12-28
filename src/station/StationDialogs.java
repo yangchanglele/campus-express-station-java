@@ -3364,6 +3364,49 @@ final class StationDialogs {
         frame.write(() -> frame.service.sendParcelSmsBatch(frame.actor, chosenIds, "OVERDUE").summary());
     }
 
+    /** 站员/管理员：超时预警页多选批量发送催取 QQ 邮箱提醒（写锁外执行，未填邮箱自动跳过）。 */
+    void batchSendOverdueEmail(List<Parcel> candidates) {
+        if (candidates == null || candidates.isEmpty()) {
+            frame.warn("当前预警列表中没有可发送催取邮件的在库包裹。");
+            return;
+        }
+        List<Parcel> capped = candidates.size() > StationService.MAX_BATCH_RECEIVE
+                ? candidates.subList(0, StationService.MAX_BATCH_RECEIVE) : candidates;
+        Form f = new Form(540);
+        JPanel listBox = new JPanel();
+        listBox.setLayout(new BoxLayout(listBox, BoxLayout.Y_AXIS));
+        listBox.setBackground(WHITE);
+        listBox.setBorder(BorderFactory.createLineBorder(Color.BLACK, 1));
+        List<JCheckBox> checks = new java.util.ArrayList<>();
+        for (Parcel p : capped) {
+            String row = p.tracking() + "（" + p.carrierName() + "） · " + frame.name(p.studentId())
+                    + " · 货位 " + p.slotId() + " · " + p.statusLabel(frame.data.now());
+            JCheckBox cb = new JCheckBox(row, true);
+            cb.setOpaque(true);
+            cb.setBackground(WHITE);
+            cb.setForeground(INK);
+            cb.setFont(font(12.2f, false));
+            cb.setBorder(gap(5, 8, 5, 8));
+            listBox.add(cb);
+            checks.add(cb);
+        }
+        JScrollPane sp = new JScrollPane(listBox);
+        sp.setPreferredSize(new Dimension(500, Math.min(260, Math.max(96, capped.size() * 32 + 10))));
+        sp.setBorder(BorderFactory.createEmptyBorder());
+        f.line(sp, 6, 6);
+        f.tip("将经 QQ 邮箱提醒通道向已勾选收件人批量发送临期/超期提醒邮件；未绑定邮箱自动跳过，不阻断其余包裹。");
+        if (!f.confirm("批量勾选催取邮件（共 " + capped.size() + " 件候选）", "立即批量发邮件")) return;
+        List<Long> chosenIds = new java.util.ArrayList<>();
+        for (int i = 0; i < checks.size(); i++) {
+            if (checks.get(i).isSelected()) chosenIds.add(capped.get(i).id());
+        }
+        if (chosenIds.isEmpty()) {
+            frame.warn("请至少勾选 1 件包裹。");
+            return;
+        }
+        frame.write(() -> frame.service.sendOverdueEmailBatch(frame.actor, chosenIds).summary());
+    }
+
     /** 站员/管理员：向指定学生或任意 11 位收件人手机号发送自定义手机短信。 */
     void sendCustomSms(User preselected) {
         SmsConfig sc = frame.service.getSmsConfig();

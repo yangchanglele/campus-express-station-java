@@ -11,7 +11,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -76,8 +78,18 @@ public final class StationService implements AutoCloseable {
     private volatile LoginGuard loginGuard = new LoginGuard(Clock.systemDefaultZone());
     private final AtomicLong dataVersion = new AtomicLong(1L);
     private final ScheduledExecutorService maintenanceScheduler;
+    private final ExecutorService asyncNotifyExecutor;
     private final SecureRandom random = new SecureRandom();
-    private final List<WeakReference<User>> sessions = new ArrayList<>();
+    private static final class SessionEntry {
+        final WeakReference<User> ref;
+        volatile int pwVersion;
+        SessionEntry(User user, int pwVersion) {
+            this.ref = new WeakReference<>(user);
+            this.pwVersion = pwVersion;
+        }
+    }
+    private record UserWithVersion(User user, int pwVersion) {}
+    private final List<SessionEntry> sessions = new ArrayList<>();
 
     public StationService(Db db) {
         this(db, new LeastLoadedZone(), new StartedDayFee(), new TieredWeightShippingFee(),
@@ -141,6 +153,11 @@ public final class StationService implements AutoCloseable {
         }
         this.maintenanceScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "station-maintenance");
+            t.setDaemon(true);
+            return t;
+        });
+        this.asyncNotifyExecutor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "station-async-notify");
             t.setDaemon(true);
             return t;
         });
@@ -208,6 +225,7 @@ public final class StationService implements AutoCloseable {
     @Override
     public void close() {
         maintenanceScheduler.shutdownNow();
+        asyncNotifyExecutor.shutdownNow();
         reminderEngine.close();
         db.drainIdle();
     }
@@ -223,15 +241,17 @@ public final class StationService implements AutoCloseable {
         }
     }
 
-    /** User 是值对象。必须用引用相等区分登录凭证和通讯录中内容相同的普通记录；内置账号级连续输错临时锁定防爆破。 */
+    /** User 是值对象。必须用引用相等区分登录凭证和通讯录中内容相同的普通记录；内置账号级连续输错临时锁定防爆破与跨终端改密版本号校验。 */
     public User login(String id, String password) {
         String loginId = text(id, "账号", 32);
         require(password != null && !password.isBlank(), "请输入密码");
         LoginGuard guard = this.loginGuard;
         guard.checkAllowed(loginId);
-        User user = transaction(false, c -> {
-            User found = first(c, "SELECT id,name,role,phone,email,active,pwd,wallet_cents FROM users WHERE LOWER(id)=LOWER(?)",
-                r -> Passwords.verify(password, r.getString("pwd")) ? readUser(r) : null, loginId);
+        UserWithVersion verified = transaction(false, c -> {
+            UserWithVersion found = first(c,
+                "SELECT id,name,role,phone,email,active,pwd,wallet_cents,pw_version FROM users WHERE LOWER(id)=LOWER(?)",
+                r -> Passwords.verify(password, r.getString("pwd"))
+                        ? new UserWithVersion(readUser(r), r.getInt("pw_version")) : null, loginId);
             if (found == null) {
                 guard.recordFailure(loginId);
                 long rem = guard.lockedRemainingSeconds(loginId);
@@ -240,27 +260,28 @@ public final class StationService implements AutoCloseable {
                 }
                 throw new IllegalArgumentException("账号或密码不正确");
             }
-            require(found.active(), "账号已停用，请联系管理员");
+            require(found.user().active(), "账号已停用，请联系管理员");
             return found;
         });
         guard.recordSuccess(loginId);
+        User user = verified.user();
         synchronized (sessions) {
-            sessions.removeIf(ref -> ref.get() == null);
-            sessions.add(new WeakReference<>(user));
+            sessions.removeIf(entry -> entry.ref.get() == null);
+            sessions.add(new SessionEntry(user, verified.pwVersion()));
         }
         return user;
     }
 
     public void logout(User actor) {
         synchronized (sessions) {
-            sessions.removeIf(ref -> ref.get() == null || ref.get() == actor);
+            sessions.removeIf(entry -> entry.ref.get() == null || entry.ref.get() == actor);
         }
     }
 
     private void invalidateOthers(String id, User keep) {
         synchronized (sessions) {
-            sessions.removeIf(ref -> {
-                User u = ref.get();
+            sessions.removeIf(entry -> {
+                User u = entry.ref.get();
                 return u == null || (u != keep && u.id().equalsIgnoreCase(id));
             });
         }
@@ -268,14 +289,22 @@ public final class StationService implements AutoCloseable {
 
     public void changePassword(User actor, String oldPassword, String newPassword) {
         validatePassword(newPassword);
-        as(actor, true, c -> {
+        int nextVersion = as(actor, true, c -> {
             String hash = first(c, "SELECT pwd FROM users WHERE id=?", r -> r.getString(1), actor.id());
             require(oldPassword != null && Passwords.verify(oldPassword, hash), "原密码不正确");
             require(!newPassword.equals(oldPassword), "新密码与原密码相同");
-            update(c, "UPDATE users SET pwd=? WHERE id=?", Passwords.hash(newPassword), actor.id());
-            log(c, actor, "修改密码", "本人修改登录密码");
-            return null;
+            update(c, "UPDATE users SET pwd=?, pw_version=pw_version+1 WHERE id=?", Passwords.hash(newPassword), actor.id());
+            Integer pv = first(c, "SELECT pw_version FROM users WHERE id=?", r -> r.getInt(1), actor.id());
+            log(c, actor, "修改密码", "本人修改登录密码（跨终端版本号升至 v" + (pv == null ? 1 : pv) + "）");
+            return pv == null ? 1 : pv;
         });
+        synchronized (sessions) {
+            for (SessionEntry entry : sessions) {
+                if (entry.ref.get() == actor) {
+                    entry.pwVersion = nextVersion;
+                }
+            }
+        }
         invalidateOthers(actor.id(), actor);
     }
 
@@ -382,7 +411,7 @@ public final class StationService implements AutoCloseable {
             User target = findUser(c, precheck.id());
             require(target != null && target.isStudent() && target.active(), "账号状态已变更，请重试");
             require(!target.email().isEmpty() && target.email().equalsIgnoreCase(email), "绑定邮箱已变更，请重新获取验证码");
-            update(c, "UPDATE users SET pwd=? WHERE id=?", hash, target.id());
+            update(c, "UPDATE users SET pwd=?, pw_version=pw_version+1 WHERE id=?", hash, target.id());
             notifyStudent(c, target.id(), "您的登录口令已于 " + now() + " 通过邮箱验证码重置，如非本人操作请及时联系管理员。");
             log(c, target, "邮箱重置密码", target.id() + " · " + target.email() + " · 验证码核验通过");
             return target.id();
@@ -606,7 +635,11 @@ public final class StationService implements AutoCloseable {
                 }
                 update(c, "UPDATE users SET name=?,phone=?,email=?,active=? WHERE id=?",
                        name, phone, email, student.active(), id);
-                if (reset) update(c, "UPDATE users SET pwd=? WHERE id=?", Passwords.hash(password), id);
+                if (reset) {
+                    update(c, "UPDATE users SET pwd=?, pw_version=pw_version+1 WHERE id=?", Passwords.hash(password), id);
+                } else if (!student.active()) {
+                    update(c, "UPDATE users SET pw_version=pw_version+1 WHERE id=?", id);
+                }
             }
             log(c, actor, create ? "新增学生" : "修改学生",
                 id + " · " + name + (email.isEmpty() ? "" : " · " + email)
@@ -637,7 +670,11 @@ public final class StationService implements AutoCloseable {
                 require(existing.id().equals(id), "编辑时请保持原站员工号");
                 update(c, "UPDATE users SET name=?,phone=?,email=?,active=? WHERE id=?",
                        name, phone, email, staffUser.active(), id);
-                if (reset) update(c, "UPDATE users SET pwd=? WHERE id=?", Passwords.hash(password), id);
+                if (reset) {
+                    update(c, "UPDATE users SET pwd=?, pw_version=pw_version+1 WHERE id=?", Passwords.hash(password), id);
+                } else if (!staffUser.active()) {
+                    update(c, "UPDATE users SET pw_version=pw_version+1 WHERE id=?", id);
+                }
             }
             log(c, actor, create ? "新增站员" : "修改站员",
                 id + " · " + name + (email.isEmpty() ? "" : " · " + email)
@@ -2543,9 +2580,15 @@ public final class StationService implements AutoCloseable {
         }, "STUDENT");
 
         if (isPersonal && this.personalPayConfig.autoEmailOnOrder() && created != null && this.mailConfig.isConfigured()) {
+            PaymentOrder createdCopy = created;
+            String stuName = actor.name();
             try {
-                dispatchOwnerQuickApproveEmailBestEffort(created, actor.name());
-            } catch (RuntimeException ignored) {}
+                asyncNotifyExecutor.execute(() -> {
+                    try {
+                        dispatchOwnerQuickApproveEmailBestEffort(createdCopy, stuName);
+                    } catch (RuntimeException ignored) {}
+                });
+            } catch (RejectedExecutionException ignored) {}
         }
         return created;
     }
@@ -3706,13 +3749,24 @@ public final class StationService implements AutoCloseable {
     }
 
     private <T> T as(User actor, boolean write, Work<T> work, String... roles) {
+        int expectedPwVersion = -1;
         synchronized (sessions) {
-            require(actor != null && sessions.stream().anyMatch(ref -> ref.get() == actor), "请先登录");
+            if (actor != null) {
+                for (SessionEntry entry : sessions) {
+                    if (entry.ref.get() == actor) {
+                        expectedPwVersion = entry.pwVersion;
+                        break;
+                    }
+                }
+            }
         }
+        require(expectedPwVersion >= 0, "请先登录");
+        final int sessionPwVer = expectedPwVersion;
         return transaction(write, c -> {
-            User current = findUser(c, actor.id());
-            require(current != null && current.active() && current.role().equals(actor.role()), "账号状态已变化，请重新登录");
-            require(roles.length == 0 || Arrays.asList(roles).contains(current.role()), "当前账号无权执行此操作");
+            UserWithVersion current = findUserWithVersion(c, actor.id());
+            require(current != null && current.user().active() && current.user().role().equals(actor.role()), "账号状态已变化，请重新登录");
+            require(current.pwVersion() == sessionPwVer, "密码或账号安全状态已在其他终端变更，请重新登录");
+            require(roles.length == 0 || Arrays.asList(roles).contains(current.user().role()), "当前账号无权执行此操作");
             return work.perform(c);
         });
     }
@@ -3750,6 +3804,11 @@ public final class StationService implements AutoCloseable {
     private static User findUser(Connection c, String id) throws SQLException {
         return first(c, "SELECT id,name,role,phone,email,active,wallet_cents FROM users WHERE LOWER(id)=LOWER(?)",
                      StationMappers::readUser, id);
+    }
+
+    private static UserWithVersion findUserWithVersion(Connection c, String id) throws SQLException {
+        return first(c, "SELECT id,name,role,phone,email,active,wallet_cents,pw_version FROM users WHERE LOWER(id)=LOWER(?)",
+                     r -> new UserWithVersion(readUser(r), r.getInt("pw_version")), id);
     }
 
     private static User activeStudent(Connection c, String id) throws SQLException {

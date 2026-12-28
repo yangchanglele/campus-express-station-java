@@ -27,7 +27,7 @@ jobs:
           cp -f src/station/assets/* classes/station/assets/
           javac --release 17 -encoding UTF-8 -cp "classes:lib/*" -d test-classes test/station/*.java
 
-      - name: Run StationTest (296 assertions)
+      - name: Run StationTest (303 assertions)
         run: |
           java -Dfile.encoding=UTF-8 -Djava.awt.headless=true -cp "test-classes:classes:lib/*" station.StationTest
 
@@ -37,9 +37,9 @@ jobs:
           (cd "$tmp_dir" && java -Dfile.encoding=UTF-8 -Djava.awt.headless=true -cp "$GITHUB_WORKSPACE/classes:$GITHUB_WORKSPACE/lib/*" station.Main --check)
           rm -rf "$tmp_dir"
 
-      - name: Compile Web Workbench server
+      - name: Compile Web Workbench server and run WebServerTest (14 HTTP integration assertions)
         run: |
-          mkdir -p classes-web
+          mkdir -p classes-web test-classes-web
           javac --release 17 -encoding UTF-8 -cp "lib/*" -d classes-web \
             src/station/CarrierDetector.java \
             src/station/LoginGuard.java \
@@ -74,3 +74,5 @@ jobs:
             web-workbench/src/station/WebJson.java \
             web-workbench/src/station/WebHttp.java \
             web-workbench/src/station/WebServer.java
+          javac --release 17 -encoding UTF-8 -cp "classes-web:lib/*" -d test-classes-web web-workbench/test/station/WebServerTest.java
+          java -Dfile.encoding=UTF-8 -Djava.awt.headless=true -cp "test-classes-web:classes-web:lib/*" station.WebServerTest
