@@ -30,7 +30,7 @@ public final class StationFrame extends JFrame {
         WALLET("钱包收银", "钱包", "type"),
         OVERDUE("超时预警", "预警", "warning"),
         CHART("数据统计", "统计", "chart"),
-        NOTICE("站内通知", "通知", "notice"),
+        NOTICE("通知短信", "通知", "notice"),
         LOG("操作日志", "日志", "log"),
         STUDENT("学生管理", "学生", "student"),
         SLOT("货架管理", "货架", "shelf"),
@@ -893,12 +893,12 @@ public final class StationFrame extends JFrame {
 
         // 包裹台账 9 列（运单号 | 收件人/取件码 | 类型 | 货位 | 免费截止 | 滞留进度 | 代取人/委托人 | 应收费用 | 快捷操作）
         StationTable<Parcel> t = new StationTable<>(
-                student() ? "搜索运单号、取件码、放置地点或姓名" : "搜索运单号、姓名、学号、货位或放置地点",
+                student() ? "搜索运单号、取件码、地点或姓名" : "搜索运单号、姓名、学号或货位",
                 new String[]{
                         "运单号", student() ? "取件码" : "收件人", "类型", "货位",
                         "免费截止", "滞留进度", delegatedPage ? "委托人" : "代取人", "应收费用", "快捷操作"
                 },
-                new int[]{120, 90, 70, 64, 108, 220, 82, 82, 196},
+                new int[]{108, 82, 62, 56, 98, 200, 74, 74, 294},
                 5,
                 warning
                         ? new String[]{"所有预警", "已超时", "即将超时"}
@@ -1077,9 +1077,12 @@ public final class StationFrame extends JFrame {
             stack.add(foot, BorderLayout.SOUTH);
         } else if (student() && page == Page.PARCEL) {
             User self = data.users().stream().filter(u -> u.id().equals(actor.id())).findFirst().orElse(actor);
+            String phonePart = self.phone().isEmpty()
+                    ? " · 未登记短信手机号"
+                    : " · 短信手机号：" + self.phone() + "（收件箱 " + data.smsLogs().size() + " 条）";
             String mailTip = self.email().isEmpty()
-                    ? "尚未绑定提醒邮箱：点击右上角「个人资料/邮箱」绑定 QQ 邮箱，包裹临期时即可收到自动提醒。"
-                    : "已绑定到期提醒邮箱：" + self.email() + "（发件通道：1265466664@qq.com SMTPS）";
+                    ? "尚未绑定提醒邮箱：点击右上角「个人资料/邮箱」绑定 QQ 邮箱" + phonePart
+                    : "已绑定提醒邮箱：" + self.email() + phonePart;
             JLabel foot = text(mailTip, 12.2f, true, self.email().isEmpty() ? ALERT_RED : FOREST);
             foot.setBorder(gap(2, 2, 0, 2));
             stack.add(foot, BorderLayout.SOUTH);
@@ -1091,9 +1094,9 @@ public final class StationFrame extends JFrame {
     private JPanel poolPage() {
         JPanel stack = panel(new BorderLayout(0, 8));
         StationTable<PoolOrder> t = new StationTable<>(
-                "搜宿舍片区、货区、快递类型、酬劳说明或状态",
+                "搜宿舍片区、货区、类型或酬劳",
                 new String[]{"单号", "宿舍片区", "货区 / 类型", "交付方式", "顺路酬谢", "发单人信用", "状态", "发布时间", "操作"},
-                new int[]{62, 118, 128, 146, 160, 108, 102, 118, 140},
+                new int[]{56, 106, 118, 140, 148, 106, 96, 106, 174},
                 6,
                 "全部挂单", "待抢单", "已被抢单接取", "发单人已撤单");
         for (PoolOrder po : data.poolOrders()) {
@@ -1157,9 +1160,9 @@ public final class StationFrame extends JFrame {
     private JPanel outboundPage() {
         JPanel stack = panel(new BorderLayout(0, 8));
         StationTable<OutboundOrder> t = new StationTable<>(
-                "搜寄件单号、出站运单号、寄件人、收件人、目的省份或快递公司",
+                "搜寄件单号、运单号、收件人或省份",
                 new String[]{"寄件单号", student() ? "出站运单号" : "寄件学生", "快递", "收件人 / 目的省", "物品 / 重量", "核定运费", "支付渠道", "状态", "快捷操作"},
-                new int[]{122, 118, 66, 148, 126, 80, 96, 108, 186},
+                new int[]{116, 86, 66, 128, 122, 74, 86, 98, 256},
                 7,
                 "全部状态", "待验视称重", "已核价·待支付", "已支付·待揽收", "快递员已揽收", "已取消");
         for (OutboundOrder o : data.outbounds()) {
@@ -1236,9 +1239,9 @@ public final class StationFrame extends JFrame {
     private JPanel walletPage() {
         JPanel stack = panel(new BorderLayout(0, 8));
         StationTable<PaymentOrder> t = new StationTable<>(
-                "搜支付单号、学生学号/姓名、业务类型、收款渠道或说明",
+                "搜支付单号、学生、渠道或说明",
                 new String[]{"支付单号", "学生", "业务类型", "金额", "支付渠道", "状态", "摘要说明", "创建时间", "操作"},
-                new int[]{132, 110, 86, 78, 108, 96, 178, 126, 160},
+                new int[]{126, 84, 80, 72, 102, 98, 214, 106, 198},
                 5,
                 "全部状态", "待支付/待确认", "已支付入账", "已取消", "已原路退款");
         long paidSum = 0L;

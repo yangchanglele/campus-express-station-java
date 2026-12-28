@@ -2,16 +2,31 @@
 
 [![CI](https://github.com/yangchanglele/campus-express-station-java/actions/workflows/ci.yml/badge.svg)](https://github.com/yangchanglele/campus-express-station-java/actions/workflows/ci.yml)
 [![Java 17](https://img.shields.io/badge/Java-17%20LTS-0E2F56?style=flat-square)](https://adoptium.net/)
+[![Assertions](https://img.shields.io/badge/Assertions-260%2F260%20Passing-15803D?style=flat-square)](test/station/StationTest.java)
+[![Schema](https://img.shields.io/badge/Schema-v7%20%C2%B7%2017%20Tables-0E2F56?style=flat-square)](docs/architecture.md)
 [![Desktop](https://img.shields.io/badge/Desktop-Swing%20%2B%20FlatLaf-880000?style=flat-square)](#快速开始)
 [![Web](https://img.shields.io/badge/Web-JDK%20HttpServer-0E2F56?style=flat-square)](#快速开始)
 [![Database](https://img.shields.io/badge/DB-MySQL%208.0%20%2F%20H2-15803D?style=flat-square)](#系统架构与核心设计)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
-基于 **Java 17**、**Swing（FlatLaf）**、**JDK 内置 `HttpServer`** 与 **MySQL 8.0 / 嵌入式 H2** 构建的校园快递驿站包裹管理与代取系统。
+基于 **Java 17**、**Swing（FlatLaf）**、**JDK 内置 `HttpServer`** 与 **MySQL 8.0 / 嵌入式 H2** 构建的校园快递驿站全链路包裹管理、安全代取、在线寄件与多渠道支付/通知系统。
 
-项目不依赖 Spring、ORM 或第三方 Web 框架。桌面端与 Web 端共用同一套领域模型、策略接口与 JDBC 事务服务（`StationService`），默认使用本地 H2 数据库免配置启动，也可通过命令行或配置弹窗直连远程 MySQL 8.0。
+项目**零 Spring、零 ORM、零第三方 Web/支付/短信/二维码 SDK**：桌面端与 Web 端共用同一套不可变领域模型（24 个 `record`）、策略接口与 JDBC 事务服务（`StationService`），默认使用本地嵌入式 H2 免配置启动，也可一键直连远程 MySQL 8.0。
 
-- **在线 Web 演示**：https://39.107.82.193/express/ （登录页提供四角色一键填入，支持随时重置演示数据）
+- **在线 Web 演示**：https://39.107.82.193/express/ （登录页提供四角色一键填入，支持随时重置 196 条演示台账）
+- **完整系统设计文档**：[98 页 PDF 技术报告（59 幅架构/定量/实拍图 · 260 项断言实测）](docs/system-design-report.pdf)
+
+### 工程规模与 `v1 → v7` 能力演进一览
+
+| 演进版本 | 核心业务与纯 JDK 工程突破 | 关键数据表 / 策略抽象 | 自动化核验 |
+| :---: | :--- | :--- | :---: |
+| **`v1`** | 最小负载选位、超期阶梯与封顶计费、撤改自动换码、行锁并发控制与三联统计图表 | `LeastLoadedZone`、`StartedDayFee`、`CappedDayFee`、`station_lock` | `#1–#90` |
+| **`v2`** | 纯 JDK `SSLSocket` QQ 邮箱 SMTPS 异步提醒（`wait()/notifyAll()` 管程队列）与邮箱验证码注册/找回密码 | `QqSmtpTransport`、`ExpiryReminderEngine`、`email_reminders` | `#91–#137` |
+| **`v3`** | 两阶段安全代取（接单前隐码）、现场拍照二进制魔数防伪 + SHA-256 存证、4 位交接码直签与站方仲裁 | `delegations`、`delegation_photos` | `#138–#154` |
+| **`v4`** | 纯 JDK ISO/IEC 18004 离线二维码编码器、同人多件扫码原子合单核销、破损拍照挂起/拒收退件/72h 滞留清架 | `QrCode`、`parcel_cases`、`parcel_case_photos` | `#155–#184` |
+| **`v5`** | 早高峰单事务批量入库（≤50 件）+ 离线二维码货架贴纸、隐私最小化公开代取广场（10 线程行锁抢单）与信用分 | `delegation_pool`、`credit_ledger` | `#185–#210` |
+| **`v6`** | 学生在线寄件（开箱验视称重 + 100×150mm 热敏二维码面单）、校园余额钱包、纯 JDK 支付宝沙箱 RSA2 与超期费减免 | `ShippingFeePolicy`、`AlipaySandboxGateway`、`outbound_orders`、`wallet_ledger`、`payment_orders` | `#211–#241` |
+| **`v7`** | 纯 JDK 多通道收件人手机短信网关（阿里云 `HMAC-SHA1` + HTTP/Spug Webhook + 离线仿真手机收件箱）与 H2 落盘加固 | `SmsConfig`、`SmsTransport`、`MultiChannelSmsGateway`、`sms_logs` | **`#242–#260`** |
 
 ---
 
@@ -83,7 +98,7 @@
 <details>
 <summary>展开更多架构与交互设计图（领域模型 UML / 表现层 UML / 代取泳道图 / 并发入库时序图）</summary>
 
-| 领域模型 UML 类图（7 个不可变 `record`） | 表现层组件与模板方法图表 UML 类图 |
+| 领域模型 UML 类图（基础 7 类，现已扩展至 24 个不可变 `record`） | 表现层组件与模板方法图表 UML 类图 |
 | :---: | :---: |
 | ![领域模型 UML](docs/images/uml_domain.png) | ![表现层 UML](docs/images/uml_gui.png) |
 

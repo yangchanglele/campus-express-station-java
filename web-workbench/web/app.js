@@ -1514,7 +1514,7 @@
             if (isRightAlignedCol(colName)) classes.push('is-right');
             if (isNumericCol(colName)) classes.push('cell-num');
             if (cIdx === 0) classes.push('cell-strong');
-            if (colName === '通知内容' || colName === '详细内容') classes.push('col-wrap');
+            if (colName === '通知内容' || colName === '详细内容' || colName === '短信正文' || colName === '摘要说明') classes.push('col-wrap');
             if (colName.includes('费用') && raw !== '¥0.00' && raw !== '—') classes.push('cell-fee-alert');
             if (classes.length) td.className = classes.join(' ');
 
@@ -1711,7 +1711,7 @@
 
     buildDataTable(container, {
       pageKey: state.page,
-      hint: student ? '搜索运单号、取件码、放置地点或姓名' : '搜索运单号、姓名、学号、货位或放置地点',
+      hint: student ? '搜索运单号、取件码、地点或姓名' : '搜索运单号、姓名、学号或货位',
       columns,
       statusCol: 5,
       options: warningPage
@@ -1846,9 +1846,13 @@
       }));
     } else if (student && state.page === 'PARCEL') {
       const self = snap.users.find((u) => u.id === actor.id) || actor;
+      const smsCnt = (snap.smsLogs || []).length;
+      const phonePart = self.phone
+        ? ` · 短信手机号 ${self.phone}（收件箱 ${smsCnt} 条）`
+        : ' · 尚未登记短信手机号（点击「资料」补充）';
       const mailNote = self.email
-        ? `已绑定临期提醒邮箱：${self.email}（发件通道：${snap.mailStatus?.fromAddress || '1265466664@qq.com'} SMTPS）`
-        : '尚未绑定提醒邮箱：点击右上角「个人资料/邮箱」绑定 QQ 邮箱，包裹临期时即可自动收到邮件提醒。';
+        ? `已绑定提醒邮箱：${self.email}${phonePart}`
+        : `尚未绑定提醒邮箱：点击右上角「个人资料/邮箱」绑定 QQ 邮箱${phonePart}`;
       container.appendChild(el('div', {
         className: 'page-footnote' + (self.email ? '' : ' is-warn'),
         text: mailNote,
@@ -1923,7 +1927,7 @@
 
     buildDataTable(container, {
       pageKey: 'POOL',
-      hint: '搜宿舍片区、货区、快递类型、酬劳说明或状态',
+      hint: '搜宿舍片区、货区、类型或状态',
       columns,
       statusCol: 6,
       options: ['全部挂单', '待抢单', '已被抢单接取', '发单人已撤单'],
@@ -2269,7 +2273,7 @@
     ];
     buildDataTable(container, {
       pageKey: 'SMS_LOGS',
-      hint: '搜收件手机号、运单号、学号/姓名、取件码或短信内容',
+      hint: '搜手机号、运单号、取件码或正文',
       columns,
       statusCol: 6,
       options: ['全部状态', '已真发送达', '仿真收件箱', '发送失败', '无手机号跳过'],
@@ -5395,7 +5399,7 @@
 
     buildDataTable(container, {
       pageKey: 'OUTBOUND',
-      hint: '搜寄件单号、出站运单号、寄件人、收件人、目的省份或快递公司',
+      hint: '搜寄件单号、运单号、收件人或省份',
       columns,
       statusCol: 7,
       options: ['全部状态', '待验视称重', '已核价·待支付', '已支付·待揽收', '快递员已揽收', '已取消'],
@@ -5543,7 +5547,7 @@
 
     buildDataTable(container, {
       pageKey: 'WALLET',
-      hint: '搜支付单号、学生学号/姓名、业务类型、渠道或说明',
+      hint: '搜支付单号、学生、渠道或说明',
       columns,
       statusCol: 5,
       options: ['全部状态', '待支付/待确认', '已支付入账', '已取消', '已原路退款'],

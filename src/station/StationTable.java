@@ -145,17 +145,18 @@ final class StationTable<T> extends JPanel {
                 case "类型" -> 62;
                 case "货位" -> 56;
                 case "滞留进度" -> 164;
-                case "快捷操作" -> 124;
-                case "状态", "费用", "应收费用" -> 76;
-                case "运单号" -> 104;
+                case "快捷操作", "操作" -> Math.min(296, Math.max(150, widths[c]));
+                case "状态", "费用", "应收费用", "金额", "核定运费" -> 74;
+                case "运单号" -> 100;
                 case "取件码" -> 76;
-                case "操作时间", "发送时间" -> 156;
+                case "操作时间", "发送时间" -> 152;
+                case "创建时间", "发布时间" -> 98;
                 default -> Math.min(120, Math.max(54, widths[c] * 2 / 3));
             });
-            if (labels[c].contains("费用") || labels[c].contains("单价") || labels[c].contains("时长")) {
+            if (labels[c].contains("费用") || labels[c].contains("单价") || labels[c].contains("时长") || labels[c].contains("金额") || labels[c].contains("运费")) {
                 sorter.setComparator(c, (a, b) -> Double.compare(number(a), number(b)));
             }
-            if ("快捷操作".equals(labels[c])) {
+            if ("快捷操作".equals(labels[c]) || "操作".equals(labels[c])) {
                 sorter.setSortable(c, false);
             }
         }
@@ -500,9 +501,9 @@ final class StationTable<T> extends JPanel {
             boolean isStatusSeal = col == status && retention == null && !raw.isEmpty();
             if (isStatusSeal) {
                 switch (raw) {
-                    case "已超时", "已停用" -> { sealFill = SEAL_RED_BG; sealFg = ALERT_RED; }
-                    case "即将超时", "已委托" -> { sealFill = MARKER; sealFg = INK; }
-                    case "待取件", "使用中", "已启用" -> { sealFill = ICE; sealFg = INK; }
+                    case "已超时", "已停用", "已取消", "发送失败", "无手机号跳过" -> { sealFill = SEAL_RED_BG; sealFg = ALERT_RED; }
+                    case "即将超时", "已委托", "待验视称重", "已核价·待支付", "待支付/待确认", "待抢单", "仿真收件箱" -> { sealFill = MARKER; sealFg = INK; }
+                    case "待取件", "使用中", "已启用", "已支付·待揽收", "已支付入账", "快递员已揽收", "已被抢单接取", "已真发送达" -> { sealFill = ICE; sealFg = INK; }
                     default -> { sealFill = null; sealFg = INK; }
                 }
             }
@@ -524,7 +525,7 @@ final class StationTable<T> extends JPanel {
             setBorder(gap(0, padLeft, 0, padRight));
 
             String display = raw;
-            if (("入库时间".equals(title) || "免费截止".equals(title)) && raw.length() == 19) {
+            if (("入库时间".equals(title) || "免费截止".equals(title) || "创建时间".equals(title) || "发布时间".equals(title)) && raw.length() == 19) {
                 display = raw.substring(5, 16);
             }
             setText(display);
