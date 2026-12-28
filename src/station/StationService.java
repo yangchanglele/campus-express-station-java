@@ -3,6 +3,8 @@ package station;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.sql.*;
 import java.time.LocalDateTime;
@@ -16,6 +18,8 @@ import static station.Sql.*;
  * 不依赖界面是否隐藏了按钮，也不相信界面上一次加载的库存和费用。
  */
 public final class StationService implements AutoCloseable {
+    /** 单张代取送达现场照片上限（512 KB，客户端压缩后约 60–180 KB）。 */
+    public static final int MAX_PROOF_PHOTO_BYTES = 512 * 1024;
     /** 到期邮件扫描候选条目（只读快照数据，跨线程安全传递至异步投递队列）。 */
     public record ReminderCandidate(
             Parcel parcel, User student, User delegate, Kind kind,
@@ -287,7 +291,7 @@ public final class StationService implements AutoCloseable {
             List<Kind> kinds = list(c, "SELECT * FROM kinds ORDER BY id", StationService::readKind);
             List<Slot> slots = student ? List.of() :
                 list(c, "SELECT * FROM slots ORDER BY zone,id", StationService::readSlot);
-            List<Parcel> parcels = student
+            List<Parcel> rawParcels = student
                 ? list(c, "SELECT * FROM parcels WHERE student_id=? OR delegate_id=? ORDER BY arrived DESC,id DESC",
                        StationService::readParcel, actor.id(), actor.id())
                 : list(c, "SELECT * FROM parcels ORDER BY arrived DESC,id DESC", StationService::readParcel);
@@ -304,7 +308,53 @@ public final class StationService implements AutoCloseable {
                        StationService::readEmailReminder, actor.id())
                 : list(c, "SELECT * FROM email_reminders ORDER BY sent_at DESC,id DESC",
                        StationService::readEmailReminder);
-            return new Snapshot(users, kinds, slots, parcels, notices, events, reminders, now());
+            List<Delegation> delegations = student
+                ? list(c, """
+                    SELECT d.*, p.tracking, uo.phone AS owner_phone, ud.phone AS delegate_phone
+                    FROM delegations d
+                    JOIN parcels p ON p.id = d.parcel_id
+                    JOIN users uo ON uo.id = d.owner_id
+                    JOIN users ud ON ud.id = d.delegate_id
+                    WHERE d.owner_id=? OR d.delegate_id=?
+                    ORDER BY d.id DESC
+                    """, r -> readDelegationFor(r, actor), actor.id(), actor.id())
+                : list(c, """
+                    SELECT d.*, p.tracking, uo.phone AS owner_phone, ud.phone AS delegate_phone
+                    FROM delegations d
+                    JOIN parcels p ON p.id = d.parcel_id
+                    JOIN users uo ON uo.id = d.owner_id
+                    JOIN users ud ON ud.id = d.delegate_id
+                    ORDER BY d.id DESC
+                    """, r -> readDelegationFor(r, actor));
+
+            // 安全脱敏：若学生作为受托人尚未点击“确认接单”（PENDING_ACCEPT），服务端严格隐藏 6 位取件码
+            List<Parcel> parcels;
+            if (student && !delegations.isEmpty()) {
+                Set<Long> pendingAcceptParcelIds = new HashSet<>();
+                for (Delegation d : delegations) {
+                    if (d.isPendingAccept() && actor.id().equals(d.delegateId())) {
+                        pendingAcceptParcelIds.add(d.parcelId());
+                    }
+                }
+                if (pendingAcceptParcelIds.isEmpty()) {
+                    parcels = rawParcels;
+                } else {
+                    List<Parcel> masked = new ArrayList<>(rawParcels.size());
+                    for (Parcel p : rawParcels) {
+                        if (p.waiting() && !actor.id().equals(p.studentId()) && pendingAcceptParcelIds.contains(p.id())) {
+                            masked.add(new Parcel(p.id(), p.tracking(), p.studentId(), p.kindId(), p.slotId(),
+                                    "", p.arrived(), p.freeHours(), p.dailyCents(), p.delegateId(),
+                                    p.picked(), p.pickerId(), p.paidCents()));
+                        } else {
+                            masked.add(p);
+                        }
+                    }
+                    parcels = masked;
+                }
+            } else {
+                parcels = rawParcels;
+            }
+            return new Snapshot(users, kinds, slots, parcels, notices, events, reminders, delegations, now());
         }, "ADMIN", "STAFF", "STUDENT");
     }
 
@@ -329,6 +379,8 @@ public final class StationService implements AutoCloseable {
                 if (!student.active()) {
                     require(!exists(c, "SELECT 1 FROM parcels WHERE picked IS NULL AND (student_id=? OR delegate_id=?)",
                                     id, id), "该生尚有待取包裹或代取委托，请先取件或撤销委托");
+                    require(!exists(c, "SELECT 1 FROM delegations WHERE live_parcel_id IS NOT NULL AND (owner_id=? OR delegate_id=?)",
+                                    id, id), "该生尚有未完结的代取交接或异常申诉，请先结单后再停用");
                 }
                 update(c, "UPDATE users SET name=?,phone=?,email=?,active=? WHERE id=?",
                        name, phone, email, student.active(), id);
@@ -628,7 +680,17 @@ public final class StationService implements AutoCloseable {
             String body = "包裹 " + parcel.tracking() + " 已由货位 " + parcel.slotId() + " 移库至 " + target.id()
                     + "（" + finalReason + "），原取件码 " + parcel.code() + " 不变。";
             notifyStudent(c, parcel.studentId(), body);
-            if (parcel.delegateId() != null) notifyStudent(c, parcel.delegateId(), body);
+            if (parcel.delegateId() != null) {
+                String delStatus = first(c, "SELECT status FROM delegations WHERE live_parcel_id=?",
+                        r -> r.getString(1), parcel.id());
+                if ("PENDING_ACCEPT".equals(delStatus)) {
+                    notifyStudent(c, parcel.delegateId(), "受邀代取包裹 " + parcel.tracking()
+                            + " 已由货位 " + parcel.slotId() + " 移库至 " + target.id()
+                            + "（" + finalReason + "），请确认接单后获取取件码。");
+                } else {
+                    notifyStudent(c, parcel.delegateId(), body);
+                }
+            }
             log(c, actor, "移库换位", parcel.tracking() + " · " + parcel.slotId() + " → " + target.id() + " · " + finalReason);
             return first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcel.id());
         }, "ADMIN", "STAFF");
@@ -688,56 +750,172 @@ public final class StationService implements AutoCloseable {
         }, "ADMIN", "STAFF");
     }
 
-    /** 仅收件人可委托或撤销。撤销或改派时立即轮换取件码，旧通知不能继续用于出库。 */
+    /** 兼容三参数重载：撤销委托或按默认约定发起待受托人确认的代取委托。 */
     public void delegate(User actor, long parcelId, String delegateId) {
+        if (delegateId == null || delegateId.isBlank()) {
+            delegate(actor, parcelId, null, "DROP_OFF", "", "", "", true);
+        } else {
+            delegate(actor, parcelId, delegateId, "DROP_OFF", "请与收件人确认具体放置位置", "", "", true);
+        }
+    }
+
+    /**
+     * 仅收件人可发起、改派或撤销代取委托。
+     * 安全机制：发起委托后进入 PENDING_ACCEPT（待受托人确认），确认接单前不向受托人泄露 6 位取件码；
+     * 撤销或改派时立即轮换取件码，确保原通知中的旧码即刻失效。
+     */
+    public void delegate(User actor, long parcelId, String delegateId,
+                         String rawDeliveryMode, String rawTargetLocation,
+                         String rawOwnerNote, String rawFeeNote, boolean sharePhone) {
+        boolean revoke = delegateId == null || delegateId.isBlank();
+        String deliveryMode = revoke ? "DROP_OFF" : normalizeDeliveryMode(rawDeliveryMode);
+        String targetLocation = revoke ? "" : text(rawTargetLocation, "约定放置/送达地点", 120);
+        String ownerNote = revoke ? "" : optionalText(rawOwnerNote, "交付备注", 200);
+        String feeNote = revoke ? "" : optionalText(rawFeeNote, "费用与时间约定", 80);
+
         as(actor, true, c -> {
             Parcel parcel = first(c, "SELECT * FROM parcels WHERE id=? AND student_id=?",
                                   StationService::readParcel, parcelId, actor.id());
             require(parcel != null, "只能管理本人收件的包裹");
             require(parcel.waiting(), "该包裹已出库，不能变更委托");
             String oldId = parcel.delegateId();
-            String nextId = delegateId == null ? null : activeStudent(c, identifier(delegateId, "代取人学号", 32)).id();
+            String nextId = revoke ? null : activeStudent(c, identifier(delegateId, "代取人学号", 32)).id();
             require(!actor.id().equals(nextId), "不能委托本人代取");
             require(!Objects.equals(nextId, oldId), nextId == null ? "当前没有委托" : "该生已是当前代取人");
+
             String code = oldId == null ? parcel.code() : newCode(c);
+            LocalDateTime ts = now();
+
+            // 终止原活跃代取单（如撤销或改派），释放唯一活跃键 live_parcel_id
+            update(c, "UPDATE delegations SET status='CANCELLED', live_parcel_id=NULL WHERE live_parcel_id=?", parcelId);
+
+            if (nextId != null) {
+                update(c, """
+                    INSERT INTO delegations(parcel_id,owner_id,delegate_id,status,delivery_mode,
+                        target_location,owner_note,fee_note,share_phone,created_at,live_parcel_id)
+                    VALUES(?,?,?,'PENDING_ACCEPT',?,?,?,?,?,?,?)
+                    """, parcelId, actor.id(), nextId, deliveryMode, targetLocation, ownerNote,
+                        feeNote, sharePhone, Timestamp.valueOf(ts), parcelId);
+            }
+
             int changed = update(c, "UPDATE parcels SET delegate_id=?,code=?,live_code=? WHERE id=? AND picked IS NULL",
                                  nextId, code, code, parcelId);
             require(changed == 1, "包裹状态已变化，请刷新");
+
             String label = "包裹 " + parcel.tracking();
-            if (oldId != null) notifyStudent(c, oldId, label + " 的代取委托已撤销，原取件码已失效。");
-            if (nextId != null) notifyStudent(c, nextId, actor.id() + " 委托你领取" + label
-                + "，货位 " + parcel.slotId() + "，取件码 " + code + "。请携带本人学生证。");
-            notifyStudent(c, actor.id(), label + (nextId == null ? " 已撤销委托" : " 已委托 " + nextId + " 代取")
-                + "，当前取件码 " + code + "。");
+            if (oldId != null) {
+                notifyStudent(c, oldId, label + " 的代取委托已撤销或改派，原取件码已失效。");
+            }
+            if (nextId != null) {
+                String modeTxt = "FACE_TO_FACE".equals(deliveryMode) ? "当面交接" : "放至指定地点（需拍照留证）";
+                notifyStudent(c, nextId, actor.id() + " 邀请你代取" + label + "（货位 " + parcel.slotId()
+                        + "），方式：" + modeTxt + "，约定地点：" + targetLocation
+                        + "。请在「代取任务」点击确认接单后获取 6 位取件码。");
+            }
+            notifyStudent(c, actor.id(), label + (nextId == null
+                    ? " 已撤销委托，当前取件码已更新为 " + code + "。"
+                    : " 已向 " + nextId + " 发起代取委托（约定地点：" + targetLocation + "），待对方确认接单后系统将发放取件码。"));
             String action = nextId == null ? "撤销委托" : oldId == null ? "委托代取" : "变更代取人";
             log(c, actor, action, parcel.tracking() + " · " + (oldId == null ? "无" : oldId)
-                    + " → " + (nextId == null ? "无" : nextId));
+                    + " → " + (nextId == null ? "无" : nextId)
+                    + (nextId == null ? "" : " · 地点：" + targetLocation));
             return null;
         }, "STUDENT");
     }
 
-    /** 受托人主动退回代取委托：解除代取关系并立即轮换 6 位取件码，防旧凭证继续使用。 */
+    /** 受托人确认接受代取委托：进入 ACCEPTED 状态并正式向受托人下发 6 位有效取件码。 */
+    public void acceptDelegation(User actor, long parcelId, String rawReplyNote) {
+        String replyNote = optionalText(rawReplyNote, "接单留言", 160);
+        as(actor, true, c -> {
+            Parcel parcel = first(c, "SELECT * FROM parcels WHERE id=? AND delegate_id=?",
+                                  StationService::readParcel, parcelId, actor.id());
+            require(parcel != null, "只能处理委托给本人的包裹");
+            require(parcel.waiting(), "该包裹已出库，无法接单");
+            Delegation active = findActiveDelegation(c, parcelId, actor);
+            require(active != null && actor.id().equals(active.delegateId()), "未找到待您确认的代取委托");
+            require(active.isPendingAccept(), "该代取委托已完成确认，无需重复接单");
+
+            LocalDateTime ts = now();
+            int changed = update(c, "UPDATE delegations SET status='ACCEPTED', delegate_reply=?, accepted_at=? WHERE id=? AND status='PENDING_ACCEPT'",
+                                 replyNote, Timestamp.valueOf(ts), active.id());
+            require(changed == 1, "代取委托状态已变化，请刷新");
+
+            notifyStudent(c, actor.id(), "您已接受 " + parcel.studentId() + " 委托的包裹 " + parcel.tracking()
+                    + "，货位 " + parcel.slotId() + "，有效取件码 " + parcel.code()
+                    + "。请携带本人学生证领取，并按约定交付至：" + active.targetLocation());
+            notifyStudent(c, parcel.studentId(), "受托人 " + actor.id() + " 已确认接受包裹 " + parcel.tracking()
+                    + " 的代取委托" + (replyNote.isEmpty() ? "" : "（留言：" + replyNote + "）") + "。");
+            log(c, actor, "接受代取", parcel.tracking() + " · " + actor.id() + " 确认接单"
+                    + (replyNote.isEmpty() ? "" : " · " + replyNote));
+            return null;
+        }, "STUDENT");
+    }
+
+    /** 兼容两参数重载：受托人主动退回代取委托（无附加说明）。 */
     public void declineDelegation(User actor, long parcelId) {
+        declineDelegation(actor, parcelId, "");
+    }
+
+    /** 受托人主动拒绝或退回代取委托：终止活跃代取单并立即轮换 6 位取件码，防旧凭证冒领。 */
+    public void declineDelegation(User actor, long parcelId, String rawReason) {
+        String reason = optionalText(rawReason, "退回原因", 160);
         as(actor, true, c -> {
             Parcel parcel = first(c, "SELECT * FROM parcels WHERE id=? AND delegate_id=?",
                                   StationService::readParcel, parcelId, actor.id());
             require(parcel != null, "只能退回委托给本人的待取包裹");
             require(parcel.waiting(), "该包裹已出库，无法退回委托");
             String nextCode = newCode(c);
+            update(c, "UPDATE delegations SET status='DECLINED', delegate_reply=?, live_parcel_id=NULL WHERE live_parcel_id=? AND delegate_id=?",
+                   reason, parcelId, actor.id());
             int changed = update(c, "UPDATE parcels SET delegate_id=NULL,code=?,live_code=? WHERE id=? AND picked IS NULL",
                                  nextCode, nextCode, parcelId);
             require(changed == 1, "包裹状态已变化，请刷新");
             notifyStudent(c, parcel.studentId(),
-                    "受托人 " + actor.id() + " 已退回包裹 " + parcel.tracking()
-                    + " 的代取委托，取件码已自动更新为 " + nextCode + "，请本人领取或改派他人。");
+                    "受托人 " + actor.id() + " 已退回包裹 " + parcel.tracking() + " 的代取委托"
+                    + (reason.isEmpty() ? "" : "（原因：" + reason + "）")
+                    + "，取件码已自动更新为 " + nextCode + "，请本人领取或改派他人。");
             notifyStudent(c, actor.id(),
                     "您已退回 " + parcel.studentId() + " 委托的包裹 " + parcel.tracking() + "，原取件码已失效。");
-            log(c, actor, "退回委托", parcel.tracking() + " · " + actor.id() + " → 本人领取");
+            log(c, actor, "退回委托", parcel.tracking() + " · " + actor.id() + " → 本人领取"
+                    + (reason.isEmpty() ? "" : " · " + reason));
             return null;
         }, "STUDENT");
     }
 
-    /** 工作人员现场核验学生证后录入学号。金额须与确认弹窗一致，跨计费边界时退回重试。 */
+    /** 收件人在代取人尚未拍照送达前，实时更新约定放置地点、交付方式、备注与电话共享设置。 */
+    public void updateDelegationInstruction(User actor, long parcelId,
+                                            String rawDeliveryMode, String rawTargetLocation,
+                                            String rawOwnerNote, String rawFeeNote, boolean sharePhone) {
+        String deliveryMode = normalizeDeliveryMode(rawDeliveryMode);
+        String targetLocation = text(rawTargetLocation, "约定放置/送达地点", 120);
+        String ownerNote = optionalText(rawOwnerNote, "交付备注", 200);
+        String feeNote = optionalText(rawFeeNote, "费用与时间约定", 80);
+
+        as(actor, true, c -> {
+            Delegation active = findActiveDelegation(c, parcelId, actor);
+            require(active != null && actor.id().equals(active.ownerId()), "未找到本人名下的活跃代取委托");
+            require(active.isPendingAccept() || active.isAccepted() || active.isPicked(),
+                    "当前阶段已提交送达或结案，无法再修改交付地点");
+
+            int changed = update(c, """
+                UPDATE delegations SET delivery_mode=?, target_location=?, owner_note=?, fee_note=?, share_phone=?
+                WHERE id=? AND live_parcel_id=?
+                """, deliveryMode, targetLocation, ownerNote, feeNote, sharePhone, active.id(), parcelId);
+            require(changed == 1, "代取委托状态已变化，请刷新");
+
+            String modeTxt = "FACE_TO_FACE".equals(deliveryMode) ? "当面交接" : "放至指定地点";
+            notifyStudent(c, active.delegateId(), "收件人 " + actor.id() + " 已更新包裹 " + active.tracking()
+                    + " 的交付约定：方式【" + modeTxt + "】，地点【" + targetLocation + "】"
+                    + (ownerNote.isEmpty() ? "" : "，备注：" + ownerNote));
+            log(c, actor, "更新交付约定", active.tracking() + " · " + modeTxt + " · " + targetLocation);
+            return null;
+        }, "STUDENT");
+    }
+
+    /**
+     * 工作人员现场核验学生证后录入学号。金额须与确认弹窗一致，跨计费边界时退回重试。
+     * 安全防线：若为代取出库，强制要求受托人已确认接单（ACCEPTED），出库后自动进入 PICKED 待交接留证阶段并生成 4 位当面交接码。
+     */
     public int checkout(User actor, String tracking, String code, String pickerId, int expectedCents) {
         String waybill = trackingId(tracking);
         String picker = identifier(pickerId, "取件人学号", 32);
@@ -750,6 +928,13 @@ public final class StationService implements AutoCloseable {
             String actual = activeStudent(c, picker).id();
             boolean self = actual.equals(parcel.studentId());
             require(parcel.canPickup(actual), "取件人不是收件人，也没有有效委托");
+
+            Delegation activeDel = findActiveDelegation(c, parcel.id(), actor);
+            if (!self) {
+                require(activeDel != null && actual.equals(activeDel.delegateId()) && activeDel.isAccepted(),
+                        "该代取委托尚待受托人确认接单，请受托人先在「代取任务」点击接受委托后再核验出库");
+            }
+
             LocalDateTime picked = now();
             int amount = fees.calculate(parcel.deadline(), picked, parcel.dailyCents());
             require(amount >= 0 && amount == expectedCents, "当前应收 " + yuan(amount) + " 元，请刷新后重新确认");
@@ -758,15 +943,251 @@ public final class StationService implements AutoCloseable {
                 WHERE id=? AND picked IS NULL
                 """, Timestamp.valueOf(picked), actual, amount, parcel.id());
             require(changed == 1, "包裹状态已变化，请刷新");
-            String message = "包裹 " + waybill + (self ? " 已由本人领取" : " 已由 " + actual + " 代取")
-                + "，实收 " + yuan(amount) + " 元。";
-            notifyStudent(c, parcel.studentId(), message);
-            if (parcel.delegateId() != null) notifyStudent(c, parcel.delegateId(),
-                self ? "包裹 " + waybill + " 已由收件人本人领取，委托结束。" : message);
-            log(c, actor, self ? "本人取件" : "代取出库", waybill + " · 取件人 " + actual
-                + " · 实收 " + yuan(amount) + " 元 · 释放货位 " + parcel.slotId());
+
+            if (self) {
+                if (activeDel != null) {
+                    update(c, "UPDATE delegations SET status='SELF_PICKED', live_parcel_id=NULL WHERE id=?", activeDel.id());
+                }
+                String message = "包裹 " + waybill + " 已由本人领取，实收 " + yuan(amount) + " 元。";
+                notifyStudent(c, parcel.studentId(), message);
+                if (parcel.delegateId() != null) {
+                    notifyStudent(c, parcel.delegateId(), "包裹 " + waybill + " 已由收件人本人领取，代取委托自动结束。");
+                }
+                log(c, actor, "本人取件", waybill + " · 取件人 " + actual
+                    + " · 实收 " + yuan(amount) + " 元 · 释放货位 " + parcel.slotId());
+            } else {
+                String handoverCode = newHandoverCode();
+                update(c, "UPDATE delegations SET status='PICKED', handover_code=?, picked_at=? WHERE id=?",
+                       handoverCode, Timestamp.valueOf(picked), activeDel.id());
+                notifyStudent(c, parcel.studentId(), "包裹 " + waybill + " 已由代取人 " + actual
+                        + " 核验出库（实收 " + yuan(amount) + " 元），正在转交途中。当面交接核验码：" + handoverCode
+                        + "；如约定放置指定地点请等待对方拍照留证。");
+                notifyStudent(c, actual, "您已代取包裹 " + waybill + "（实收 " + yuan(amount)
+                        + " 元），请按约定交付至【" + activeDel.targetLocation()
+                        + "】，并在「代取任务」上传现场照片与放置位置（或核验收件人 4 位交接码）完成交接。");
+                log(c, actor, "代取出库", waybill + " · 取件人 " + actual
+                    + " · 实收 " + yuan(amount) + " 元 · 释放货位 " + parcel.slotId() + " · 待交接留证");
+            }
             return amount;
         }, "ADMIN", "STAFF");
+    }
+
+    /**
+     * 代取人提交“最后一公里”送达凭证：
+     * - 放置指定地点（DROP_OFF）：必须上传真实 JPG/PNG/WebP 现场照片（经魔数校验 + SHA-256 存证）并写明实际放置位置；
+     * - 当面交接（FACE_TO_FACE）：支持输入收件人 4 位当面交接码一步直签结单，或拍照/留言提交等待收件人确认。
+     */
+    public Delegation submitDelegationDelivery(User actor, long parcelId,
+                                               String rawActualMode, String rawActualLocation,
+                                               String rawDeliveryNote, String rawHandoverCode,
+                                               byte[] photoBytes) {
+        String actualMode = normalizeDeliveryMode(rawActualMode);
+        String actualLocation = text(rawActualLocation, "实际放置/交接位置", 120);
+        String deliveryNote = optionalText(rawDeliveryNote, "送达留言", 200);
+        String codeInput = trim(rawHandoverCode);
+
+        final byte[] cleanPhoto;
+        final String detectedMime;
+        final String photoSha;
+        if (photoBytes != null && photoBytes.length > 0) {
+            require(photoBytes.length <= MAX_PROOF_PHOTO_BYTES, "现场照片大小不能超过 512 KB，请压缩后重试");
+            detectedMime = detectImageMime(photoBytes);
+            require(detectedMime != null, "仅支持上传真实的 JPG、PNG 或 WebP 现场照片");
+            cleanPhoto = Arrays.copyOf(photoBytes, photoBytes.length);
+            photoSha = sha256Hex(cleanPhoto);
+        } else {
+            cleanPhoto = null;
+            detectedMime = "";
+            photoSha = "";
+        }
+
+        return as(actor, true, c -> {
+            Delegation active = findActiveDelegationRaw(c, parcelId);
+            require(active != null && actor.id().equals(active.delegateId()), "未找到待您交付的代取任务");
+            require(active.isPicked() || active.isDelivered(),
+                    "仅在已从驿站代取出库后、收件人确认收货前可提交送达凭证");
+
+            boolean hasPhotoAfter = (cleanPhoto != null) || active.hasPhoto();
+            LocalDateTime ts = now();
+
+            if (cleanPhoto != null) {
+                update(c, "DELETE FROM delegation_photos WHERE delegation_id=?", active.id());
+                update(c, """
+                    INSERT INTO delegation_photos(delegation_id,mime_type,photo_bytes,sha256,size_bytes,uploaded_by,uploaded_at)
+                    VALUES(?,?,?,?,?,?,?)
+                    """, active.id(), detectedMime, cleanPhoto, photoSha, cleanPhoto.length, actor.id(), Timestamp.valueOf(ts));
+            }
+
+            String finalMime = cleanPhoto != null ? detectedMime : active.proofMime();
+            String finalSha = cleanPhoto != null ? photoSha : active.proofSha256();
+            int finalSize = cleanPhoto != null ? cleanPhoto.length : active.proofSize();
+
+            if ("FACE_TO_FACE".equals(actualMode) && !codeInput.isEmpty()) {
+                require(codeInput.matches("[0-9]{4}"), "当面交接核验码应为 4 位数字");
+                String expectedCode = active.handoverCode();
+                require(!expectedCode.isEmpty() && MessageDigest.isEqual(
+                        expectedCode.getBytes(StandardCharsets.UTF_8),
+                        codeInput.getBytes(StandardCharsets.UTF_8)),
+                        "4 位当面交接码不正确，请向收件人核对后重新输入");
+
+                update(c, """
+                    UPDATE delegations
+                    SET status='CONFIRMED', delivery_mode=?, actual_location=?, delivery_note=?,
+                        proof_mime=?, proof_sha256=?, proof_size=?,
+                        delivered_at=?, confirmed_at=?, confirm_note='当面交接码核验通过', live_parcel_id=NULL
+                    WHERE id=? AND live_parcel_id=?
+                    """, actualMode, actualLocation, deliveryNote, finalMime, finalSha, finalSize,
+                        Timestamp.valueOf(ts), Timestamp.valueOf(ts), active.id(), parcelId);
+                notifyStudent(c, active.ownerId(), "包裹 " + active.tracking() + " 已由代取人 " + actor.id()
+                        + " 于【" + actualLocation + "】当面验码交接并自动签收。");
+                notifyStudent(c, actor.id(), "包裹 " + active.tracking() + " 当面交接码核验通过，代取任务已圆满完结！");
+                log(c, actor, "当面验码签收", active.tracking() + " · 地点：" + actualLocation
+                        + (hasPhotoAfter ? " · 附照片存证" : ""));
+                return findDelegationById(c, active.id(), actor);
+            }
+
+            if ("DROP_OFF".equals(actualMode)) {
+                require(hasPhotoAfter, "放置到指定地点时必须拍照上传现场放置照片，便于收件人查找与安全留证");
+            } else {
+                require(hasPhotoAfter || !deliveryNote.isEmpty(),
+                        "当面交接未输入 4 位交接码时，请上传交接照片或填写交付说明供收件人确认");
+            }
+
+            update(c, """
+                UPDATE delegations
+                SET status='DELIVERED', delivery_mode=?, actual_location=?, delivery_note=?,
+                    proof_mime=?, proof_sha256=?, proof_size=?, delivered_at=?
+                WHERE id=? AND live_parcel_id=?
+                """, actualMode, actualLocation, deliveryNote, finalMime, finalSha, finalSize,
+                    Timestamp.valueOf(ts), active.id(), parcelId);
+            String photoTip = hasPhotoAfter ? "并已上传现场照片" : "";
+            notifyStudent(c, active.ownerId(), "代取人 " + actor.id() + " 已将包裹 " + active.tracking()
+                    + " 交付至【" + actualLocation + "】" + photoTip + "，请前往「我的包裹」查看凭证并确认收货。");
+            notifyStudent(c, actor.id(), "您已提交包裹 " + active.tracking() + " 的送达凭证（" + actualLocation + "），等待收件人确认收货。");
+            log(c, actor, "提交送达凭证", active.tracking() + " · " + actualLocation
+                    + (hasPhotoAfter ? " · 照片 " + (finalSize / 1024 + 1) + "KB" : " · 留言确认"));
+            return findDelegationById(c, active.id(), actor);
+        }, "STUDENT");
+    }
+
+    /** 收件人核验送达照片与实物后确认已收到包裹，彻底完结本次代取交接闭环。 */
+    public void confirmDelegationReceipt(User actor, long parcelId, String rawConfirmNote) {
+        String confirmNote = optionalText(rawConfirmNote, "签收留言", 160);
+        as(actor, true, c -> {
+            Delegation active = findActiveDelegation(c, parcelId, actor);
+            require(active != null && actor.id().equals(active.ownerId()), "未找到待您确认收货的代取记录");
+            require(active.isPicked() || active.isDelivered(), "仅在代取人已从驿站取件后才能确认收货");
+
+            LocalDateTime ts = now();
+            int changed = update(c, """
+                UPDATE delegations
+                SET status='CONFIRMED', confirmed_at=?, confirm_note=?, live_parcel_id=NULL
+                WHERE id=? AND live_parcel_id=?
+                """, Timestamp.valueOf(ts), confirmNote, active.id(), parcelId);
+            require(changed == 1, "代取状态已变化，请刷新");
+
+            notifyStudent(c, active.delegateId(), "收件人 " + actor.id() + " 已确认收到包裹 " + active.tracking()
+                    + (confirmNote.isEmpty() ? "" : "（留言：" + confirmNote + "）") + "，感谢协助代取！");
+            notifyStudent(c, actor.id(), "您已确认收到代取包裹 " + active.tracking() + "，本次代取交接已圆满完成。");
+            log(c, actor, "确认代取收货", active.tracking() + " · 收件人确认签收"
+                    + (confirmNote.isEmpty() ? "" : " · " + confirmNote));
+            return null;
+        }, "STUDENT");
+    }
+
+    /** 收件人发起交接异常申诉（如按照片位置未找到、破损或超时未交付），同步流转给驿站站员/管理员介入核查。 */
+    public void reportDelegationDispute(User actor, long parcelId, String rawReason) {
+        String reason = text(rawReason, "异常情况说明", 200);
+        require(reason.length() >= 4, "请至少填写 4 个字的具体异常情况，方便驿站核查处理");
+        as(actor, true, c -> {
+            Delegation active = findActiveDelegation(c, parcelId, actor);
+            require(active != null && actor.id().equals(active.ownerId()), "未找到本人名下可反馈异常的代取交接记录");
+            require(active.isPicked() || active.isDelivered(), "仅在代取出库后、确认签收前可发起交接异常申诉");
+
+            LocalDateTime ts = now();
+            int changed = update(c, """
+                UPDATE delegations SET status='DISPUTED', dispute_reason=?, disputed_at=?
+                WHERE id=? AND live_parcel_id=?
+                """, reason, Timestamp.valueOf(ts), active.id(), parcelId);
+            require(changed == 1, "代取状态已变化，请刷新");
+
+            notifyStudent(c, active.delegateId(), "【代取异常提醒】收件人 " + actor.id() + " 对包裹 " + active.tracking()
+                    + " 发起了交接异常反馈：" + reason + "。请及时沟通并配合驿站核查。");
+            notifyStudent(c, actor.id(), "您对包裹 " + active.tracking() + " 的代取异常申诉已登记，驿站值班人员将核查出库与照片凭证后介入处理。");
+            log(c, actor, "代取异常申诉", active.tracking() + " · " + reason);
+            return null;
+        }, "STUDENT");
+    }
+
+    /** 双方轻量催办提醒：收件人提醒代取人尽快交付拍照，或代取人提醒收件人查看照片并确认收货。 */
+    public String remindDelegationHandover(User actor, long parcelId) {
+        return as(actor, true, c -> {
+            Delegation active = findActiveDelegation(c, parcelId, actor);
+            require(active != null, "未找到进行中的代取交接记录");
+            if (actor.id().equals(active.ownerId())) {
+                require(active.isPicked(), "仅在代取人已出库、尚未提交送达凭证时可发送交付提醒");
+                notifyStudent(c, active.delegateId(), "【交付提醒】收件人 " + actor.id() + " 提醒您尽快将已代取的包裹 "
+                        + active.tracking() + " 交付至【" + active.targetLocation() + "】并上传现场凭证。");
+                log(c, actor, "催办代取交付", active.tracking() + " → " + active.delegateId());
+                return "已向代取人 " + active.delegateId() + " 发送交付提醒。";
+            }
+            if (actor.id().equals(active.delegateId())) {
+                require(active.isDelivered(), "仅在已上传送达凭证、等待收件人确认时可发送确认提醒");
+                notifyStudent(c, active.ownerId(), "【收货提醒】代取人 " + actor.id() + " 已将包裹 " + active.tracking()
+                        + " 放置于【" + active.actualLocation() + "】，请尽快领取并在「我的包裹」点击确认收货。");
+                log(c, actor, "催办收货确认", active.tracking() + " → " + active.ownerId());
+                return "已向收件人 " + active.ownerId() + " 发送查看照片并确认收货的提醒。";
+            }
+            throw new IllegalArgumentException("当前账号无权提醒该代取任务");
+        }, "STUDENT");
+    }
+
+    /** 管理员/站员介入仲裁代取交接异常：核查监控、出库与拍照证据后录入处理结论并结案。 */
+    public void resolveDelegationDispute(User actor, long parcelId, String rawResolutionNote) {
+        String note = text(rawResolutionNote, "仲裁处理结论", 200);
+        require(note.length() >= 4, "请至少填写 4 个字的处理结论");
+        as(actor, true, c -> {
+            Delegation active = findActiveDelegation(c, parcelId, actor);
+            require(active != null && active.isDisputed(), "该包裹当前没有待仲裁的交接异常申诉");
+
+            LocalDateTime ts = now();
+            int changed = update(c, """
+                UPDATE delegations
+                SET status='RESOLVED', resolved_by=?, resolution_note=?, resolved_at=?, live_parcel_id=NULL
+                WHERE id=? AND status='DISPUTED'
+                """, actor.id(), note, Timestamp.valueOf(ts), active.id());
+            require(changed == 1, "异常单状态已变化，请刷新");
+
+            String noticeBody = "【驿站异常结案】包裹 " + active.tracking() + " 的代取交接异常已由驿站（" + actor.id()
+                    + "）核查结案，结论：" + note;
+            notifyStudent(c, active.ownerId(), noticeBody);
+            notifyStudent(c, active.delegateId(), noticeBody);
+            log(c, actor, "仲裁代取异常", active.tracking() + " · " + note);
+            return null;
+        }, "ADMIN", "STAFF");
+    }
+
+    /** 受控读取送达现场照片存证：仅管理员、站员、该包裹收件人与该代取单受托人可访问，严防越权窥探他人照片。 */
+    public ProofPhoto loadDelegationPhoto(User actor, long delegationId) {
+        return as(actor, false, c -> {
+            Delegation d = findDelegationById(c, delegationId, actor);
+            require(d != null, "未找到对应的代取交接记录");
+            boolean allowed = actor.isAdmin() || actor.isStaff()
+                    || actor.id().equals(d.ownerId()) || actor.id().equals(d.delegateId());
+            require(allowed, "当前账号无权查看该包裹的送达凭证照片");
+            ProofPhoto photo = first(c, "SELECT * FROM delegation_photos WHERE delegation_id=?",
+                    r -> new ProofPhoto(
+                            r.getLong("delegation_id"),
+                            r.getString("mime_type"),
+                            r.getBytes("photo_bytes"),
+                            r.getString("sha256"),
+                            r.getInt("size_bytes"),
+                            r.getString("uploaded_by"),
+                            time(r, "uploaded_at")),
+                    delegationId);
+            require(photo != null && photo.bytes().length > 0, "该代取记录尚未上传现场照片");
+            return photo;
+        }, "ADMIN", "STAFF", "STUDENT");
     }
 
     private String newCode(Connection c) throws SQLException {
@@ -777,14 +1198,23 @@ public final class StationService implements AutoCloseable {
         throw new IllegalStateException("暂时无法生成可用取件码，请稍后重试");
     }
 
+    private String newHandoverCode() {
+        return Integer.toString(1000 + random.nextInt(9000));
+    }
+
     private static void notifyStudent(Connection c, String studentId, String body) throws SQLException {
         update(c, "INSERT INTO notices(student_id,body,created) VALUES(?,?,?)",
-               studentId, body, Timestamp.valueOf(now()));
+               studentId, safeClip(body, 255), Timestamp.valueOf(now()));
     }
 
     private static void log(Connection c, User actor, String action, String detail) throws SQLException {
         update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES(?,?,?,?)",
-               actor.id(), action, detail, Timestamp.valueOf(now()));
+               actor.id(), safeClip(action, 30), safeClip(detail, 255), Timestamp.valueOf(now()));
+    }
+
+    private static String safeClip(String text, int max) {
+        if (text == null) return "";
+        return text.length() <= max ? text : text.substring(0, Math.max(0, max - 1)) + "…";
     }
 
     @FunctionalInterface
@@ -808,7 +1238,7 @@ public final class StationService implements AutoCloseable {
 
     /**
      * 单站点写事务先锁住同一条记录，使两台终端不能同时分配同一货位或重复出库。
-     * 唯一键 live_slot、live_code 和条件更新再提供数据库级保障。读取快照不占用写锁。
+     * 唯一键 live_slot、live_code、live_parcel_id 和条件更新再提供数据库级保障。读取快照不占用写锁。
      */
     private <T> T transaction(boolean write, Work<T> work) {
         try (Connection c = db.open()) {
@@ -854,6 +1284,40 @@ public final class StationService implements AutoCloseable {
         return first(c, "SELECT * FROM parcels WHERE tracking=?", StationService::readParcel, tracking);
     }
 
+    private static Delegation findActiveDelegation(Connection c, long parcelId, User viewer) throws SQLException {
+        return first(c, """
+            SELECT d.*, p.tracking, uo.phone AS owner_phone, ud.phone AS delegate_phone
+            FROM delegations d
+            JOIN parcels p ON p.id = d.parcel_id
+            JOIN users uo ON uo.id = d.owner_id
+            JOIN users ud ON ud.id = d.delegate_id
+            WHERE d.live_parcel_id=?
+            """, r -> readDelegationFor(r, viewer), parcelId);
+    }
+
+    /** 服务端内部校验用（读取含原始 handover_code 的未脱敏记录）。 */
+    private static Delegation findActiveDelegationRaw(Connection c, long parcelId) throws SQLException {
+        return first(c, """
+            SELECT d.*, p.tracking, uo.phone AS owner_phone, ud.phone AS delegate_phone
+            FROM delegations d
+            JOIN parcels p ON p.id = d.parcel_id
+            JOIN users uo ON uo.id = d.owner_id
+            JOIN users ud ON ud.id = d.delegate_id
+            WHERE d.live_parcel_id=?
+            """, r -> readDelegationFor(r, null), parcelId);
+    }
+
+    private static Delegation findDelegationById(Connection c, long delegationId, User viewer) throws SQLException {
+        return first(c, """
+            SELECT d.*, p.tracking, uo.phone AS owner_phone, ud.phone AS delegate_phone
+            FROM delegations d
+            JOIN parcels p ON p.id = d.parcel_id
+            JOIN users uo ON uo.id = d.owner_id
+            JOIN users ud ON ud.id = d.delegate_id
+            WHERE d.id=?
+            """, r -> readDelegationFor(r, viewer), delegationId);
+    }
+
     private static boolean exists(Connection c, String sql, Object... args) throws SQLException {
         return first(c, sql, r -> true, args) != null;
     }
@@ -888,6 +1352,108 @@ public final class StationService implements AutoCloseable {
                                  r.getString("student_id"), r.getString("recipient_email"),
                                  r.getString("stage"), r.getString("status"),
                                  r.getString("detail"), time(r, "sent_at"));
+    }
+
+    private static Delegation readDelegationFor(ResultSet r, User viewer) throws SQLException {
+        String ownerId = r.getString("owner_id");
+        String delegateId = r.getString("delegate_id");
+        String status = r.getString("status");
+        boolean sharePhone = r.getBoolean("share_phone");
+        String rawOwnerPhone = trim(r.getString("owner_phone"));
+        String rawDelegatePhone = trim(r.getString("delegate_phone"));
+        String rawTargetLoc = trim(r.getString("target_location"));
+        String rawOwnerNote = trim(r.getString("owner_note"));
+        String rawFeeNote = trim(r.getString("fee_note"));
+        String rawHandover = trim(r.getString("handover_code"));
+        int proofSize = r.getInt("proof_size");
+
+        boolean active = switch (status) {
+            case "PENDING_ACCEPT", "ACCEPTED", "PICKED", "DELIVERED", "DISPUTED" -> true;
+            default -> false;
+        };
+
+        String visibleOwnerPhone = rawOwnerPhone;
+        String visibleDelegatePhone = rawDelegatePhone;
+        String visibleTargetLoc = rawTargetLoc;
+        String visibleOwnerNote = rawOwnerNote;
+        String visibleFeeNote = rawFeeNote;
+        String visibleHandover = rawHandover;
+
+        if (viewer != null && viewer.isStudent()) {
+            boolean isOwner = viewer.id().equals(ownerId);
+            boolean isDelegate = viewer.id().equals(delegateId);
+            // 1. 4 位当面交接码仅收件人本人可见，严禁暴露给代取人防冒充签收
+            if (!isOwner) visibleHandover = "";
+            // 2. 手机号按需最小暴露：仅活跃期间且符合授权策略时对另一方可见
+            if (!isOwner) {
+                visibleOwnerPhone = (isDelegate && active && sharePhone) ? rawOwnerPhone : "";
+            }
+            if (!isDelegate) {
+                visibleDelegatePhone = (isOwner && active && !"PENDING_ACCEPT".equals(status)) ? rawDelegatePhone : "";
+            }
+            // 3. 已撤销/已退回单对原受托人隐藏收件人宿舍位置与备注
+            if (isDelegate && ("CANCELLED".equals(status) || "DECLINED".equals(status))) {
+                visibleTargetLoc = "";
+                visibleOwnerNote = "";
+                visibleFeeNote = "";
+            }
+        }
+
+        return new Delegation(
+                r.getLong("id"), r.getLong("parcel_id"), r.getString("tracking"),
+                ownerId, delegateId, status, r.getString("delivery_mode"),
+                visibleTargetLoc, visibleOwnerNote, visibleFeeNote,
+                sharePhone, visibleOwnerPhone, visibleDelegatePhone,
+                r.getString("delegate_reply"), visibleHandover,
+                r.getString("actual_location"), r.getString("delivery_note"),
+                proofSize > 0, r.getString("proof_mime"), r.getString("proof_sha256"), proofSize,
+                time(r, "created_at"), time(r, "accepted_at"), time(r, "picked_at"),
+                time(r, "delivered_at"), time(r, "confirmed_at"), r.getString("confirm_note"),
+                r.getString("dispute_reason"), time(r, "disputed_at"),
+                r.getString("resolved_by"), r.getString("resolution_note"), time(r, "resolved_at"));
+    }
+
+    /** 通过二进制文件魔数校验真实图片类型（JPG / PNG / WebP），杜绝伪造后缀注入脚本。 */
+    static String detectImageMime(byte[] data) {
+        if (data == null || data.length < 12) return null;
+        if ((data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xD8 && (data[2] & 0xFF) == 0xFF) {
+            return "image/jpeg";
+        }
+        if ((data[0] & 0xFF) == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47
+                && data[4] == 0x0D && data[5] == 0x0A && data[6] == 0x1A && data[7] == 0x0A) {
+            return "image/png";
+        }
+        if (data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F'
+                && data[8] == 'W' && data[9] == 'E' && data[10] == 'B' && data[11] == 'P') {
+            return "image/webp";
+        }
+        return null;
+    }
+
+    private static String sha256Hex(byte[] data) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(data);
+            StringBuilder sb = new StringBuilder(digest.length * 2);
+            for (byte b : digest) sb.append(String.format(Locale.ROOT, "%02x", b));
+            return sb.toString();
+        } catch (Exception e) {
+            throw new IllegalStateException("无法计算照片存证指纹", e);
+        }
+    }
+
+    private static String normalizeDeliveryMode(String raw) {
+        String s = trim(raw).toUpperCase(Locale.ROOT);
+        if (s.isEmpty() || "DROP_OFF".equals(s)) return "DROP_OFF";
+        if ("FACE_TO_FACE".equals(s)) return "FACE_TO_FACE";
+        throw new IllegalArgumentException("交付方式仅支持放至指定地点（DROP_OFF）或当面交接（FACE_TO_FACE）");
+    }
+
+    private static String optionalText(String input, String field, int max) {
+        String value = trim(input);
+        if (value.isEmpty()) return "";
+        require(value.length() <= max, field + "不能超过 " + max + " 个字符");
+        require(value.codePoints().noneMatch(Character::isISOControl), field + "不能包含控制字符");
+        return value;
     }
 
     private static LocalDateTime time(ResultSet r, String column) throws SQLException {

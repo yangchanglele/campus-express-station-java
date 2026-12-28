@@ -1,18 +1,24 @@
 package station;
 
+import javax.imageio.ImageIO;
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.security.MessageDigest;
 import java.sql.*;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import static station.Sql.*;
 
 /**
  * 只在新建的教学库中插入虚拟记录。结构定义同时用于 H2（MySQL 模式）和 MySQL 8。
  * 启动检查不清库、不重置密码，也不会反复将已取出的示例包裹放回货架；
- * 检测到旧版 revision=1 库时自动平滑补齐 users.email 列与 email_reminders 审计表。
+ * 检测到旧版 revision=1/2 库时自动平滑补齐 users.email、email_reminders 与代取交接留证表。
  */
 final class Bootstrap {
     private Bootstrap() {}
-    private static final int CURRENT_REVISION = 2;
+    private static final int CURRENT_REVISION = 3;
 
     private static final String EMAIL_REMINDERS_DDL = """
         CREATE TABLE IF NOT EXISTS email_reminders(
@@ -30,6 +36,62 @@ final class Bootstrap {
             FOREIGN KEY(student_id) REFERENCES users(id),
             CHECK(stage IN ('DUE_SOON','OVERDUE','MANUAL')),
             CHECK(status IN ('SENT','FAILED','SKIPPED')))
+        """;
+
+    private static final String DELEGATIONS_DDL = """
+        CREATE TABLE IF NOT EXISTS delegations(
+            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+            parcel_id BIGINT NOT NULL,
+            owner_id VARCHAR(32) NOT NULL,
+            delegate_id VARCHAR(32) NOT NULL,
+            status VARCHAR(24) NOT NULL,
+            delivery_mode VARCHAR(20) NOT NULL DEFAULT 'DROP_OFF',
+            target_location VARCHAR(120) NOT NULL DEFAULT '',
+            owner_note VARCHAR(200) NOT NULL DEFAULT '',
+            fee_note VARCHAR(80) NOT NULL DEFAULT '',
+            share_phone BOOLEAN NOT NULL DEFAULT TRUE,
+            delegate_reply VARCHAR(160) NOT NULL DEFAULT '',
+            handover_code VARCHAR(8),
+            actual_location VARCHAR(120) NOT NULL DEFAULT '',
+            delivery_note VARCHAR(200) NOT NULL DEFAULT '',
+            proof_mime VARCHAR(32) NOT NULL DEFAULT '',
+            proof_sha256 VARCHAR(64) NOT NULL DEFAULT '',
+            proof_size INT NOT NULL DEFAULT 0,
+            created_at DATETIME NOT NULL,
+            accepted_at DATETIME,
+            picked_at DATETIME,
+            delivered_at DATETIME,
+            confirmed_at DATETIME,
+            confirm_note VARCHAR(160) NOT NULL DEFAULT '',
+            dispute_reason VARCHAR(200) NOT NULL DEFAULT '',
+            disputed_at DATETIME,
+            resolved_by VARCHAR(32),
+            resolution_note VARCHAR(200) NOT NULL DEFAULT '',
+            resolved_at DATETIME,
+            live_parcel_id BIGINT UNIQUE,
+            FOREIGN KEY(parcel_id) REFERENCES parcels(id),
+            FOREIGN KEY(owner_id) REFERENCES users(id),
+            FOREIGN KEY(delegate_id) REFERENCES users(id),
+            FOREIGN KEY(resolved_by) REFERENCES users(id),
+            CHECK(owner_id <> delegate_id),
+            CHECK(delivery_mode IN ('DROP_OFF','FACE_TO_FACE')),
+            CHECK(status IN ('PENDING_ACCEPT','ACCEPTED','PICKED','DELIVERED','CONFIRMED','DISPUTED','RESOLVED','DECLINED','CANCELLED','SELF_PICKED')),
+            CHECK((status IN ('PENDING_ACCEPT','ACCEPTED','PICKED','DELIVERED','DISPUTED') AND live_parcel_id = parcel_id)
+               OR (status IN ('CONFIRMED','RESOLVED','DECLINED','CANCELLED','SELF_PICKED') AND live_parcel_id IS NULL)))
+        """;
+
+    private static final String DELEGATION_PHOTOS_DDL = """
+        CREATE TABLE IF NOT EXISTS delegation_photos(
+            delegation_id BIGINT PRIMARY KEY,
+            mime_type VARCHAR(32) NOT NULL,
+            photo_bytes MEDIUMBLOB NOT NULL,
+            sha256 VARCHAR(64) NOT NULL,
+            size_bytes INT NOT NULL,
+            uploaded_by VARCHAR(32) NOT NULL,
+            uploaded_at DATETIME NOT NULL,
+            FOREIGN KEY(delegation_id) REFERENCES delegations(id),
+            FOREIGN KEY(uploaded_by) REFERENCES users(id),
+            CHECK(size_bytes > 0 AND size_bytes <= 524288))
         """;
 
     private static final String[] SCHEMA = {
@@ -83,7 +145,9 @@ final class Bootstrap {
             action VARCHAR(30) NOT NULL, detail VARCHAR(255) NOT NULL, created DATETIME NOT NULL,
             FOREIGN KEY(actor_id) REFERENCES users(id))
         """,
-        EMAIL_REMINDERS_DDL
+        EMAIL_REMINDERS_DDL,
+        DELEGATIONS_DDL,
+        DELEGATION_PHOTOS_DDL
     };
 
     static void initialize(Db db, boolean demo) throws SQLException {
@@ -96,6 +160,11 @@ final class Bootstrap {
                 if (version != null && version == CURRENT_REVISION) return;
                 if (version != null && version == 1) {
                     migrateV1ToV2(c, st, scope);
+                    migrateV2ToV3(c, st);
+                    return;
+                }
+                if (version != null && version == 2) {
+                    migrateV2ToV3(c, st);
                     return;
                 }
                 if (version != null) throw new SQLException("不支持的驿站库版本：" + version);
@@ -124,17 +193,51 @@ final class Bootstrap {
         st.execute(EMAIL_REMINDERS_DDL);
         c.setAutoCommit(false);
         try {
+            update(c, "UPDATE station_lock SET revision=2 WHERE id=1");
+            c.commit();
+        } catch (SQLException | RuntimeException e) {
+            c.rollback();
+            throw e;
+        } finally {
+            c.setAutoCommit(true);
+        }
+    }
+
+    /** 兼容已有 revision=2 教学/云端库：无损补齐 delegations / delegation_photos 表并回填已有在库委托。 */
+    private static void migrateV2ToV3(Connection c, Statement st) throws SQLException {
+        st.execute(DELEGATIONS_DDL);
+        st.execute(DELEGATION_PHOTOS_DDL);
+        c.setAutoCommit(false);
+        try {
+            var legacyWaiting = list(c,
+                    "SELECT id,student_id,delegate_id,arrived FROM parcels WHERE picked IS NULL AND delegate_id IS NOT NULL",
+                    r -> new Object[]{r.getLong("id"), r.getString("student_id"),
+                            r.getString("delegate_id"), r.getTimestamp("arrived")});
+            for (Object[] row : legacyWaiting) {
+                long parcelId = (Long) row[0];
+                Integer exists = first(c, "SELECT COUNT(*) FROM delegations WHERE live_parcel_id=?",
+                        r -> r.getInt(1), parcelId);
+                if (exists != null && exists > 0) continue;
+                update(c, """
+                    INSERT INTO delegations(parcel_id,owner_id,delegate_id,status,delivery_mode,
+                        target_location,owner_note,fee_note,share_phone,created_at,accepted_at,live_parcel_id)
+                    VALUES(?,?,?,'ACCEPTED','DROP_OFF','（升级前已建立委托，请双方确认放置位置）','',
+                        '',TRUE,?,?,?)
+                    """, parcelId, row[1], row[2], row[3], row[3], parcelId);
+            }
             update(c, "UPDATE station_lock SET revision=? WHERE id=1", CURRENT_REVISION);
             c.commit();
         } catch (SQLException | RuntimeException e) {
             c.rollback();
             throw e;
+        } finally {
+            c.setAutoCommit(true);
         }
     }
 
-    private static void account(Connection c, String id, String name, String role, String email, String pass) throws SQLException {
-        update(c, "INSERT INTO users(id,name,role,phone,email,active,pwd) VALUES(?,?,?,'',?,TRUE,?)",
-                id, name, role, email == null ? "" : email, Passwords.hash(pass));
+    private static void account(Connection c, String id, String name, String role, String phone, String email, String pass) throws SQLException {
+        update(c, "INSERT INTO users(id,name,role,phone,email,active,pwd) VALUES(?,?,?,?,?,TRUE,?)",
+                id, name, role, phone == null ? "" : phone, email == null ? "" : email, Passwords.hash(pass));
     }
 
     private static String student(int i) { return Integer.toString(20250001 + i % 15); }
@@ -143,12 +246,13 @@ final class Bootstrap {
     private static String slot(String zone, int n) { return zone + "-" + (n < 10 ? "0" : "") + n; }
 
     private static void seed(Connection c) throws SQLException {
-        account(c, "admin", "驿站管理员", "ADMIN", MailConfig.DEFAULT_SENDER, "Admin123");
-        account(c, "staff", "值班员", "STAFF", "", "Staff123");
+        account(c, "admin", "驿站管理员", "ADMIN", "", MailConfig.DEFAULT_SENDER, "Admin123");
+        account(c, "staff", "值班员", "STAFF", "", "", "Staff123");
         String[] names = {"林一帆", "陈小满", "周望", "李书宁", "方桐", "郑时雨", "何沐", "王明远", "赵思齐", "许佳", "张秋月", "叶青", "谭晓星", "孙晨", "齐悦"};
         for (int i = 0; i < names.length; i++) {
             String sid = student(i);
-            account(c, sid, names[i], "STUDENT", sid + "@stu.zzu.edu.cn", "Student123");
+            String phone = "1380371" + String.format(Locale.ROOT, "%04d", i + 1);
+            account(c, sid, names[i], "STUDENT", phone, sid + "@stu.zzu.edu.cn", "Student123");
         }
         String[] titles = {"普通件", "生鲜件", "超大件"};
         for (int t = 0; t < 3; t++)
@@ -165,18 +269,32 @@ final class Bootstrap {
         // 先生成互不重叠的历史记录。四区末尾货位留给这些已结束的短期存放。
         Random rng = new Random(812);
         int history = 0;
+        String deliveredDemoTracking = null;
+        LocalDateTime deliveredDemoIn = null;
         try (PreparedStatement ps = c.prepareStatement("""
                 INSERT INTO parcels(tracking,student_id,kind_id,slot_id,code,arrived,free_hours,
-                                    daily_cents,picked,picker_id) VALUES(?,?,?,?,?,?,?,?,?,?)
+                                    daily_cents,delegate_id,picked,picker_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)
                 """)) {
             for (int d = 29; d >= 1; d--) {
                 int count = d == 16 ? 0 : 2 + rng.nextInt(10);
                 for (int j = 0; j < count; j++) {
                     int z = j % 4, t = Math.max(0, z - 1);
+                    String tracking = "HIST" + (80001 + history);
                     String owner = student(history);
+                    String delId = null;
+                    String picker = owner;
                     LocalDateTime in = now.toLocalDate().minusDays(d).atTime(8 + j, rng.nextInt(30));
-                    Object[] row = {"HIST" + (80001 + history), owner, TYPES[t], slot(zones[z], capacities[z]),
-                            String.valueOf(300001 + history), in, HOURS[t], CENTS[t], in.plusMinutes(70), owner};
+                    // 挑选最近一天的一条历史记录作为「已代取·拍照送达待收件人确认」示例件（20250001 委托 20250002）
+                    if (d == 1 && j == 0) {
+                        owner = student(0);
+                        delId = student(1);
+                        picker = student(1);
+                        in = now.minusHours(4);
+                        deliveredDemoTracking = tracking;
+                        deliveredDemoIn = in;
+                    }
+                    Object[] row = {tracking, owner, TYPES[t], slot(zones[z], capacities[z]),
+                            String.valueOf(300001 + history), in, HOURS[t], CENTS[t], delId, in.plusMinutes(70), picker};
                     for (int i = 0; i < row.length; i++) ps.setObject(i + 1, row[i]);
                     ps.addBatch();
                     history++;
@@ -184,12 +302,52 @@ final class Bootstrap {
             }
             ps.executeBatch();
         }
+        if (deliveredDemoTracking != null) {
+            Long demoParcelId = first(c, "SELECT id FROM parcels WHERE tracking=?", r -> r.getLong(1), deliveredDemoTracking);
+            if (demoParcelId != null) {
+                LocalDateTime createdAt = deliveredDemoIn.plusMinutes(15);
+                LocalDateTime acceptedAt = deliveredDemoIn.plusMinutes(25);
+                LocalDateTime pickedAt = deliveredDemoIn.plusMinutes(70);
+                LocalDateTime deliveredAt = deliveredDemoIn.plusMinutes(95);
+                String actualLoc = "菊园 3 号楼 412 门口右侧收纳箱上层";
+                byte[] samplePng = renderSampleProofPng(deliveredDemoTracking, actualLoc, deliveredAt);
+                String sha = sha256Hex(samplePng);
+                update(c, """
+                    INSERT INTO delegations(parcel_id,owner_id,delegate_id,status,delivery_mode,
+                        target_location,owner_note,fee_note,share_phone,delegate_reply,handover_code,
+                        actual_location,delivery_note,proof_mime,proof_sha256,proof_size,
+                        created_at,accepted_at,picked_at,delivered_at,live_parcel_id)
+                    VALUES(?,?,?,'DELIVERED','DROP_OFF',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    """, demoParcelId, student(0), student(1),
+                        "菊园 3 号楼 412 门口", "我下午在实验室，放门口鞋柜或收纳箱拍张照就行，谢谢！", "免费期内无超期费",
+                        true, "下课顺路帮你带回宿舍楼", "4829",
+                        actualLoc, "已放置妥当并套好防尘袋，现场已拍照留证，回宿舍直接取即可。",
+                        "image/png", sha, samplePng.length,
+                        Timestamp.valueOf(createdAt), Timestamp.valueOf(acceptedAt),
+                        Timestamp.valueOf(pickedAt), Timestamp.valueOf(deliveredAt), demoParcelId);
+                Long delRowId = first(c, "SELECT id FROM delegations WHERE live_parcel_id=?", r -> r.getLong(1), demoParcelId);
+                if (delRowId != null) {
+                    update(c, """
+                        INSERT INTO delegation_photos(delegation_id,mime_type,photo_bytes,sha256,size_bytes,uploaded_by,uploaded_at)
+                        VALUES(?,?,?,?,?,?,?)
+                        """, delRowId, "image/png", samplePng, sha, samplePng.length, student(1), Timestamp.valueOf(deliveredAt));
+                }
+                update(c, "INSERT INTO notices(student_id,body,created) VALUES(?,?,?)", student(0),
+                        "代取人 " + student(1) + " 已将包裹 " + deliveredDemoTracking + " 放置于【" + actualLoc + "】并上传现场照片，请查看凭证并确认收货。",
+                        Timestamp.valueOf(deliveredAt));
+                update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES(?,?,?,?)", student(1),
+                        "提交送达凭证", deliveredDemoTracking + " · 放置于 " + actualLoc + " · 已上传照片存证", Timestamp.valueOf(deliveredAt));
+            }
+        }
+
         int[] ages = {1, 3, 6, 8, 10, 15, 19, 23, 28, 32, 39, 42, 47, 56, 65, 79, 92, 114, 127, 153};
         int[] zone = {0, 2, 1, 3, 0, 2, 1, 0, 3, 1, 2, 0, 3, 1, 2, 0, 1, 2, 0, 3};
         int[] used = new int[4];
         for (int i = 0; i < ages.length; i++) {
             int z = zone[i], t = Math.max(0, z - 1);
-            String owner = student(i), helper = i == 1 ? student(0) : null, tracking = "DEMO" + (1001 + i);
+            String owner = student(i);
+            String helper = i == 1 ? student(0) : (i == 2 ? student(1) : null);
+            String tracking = "DEMO" + (1001 + i);
             String code = Integer.toString(100000 + rng.nextInt(899999));
             String pos = slot(zones[z], ++used[z]);
             LocalDateTime in = now.minusHours(ages[i]);
@@ -202,15 +360,139 @@ final class Bootstrap {
             update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES('staff','入库上架',?,?)",
                     tracking + " · 收件人 " + owner + " · 货位 " + pos, in);
             if (helper != null) {
-                update(c, "INSERT INTO notices(student_id,body,created) VALUES(?,?,?)", helper,
-                        owner + " 委托你领取包裹 " + tracking + "，货位 " + pos + "，取件码 " + code + "。", in.plusMinutes(10));
-                update(c, "INSERT INTO notices(student_id,body,created) VALUES(?,?,?)", owner,
-                        "包裹 " + tracking + " 已委托 " + helper + " 代取。", in.plusMinutes(10));
-                update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES(?,?,?,?)",
-                        owner, "委托代取", tracking + " · 委托 " + helper, in.plusMinutes(10));
+                Long pid = first(c, "SELECT id FROM parcels WHERE tracking=?", r -> r.getLong(1), tracking);
+                if (i == 1 && pid != null) {
+                    // DEMO1002：已接单待取件（20250002 委托 20250001）
+                    LocalDateTime reqAt = in.plusMinutes(10);
+                    LocalDateTime accAt = in.plusMinutes(18);
+                    update(c, """
+                        INSERT INTO delegations(parcel_id,owner_id,delegate_id,status,delivery_mode,
+                            target_location,owner_note,fee_note,share_phone,delegate_reply,created_at,accepted_at,live_parcel_id)
+                        VALUES(?,?,?,'ACCEPTED','DROP_OFF','松园 5 号楼 308 门口','生鲜件请放门边阴凉处并拍照留证',
+                            '如有超期费由收件人事后结清',TRUE,'已接单，今天下午下课去驿站帮你取',?,?,?)
+                        """, pid, owner, helper, Timestamp.valueOf(reqAt), Timestamp.valueOf(accAt), pid);
+                    update(c, "INSERT INTO notices(student_id,body,created) VALUES(?,?,?)", helper,
+                            owner + " 委托你领取包裹 " + tracking + "（已接单），货位 " + pos + "，取件码 " + code + "，约定放置：松园 5 号楼 308 门口。", accAt);
+                    update(c, "INSERT INTO notices(student_id,body,created) VALUES(?,?,?)", owner,
+                            "受托人 " + helper + " 已接受包裹 " + tracking + " 的代取委托。", accAt);
+                    update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES(?,?,?,?)",
+                            owner, "委托代取", tracking + " · 委托 " + helper + " · 约定放至松园 5 号楼 308 门口", reqAt);
+                } else if (i == 2 && pid != null) {
+                    // DEMO1003：待受托人接单（20250003 委托 20250002，接单前隐藏取件码）
+                    LocalDateTime reqAt = in.plusMinutes(20);
+                    update(c, """
+                        INSERT INTO delegations(parcel_id,owner_id,delegate_id,status,delivery_mode,
+                            target_location,owner_note,fee_note,share_phone,created_at,live_parcel_id)
+                        VALUES(?,?,?,'PENDING_ACCEPT','DROP_OFF','柳园 2 号楼 1 层宿管值班桌','大件纸箱，放到值班桌左侧后拍张照片即可',
+                            '免费期内无费用',TRUE,?,?)
+                        """, pid, owner, helper, Timestamp.valueOf(reqAt), pid);
+                    update(c, "INSERT INTO notices(student_id,body,created) VALUES(?,?,?)", helper,
+                            owner + " 邀请你代取包裹 " + tracking + "（货位 " + pos + "），约定地点：柳园 2 号楼 1 层宿管值班桌。请在「代取任务」确认接单后获取取件码。", reqAt);
+                    update(c, "INSERT INTO notices(student_id,body,created) VALUES(?,?,?)", owner,
+                            "包裹 " + tracking + " 已向 " + helper + " 发起代取邀请，待对方确认接单后将发放取件码。", reqAt);
+                    update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES(?,?,?,?)",
+                            owner, "委托代取", tracking + " · 邀请 " + helper + " · 待接单", reqAt);
+                }
             }
         }
         update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES('admin','示例初始化',?,?)",
                 "虚构记录 · 历史出库 " + history + " 件，在库 " + ages.length + " 件", now);
+    }
+
+    /** 为内置演示代取记录绘制一张清晰、可读的校园送达现场留证示意 PNG（纯内存生成，零外部文件依赖）。 */
+    private static byte[] renderSampleProofPng(String tracking, String location, LocalDateTime at) {
+        int w = 640, h = 400;
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            // 墙面与地面背景（模拟宿舍楼道/门口真实光感）
+            g.setColor(new Color(0xF1F5F9));
+            g.fillRect(0, 0, w, 270);
+            g.setColor(new Color(0xCBD5E1));
+            g.fillRect(0, 270, w, 130);
+            g.setColor(new Color(0x94A3B8));
+            g.drawLine(0, 270, w, 270);
+
+            // 宿舍门框与门牌
+            g.setColor(new Color(0xE2E8F0));
+            g.fillRect(48, 28, 220, 242);
+            g.setColor(new Color(0x1E293B));
+            g.setStroke(new BasicStroke(2f));
+            g.drawRect(48, 28, 220, 242);
+            g.setColor(new Color(0x0E2F56));
+            g.fillRect(108, 62, 100, 42);
+            g.setColor(Color.WHITE);
+            g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 22));
+            g.drawString("412", 138, 91);
+
+            // 右侧收纳箱/鞋柜与快递纸箱
+            g.setColor(new Color(0xFFFFFF));
+            g.fillRect(320, 175, 250, 125);
+            g.setColor(new Color(0x334155));
+            g.drawRect(320, 175, 250, 125);
+            g.drawLine(320, 238, 570, 238);
+
+            // 快递纸箱主体
+            g.setColor(new Color(0xD9A86C));
+            g.fillRect(365, 105, 165, 70);
+            g.setColor(new Color(0x8B5A2B));
+            g.drawRect(365, 105, 165, 70);
+            g.setColor(new Color(0xC28D50));
+            g.fillRect(435, 105, 26, 70);
+            // 白色面单贴纸
+            g.setColor(Color.WHITE);
+            g.fillRect(378, 120, 96, 42);
+            g.setColor(Color.BLACK);
+            g.drawRect(378, 120, 96, 42);
+            g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 12));
+            g.drawString(tracking, 385, 138);
+            g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 10));
+            g.drawString("ZZU EXPRESS", 385, 154);
+
+            // 底部时间戳防伪水印条（自动检测无中文字体的精简 Linux 运行环境，杜绝方块乱码）
+            g.setColor(new Color(14, 47, 86, 225));
+            g.fillRect(0, h - 64, w, 64);
+            g.setColor(Color.WHITE);
+            g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
+            g.drawString("PROOF · " + tracking + " · " + DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").format(at), 18, h - 38);
+            Font locFont = loadWatermarkFont(location);
+            g.setFont(locFont);
+            String locLine = locFont.canDisplayUpTo(location) == -1
+                    ? "DROP-OFF: " + location
+                    : "DROP-OFF: Juyuan Bldg 3 · Rm 412 · Storage Rack (Upper)";
+            g.drawString(locLine, 18, h - 16);
+        } finally {
+            g.dispose();
+        }
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            ImageIO.write(img, "png", out);
+            return out.toByteArray();
+        } catch (Exception e) {
+            return new byte[0];
+        }
+    }
+
+    private static Font loadWatermarkFont(String sampleText) {
+        try (var in = Bootstrap.class.getResourceAsStream("/station/assets/LXGWWenKai-Regular.ttf")) {
+            if (in != null) {
+                Font f = Font.createFont(Font.TRUETYPE_FONT, in).deriveFont(Font.PLAIN, 13.5f);
+                if (f.canDisplayUpTo(sampleText) == -1) return f;
+            }
+        } catch (Exception ignored) {
+        }
+        return new Font(Font.SANS_SERIF, Font.PLAIN, 13);
+    }
+
+    private static String sha256Hex(byte[] data) {
+        try {
+            byte[] d = MessageDigest.getInstance("SHA-256").digest(data);
+            StringBuilder sb = new StringBuilder(d.length * 2);
+            for (byte b : d) sb.append(String.format(Locale.ROOT, "%02x", b));
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
     }
 }

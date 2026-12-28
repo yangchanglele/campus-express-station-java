@@ -47,6 +47,8 @@
     names: new Map(),
     kinds: new Map(),
     occupied: new Map(),
+    activeDelegations: new Map(),
+    latestDelegations: new Map(),
     tableUi: {}, // page -> { q, filterIdx, sortCol, sortDir, selectedKey }
     activeTableCtx: null,
     dbHealth: { status: 'checking', mode: '数据库连接', latencyMs: null, canResetDemo: false },
@@ -174,6 +176,16 @@
   const navDrawerContent = document.getElementById('navDrawerContent');
   const busyOverlay = document.getElementById('busyOverlay');
   const busyText = document.getElementById('busyText');
+  const photoLightbox = document.getElementById('photoLightbox');
+  const photoLightboxTitle = document.getElementById('photoLightboxTitle');
+  const photoLightboxImg = document.getElementById('photoLightboxImg');
+  const photoLightboxMeta = document.getElementById('photoLightboxMeta');
+  const photoLightboxClose = document.getElementById('photoLightboxClose');
+
+  if (photoLightboxClose && photoLightbox) {
+    photoLightboxClose.addEventListener('click', () => { if (photoLightbox.open) photoLightbox.close(); });
+    photoLightbox.addEventListener('click', (e) => { if (e.target === photoLightbox) photoLightbox.close(); });
+  }
 
   // ==================== DOM & Icon Helpers ====================
   function icon(name, size = 16, color = 'currentColor') {
@@ -300,12 +312,26 @@
     state.names.clear();
     state.kinds.clear();
     state.occupied.clear();
+    state.activeDelegations.clear();
+    state.latestDelegations.clear();
     for (const u of snap.users) state.names.set(u.id, u.name);
     for (const k of snap.kinds) state.kinds.set(k.id, k.name);
     for (const p of snap.parcels) {
       if (p.waiting) state.occupied.set(p.slotId, p);
     }
+    for (const d of (snap.delegations || [])) {
+      if (!state.latestDelegations.has(d.parcelId)) state.latestDelegations.set(d.parcelId, d);
+      if (d.active && !state.activeDelegations.has(d.parcelId)) state.activeDelegations.set(d.parcelId, d);
+    }
     if (!availablePages().includes(state.page)) state.page = 'PARCEL';
+  }
+
+  function activeDelegationOf(parcelId) {
+    return state.activeDelegations.get(parcelId) || null;
+  }
+
+  function latestDelegationOf(parcelId) {
+    return state.latestDelegations.get(parcelId) || null;
   }
 
   // ==================== API Client ====================
@@ -765,6 +791,21 @@
         if (p.statusLabel === '已超时' || p.statusLabel === '即将超时') warning++;
       }
     }
+    let handoverTodo = 0, delegateTodo = 0, disputed = 0;
+    for (const d of state.activeDelegations.values()) {
+      if (d.status === 'DISPUTED') disputed++;
+      if (student) {
+        const isOwner = d.ownerId === actor.id;
+        const isDel = d.delegateId === actor.id;
+        if ((isOwner && (d.status === 'DELIVERED' || d.status === 'DISPUTED'))
+            || (isDel && (d.status === 'PENDING_ACCEPT' || d.status === 'PICKED' || d.status === 'DISPUTED'))) {
+          handoverTodo++;
+        }
+        if (isDel && (d.status === 'PENDING_ACCEPT' || d.status === 'PICKED' || d.status === 'DISPUTED')) {
+          delegateTodo++;
+        }
+      }
+    }
     const zoneMap = new Map();
     for (const s of snap.slots) {
       if (!s.active) continue;
@@ -774,7 +815,7 @@
       zoneMap.set(s.zone, cur);
     }
     const zones = Array.from(zoneMap.values()).sort((a, b) => a.zone.localeCompare(b.zone, 'zh-CN'));
-    return { today, pending, late, warning, myOwn, myDel, zones };
+    return { today, pending, late, warning, myOwn, myDel, handoverTodo, delegateTodo, disputed, zones };
   }
 
   function buildDrawerContent(counts) {
@@ -784,7 +825,8 @@
     const list = el('div', { className: 'drawer-list', role: 'navigation', 'aria-label': '页面导航' });
     for (const key of pages) {
       const active = state.page === key;
-      const suffix = key === 'OVERDUE' && counts.warning > 0 ? `(${counts.warning})` : '';
+      const badgeNum = key === 'OVERDUE' ? counts.warning : (key === 'DELEGATED' ? counts.delegateTodo : 0);
+      const suffix = badgeNum > 0 ? `(${badgeNum})` : '';
       list.appendChild(el('button', {
         type: 'button',
         className: 'drawer-item' + (active ? ' is-active' : ''),
@@ -870,7 +912,8 @@
     // Slim 72px vertical navigation rail
     const railItems = availablePages().map((key) => {
       const active = state.page === key;
-      const badge = key === 'OVERDUE' && counts.warning > 0 ? `(${counts.warning})` : '';
+      const badgeNum = key === 'OVERDUE' ? counts.warning : (key === 'DELEGATED' ? counts.delegateTodo : 0);
+      const badge = badgeNum > 0 ? `(${badgeNum})` : '';
       return el('button', {
         type: 'button',
         className: 'rail-item' + (active ? ' is-active' : ''),
@@ -934,6 +977,8 @@
           el('span', { text: '|' }),
           el('span', null, '受托代取 ', el('span', { className: 'kpi-num', text: String(counts.myDel) })),
           el('span', { text: '|' }),
+          el('span', null, '待交接/确认 ', el('span', { className: 'kpi-num' + (counts.handoverTodo > 0 ? ' is-alert' : ''), text: String(counts.handoverTodo) })),
+          el('span', { text: '|' }),
           el('span', null, '临期/超时 ', el('span', { className: 'kpi-num' + (counts.warning > 0 ? ' is-alert' : ''), text: String(counts.warning) })),
         ]
       : [
@@ -942,6 +987,10 @@
           el('span', null, '在库 ', el('span', { className: 'kpi-num', text: String(counts.pending) })),
           el('span', { text: '|' }),
           el('span', null, '已超时 ', el('span', { className: 'kpi-num' + (counts.late > 0 ? ' is-alert' : ''), text: String(counts.late) })),
+          ...(counts.disputed > 0 ? [
+            el('span', { text: '|' }),
+            el('span', { style: { color: '#9B1C1C' } }, '交接异常 ', el('span', { className: 'kpi-num is-alert', text: String(counts.disputed) })),
+          ] : []),
         ];
 
     const topHeader = el('header', { className: 'top-header' },
@@ -1039,8 +1088,26 @@
   }
 
   function renderParcelRetentionCell(p, nowMs) {
+    const del = activeDelegationOf(p.id);
+    const latest = latestDelegationOf(p.id);
     if (!p.waiting) {
-      return el('span', { className: 'status-text-plain', text: '已出库' });
+      const wrap = el('span', { className: 'retention-cell' },
+        el('span', { className: 'status-text-plain', text: '已出库' })
+      );
+      if (del) {
+        if (del.status === 'DISPUTED') {
+          wrap.appendChild(el('span', { className: 'delegate-tag is-red', text: '交接异常' }));
+        } else if (del.status === 'DELIVERED') {
+          wrap.appendChild(el('span', { className: 'delegate-tag is-warn', text: '待确认收货' }));
+        } else if (del.status === 'PICKED') {
+          wrap.appendChild(el('span', { className: 'delegate-tag', text: '待拍照交接' }));
+        }
+      } else if (latest && latest.status === 'CONFIRMED') {
+        wrap.appendChild(el('span', { className: 'delegate-tag is-ok', text: '已签收' }));
+      } else if (latest && latest.status === 'RESOLVED') {
+        wrap.appendChild(el('span', { className: 'delegate-tag', text: '已仲裁' }));
+      }
+      return wrap;
     }
     const arrMs = parseTsMs(p.arrived);
     const deadMs = parseTsMs(p.deadline);
@@ -1080,7 +1147,11 @@
       ),
       el('span', { className: `ret-label ${lblClass}`, text })
     );
-    if (p.delegated) {
+    if (del && del.status === 'PENDING_ACCEPT') {
+      wrap.appendChild(el('span', { className: 'delegate-tag is-warn', text: '待接单' }));
+    } else if (del && del.status === 'ACCEPTED') {
+      wrap.appendChild(el('span', { className: 'delegate-tag', text: '已接单' }));
+    } else if (p.delegated) {
       wrap.appendChild(el('span', { className: 'delegate-tag', text: '已委托' }));
     }
     return wrap;
@@ -1314,8 +1385,10 @@
             const customNode = cfg.renderCell ? cfg.renderCell(cIdx, r.item, raw) : null;
             if (customNode) {
               td.appendChild(customNode);
-            } else if (colName === '取件码' && raw !== '已失效' && raw !== '—') {
+            } else if (colName === '取件码' && /^[0-9]{6}$/.test(raw)) {
               td.appendChild(el('span', { className: 'cell-code', text: raw }));
+            } else if (colName === '取件码' && raw === '待接单') {
+              td.appendChild(el('span', { className: 'cell-code-locked', text: raw }));
             } else if (isStatus) {
               td.appendChild(renderStatusCell(raw));
             } else if (colName === '入库时间' || colName === '免费截止') {
@@ -1449,9 +1522,11 @@
     const rows = [];
     for (const p of all) {
       if (warningPage && p.statusLabel !== '已超时' && p.statusLabel !== '即将超时') continue;
+      const latest = latestDelegationOf(p.id);
+      const codeDisp = !p.waiting ? '已失效' : (p.code ? p.code : '待接单');
       const cells = [
         p.tracking,
-        student ? (p.waiting ? (p.code || '—') : '已失效') : nameOf(p.studentId),
+        student ? codeDisp : nameOf(p.studentId),
         kindOf(p.kindId),
         p.slotId,
         fullDate(p.deadline),
@@ -1459,7 +1534,8 @@
         nameOf(delegatedPage ? p.studentId : p.delegateId),
         yuan(p.feeCents),
       ];
-      const extra = `${whoOf(p.studentId)} ${whoOf(p.delegateId)} ${whoOf(p.pickerId)} ${p.kindId} ${fullDate(p.arrived)} ${fullDate(p.picked)}`;
+      const delExtra = latest ? `${latest.statusLabel} ${latest.targetLocation || ''} ${latest.actualLocation || ''}` : '';
+      const extra = `${whoOf(p.studentId)} ${whoOf(p.delegateId)} ${whoOf(p.pickerId)} ${p.kindId} ${fullDate(p.arrived)} ${fullDate(p.picked)} ${delExtra}`;
       rows.push({
         key: String(p.id),
         item: p,
@@ -1486,31 +1562,81 @@
 
     buildDataTable(container, {
       pageKey: state.page,
-      hint: student ? '搜索运单号、取件码或姓名' : '搜索运单号、姓名、学号或货位',
+      hint: student ? '搜索运单号、取件码、放置地点或姓名' : '搜索运单号、姓名、学号、货位或放置地点',
       columns,
       statusCol: 5,
       options: warningPage
         ? ['所有预警', '已超时', '即将超时']
-        : ['全部状态', '全部在库', '待取件', '即将超时', '已超时', '委托中', '已出库'],
-      filterRule: (p, opt) => (opt === '全部在库' ? p.waiting : opt === '委托中' ? p.delegated : opt === p.statusLabel),
+        : ['全部状态', '全部在库', '待取件', '即将超时', '已超时', '委托中', '交接进行中', '交接异常', '已出库'],
+      filterRule: (p, opt) => {
+        const del = activeDelegationOf(p.id);
+        if (opt === '全部在库') return p.waiting;
+        if (opt === '委托中') return p.delegated;
+        if (opt === '交接进行中') return Boolean(del && ['PENDING_ACCEPT', 'ACCEPTED', 'PICKED', 'DELIVERED'].includes(del.status));
+        if (opt === '交接异常') return Boolean(del && del.status === 'DISPUTED');
+        return opt === p.statusLabel;
+      },
       rows,
       actions,
-      rowClass: (p) => (!p.waiting ? '' : (p.overdue || p.statusLabel === '已超时') ? 'row-is-overdue' : p.statusLabel === '即将超时' ? 'row-is-warn' : ''),
+      rowClass: (p) => {
+        const del = activeDelegationOf(p.id);
+        if (del && del.status === 'DISPUTED') return 'row-is-overdue';
+        if (del && del.status === 'DELIVERED') return 'row-is-warn';
+        if (!p.waiting) return '';
+        return (p.overdue || p.statusLabel === '已超时') ? 'row-is-overdue' : p.statusLabel === '即将超时' ? 'row-is-warn' : '';
+      },
       renderCell: (cIdx, p) => (cIdx === 5 ? renderParcelRetentionCell(p, nowMs) : null),
       rowActions: (p) => {
         const list = [];
-        if (student && p.waiting) {
-          list.push({ label: '凭证', kind: 'primary', run: openPickupVoucherDialog });
+        const del = activeDelegationOf(p.id);
+        if (student) {
           if (state.page === 'PARCEL') {
-            list.push({ label: p.delegated ? '改派' : '委托代取', run: openDelegateDialog });
-            if (p.delegated) list.push({ label: '撤销', run: openRevokeDialog });
+            if (p.waiting) {
+              list.push({ label: '凭证', kind: 'primary', run: openPickupVoucherDialog });
+              if (p.delegated) {
+                list.push({ label: '改地点', run: openEditInstructionDialog });
+                list.push({ label: '改派', run: openDelegateDialog });
+                list.push({ label: '撤销', run: openRevokeDialog });
+              } else {
+                list.push({ label: '委托代取', run: openDelegateDialog });
+              }
+            } else if (del && del.ownerId === actor.id) {
+              if (del.status === 'DELIVERED') {
+                list.push({ label: '看图签收', kind: 'accent', run: openConfirmReceiptDialog });
+                list.push({ label: '异常', run: openReportDisputeDialog });
+              } else if (del.status === 'PICKED') {
+                list.push({ label: '确认收货', kind: 'primary', run: openConfirmReceiptDialog });
+                list.push({ label: '改地点', run: openEditInstructionDialog });
+                list.push({ label: '催交接', run: triggerRemindHandover });
+                list.push({ label: '异常', run: openReportDisputeDialog });
+              }
+            }
           } else if (state.page === 'DELEGATED') {
-            list.push({ label: '退回委托', run: openDeclineDelegationDialog });
+            if (p.waiting) {
+              if (del && del.status === 'PENDING_ACCEPT') {
+                list.push({ label: '接受委托', kind: 'accent', run: openAcceptDelegationDialog });
+                list.push({ label: '退回', run: openDeclineDelegationDialog });
+              } else {
+                list.push({ label: '凭证', kind: 'primary', run: openPickupVoucherDialog });
+                list.push({ label: '退回', run: openDeclineDelegationDialog });
+              }
+            } else if (del && del.delegateId === actor.id) {
+              if (del.status === 'PICKED') {
+                list.push({ label: '拍照交付', kind: 'accent', run: openDeliverDelegationDialog });
+              } else if (del.status === 'DELIVERED') {
+                list.push({ label: '重传凭证', run: openDeliverDelegationDialog });
+                list.push({ label: '催确认', run: triggerRemindHandover });
+              }
+            }
           }
-        } else if (!student && p.waiting) {
-          list.push({ label: '核验出库', kind: 'primary', run: openCheckoutDialog });
-          if (warningPage) list.push({ label: '发邮件', run: openSingleParcelMailDialog });
-          else list.push({ label: '换位', run: openRelocateDialog });
+        } else {
+          if (p.waiting) {
+            list.push({ label: '核验出库', kind: 'primary', run: openCheckoutDialog });
+            if (warningPage) list.push({ label: '发邮件', run: openSingleParcelMailDialog });
+            else list.push({ label: '换位', run: openRelocateDialog });
+          } else if (del && del.status === 'DISPUTED') {
+            list.push({ label: '处理异常', kind: 'accent', run: openResolveDisputeDialog });
+          }
         }
         list.push({ label: '详情', run: openParcelDetail });
         return list;
@@ -2065,14 +2191,179 @@
     return state.snapshot.users.find((u) => u.active && u.role === 'STUDENT' && u.id.toLowerCase() === clean) || null;
   }
 
+  // ==================== Delegation Photo Helpers & Lightbox ====================
+  const activePhotoUrls = [];
+  function revokeTrackedPhotoUrls() {
+    while (activePhotoUrls.length > 0) {
+      try { URL.revokeObjectURL(activePhotoUrls.pop()); } catch {}
+    }
+  }
+  modalDialog.addEventListener('close', revokeTrackedPhotoUrls);
+
+  function openPhotoLightbox(imgUrl, title, meta) {
+    if (!photoLightbox || !photoLightboxImg) return;
+    photoLightboxTitle.textContent = title || '现场送达照片';
+    photoLightboxImg.src = imgUrl;
+    photoLightboxMeta.textContent = meta || '';
+    if (photoLightbox.open) photoLightbox.close();
+    photoLightbox.showModal();
+  }
+
+  function buildAuthedProofPhotoBox(d) {
+    const shortSha = (d.proofSha256 || '').length > 16 ? d.proofSha256.slice(0, 16) + '…' : (d.proofSha256 || '');
+    const sizeKb = d.proofSize ? `${(d.proofSize / 1024).toFixed(1)} KB` : '';
+    const stage = el('div', { className: 'proof-photo-stage' },
+      el('span', { style: { fontSize: '12.5px', fontWeight: '700' }, text: '正在安全加载现场照片…' })
+    );
+    const box = el('div', { className: 'proof-photo-box' },
+      el('div', { className: 'proof-photo-head' },
+        el('span', { text: `现场放置照片存证${sizeKb ? `（${sizeKb}）` : ''}` }),
+        shortSha ? el('span', { className: 'proof-photo-sha', text: `SHA256: ${shortSha}` }) : null
+      ),
+      stage
+    );
+
+    fetch(`api/delegations/photo?id=${encodeURIComponent(d.id)}`, {
+      headers: state.token ? { Authorization: 'Bearer ' + state.token } : {},
+      cache: 'no-store',
+    }).then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.blob();
+    }).then((blob) => {
+      const url = URL.createObjectURL(blob);
+      activePhotoUrls.push(url);
+      const img = el('img', {
+        className: 'proof-photo-img',
+        src: url,
+        alt: `运单 ${d.tracking} 现场送达照片`,
+        title: '点击查看高清原图',
+        onClick: () => openPhotoLightbox(
+          url,
+          `现场送达照片 · ${d.tracking}`,
+          `放置位置：${d.actualLocation || d.targetLocation || '—'} ｜ 上传时间：${fullDate(d.deliveredAt)} ｜ SHA256：${d.proofSha256 || '—'}`
+        ),
+      });
+      stage.innerHTML = '';
+      stage.appendChild(img);
+    }).catch(() => {
+      stage.innerHTML = '';
+      stage.appendChild(el('span', { style: { color: '#9B1C1C', fontSize: '12.5px', fontWeight: '700' }, text: '现场照片加载失败，请刷新重试' }));
+    });
+    return box;
+  }
+
+  function compressImageFileToJpeg(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !file.type || !file.type.startsWith('image/')) {
+        reject(new Error('请选择有效的图片文件（JPG / PNG / WebP）'));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('读取本地照片失败'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('照片解码失败，请重新拍照或更换图片'));
+        img.onload = () => {
+          const encode = (maxEdge, quality) => {
+            const scale = Math.min(1, maxEdge / Math.max(img.width, img.height));
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+            const comma = dataUrl.indexOf(',');
+            const b64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+            const bytes = Math.floor((b64.length * 3) / 4);
+            return { dataUrl, bytes, width: w, height: h };
+          };
+          let res = encode(1280, 0.78);
+          if (res.bytes > 480 * 1024) res = encode(960, 0.68);
+          if (res.bytes > 480 * 1024) res = encode(760, 0.60);
+          if (res.bytes > 510 * 1024) {
+            reject(new Error('压缩后照片仍超过 512 KB，请换一张分辨率更低的照片'));
+            return;
+          }
+          resolve(res);
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function buildDeliveryModeSelect(id, selected = 'DROP_OFF') {
+    return el('select', { id, className: 'select-input' },
+      el('option', { value: 'DROP_OFF', text: '放至指定地点（需拍照留证）', selected: selected !== 'FACE_TO_FACE' }),
+      el('option', { value: 'FACE_TO_FACE', text: '当面交接（4 位交接码 / 确认）', selected: selected === 'FACE_TO_FACE' })
+    );
+  }
+
+  function buildQuickLocationChips(inputEl) {
+    const presets = ['宿舍门口鞋柜', '宿舍 1 楼快递架', '宿管值班台', '教学楼/实验室工位'];
+    return el('div', { className: 'quick-chips-row' },
+      presets.map((txt) => el('button', {
+        type: 'button',
+        className: 'quick-chip',
+        text: `+${txt}`,
+        onClick: () => {
+          inputEl.value = `${txt}（请补充楼栋/房号）`;
+          inputEl.focus();
+          inputEl.select();
+        },
+      }))
+    );
+  }
+
+  function appendDelegationDetailNodes(nodes, d) {
+    nodes.push(el('div', { className: 'delegation-section-head' },
+      el('span', { text: '代取安全交接链路' }),
+      el('span', { className: 'delegate-tag' + (d.status === 'DISPUTED' ? ' is-red' : d.status === 'DELIVERED' || d.status === 'PENDING_ACCEPT' ? ' is-warn' : d.status === 'CONFIRMED' ? ' is-ok' : ''), text: d.statusLabel })
+    ));
+    nodes.push(detailRow('交付方式', d.deliveryModeLabel));
+    if (d.targetLocation) nodes.push(detailRow('约定放置地点', d.targetLocation));
+    if (d.ownerNote) nodes.push(detailRow('收件人备注', d.ownerNote));
+    if (d.feeNote) nodes.push(detailRow('费用/时间约定', d.feeNote));
+    if (d.ownerPhone) nodes.push(detailRow('收件人电话', d.ownerPhone));
+    if (d.delegatePhone) nodes.push(detailRow('代取人电话', d.delegatePhone));
+    if (d.delegateReply) nodes.push(detailRow('受托人留言', d.delegateReply));
+    if (d.handoverCode && d.active) nodes.push(highlightRow('4 位当面交接核验码', d.handoverCode));
+    if (d.actualLocation) nodes.push(highlightRow('实际放置位置', d.actualLocation, true));
+    if (d.deliveryNote) nodes.push(detailRow('送达说明', d.deliveryNote));
+    nodes.push(detailRow('发起 / 接单', `${fullDate(d.createdAt)}  /  ${fullDate(d.acceptedAt)}`));
+    if (d.pickedAt || d.deliveredAt) {
+      nodes.push(detailRow('代取出库 / 送达', `${fullDate(d.pickedAt)}  /  ${fullDate(d.deliveredAt)}`));
+    }
+    if (d.confirmedAt) {
+      nodes.push(detailRow('收件人签收时间', fullDate(d.confirmedAt)));
+      if (d.confirmNote) nodes.push(detailRow('签收留言', d.confirmNote));
+    }
+    if (d.hasPhoto) {
+      nodes.push(buildAuthedProofPhotoBox(d));
+    }
+    if (d.disputeReason) {
+      nodes.push(el('div', { className: 'dispute-banner', text: `交接异常申诉（${fullDate(d.disputedAt)}）：${d.disputeReason}` }));
+    }
+    if (d.resolvedAt) {
+      nodes.push(detailRow('仲裁经办 / 时间', `${whoOf(d.resolvedBy)} · ${fullDate(d.resolvedAt)}`));
+      nodes.push(detailRow('驿站仲裁结论', d.resolutionNote));
+    }
+  }
+
   function openParcelDetail(p) {
+    const del = latestDelegationOf(p.id);
     const nodes = [
       detailRow('运单号', p.tracking),
       detailRow('收件人', whoOf(p.studentId)),
       detailRow('类型及货位', `${kindOf(p.kindId)}   /   ${p.slotId}`),
     ];
-    if (isStudent() && p.waiting && p.code) {
-      nodes.push(highlightRow('有效取件码', p.code));
+    if (isStudent() && p.waiting) {
+      if (p.code) nodes.push(highlightRow('有效取件码', p.code));
+      else nodes.push(detailRow('取件码状态', '受托人确认接单后自动解锁'));
     }
     nodes.push(
       detailRow('代取人', whoOf(p.delegateId)),
@@ -2087,10 +2378,13 @@
       );
     }
     nodes.push(highlightRow(p.waiting ? '预估费用' : '实收费用', yuan(p.feeCents)));
+    if (del) {
+      appendDelegationDetailNodes(nodes, del);
+    }
     if (p.waiting) {
       nodes.push(el('div', { className: 'form-tip', text: '从免费截止时间起，每满或不足 24 小时计 1 天。金额以实际出库时核算为准。' }));
     }
-    openModal({ title: '包裹详情', primaryText: '关闭', bodyNodes: nodes });
+    openModal({ title: '包裹详情', primaryText: '关闭', wide: Boolean(del), bodyNodes: nodes });
   }
 
   function openPasswordDialog() {
@@ -2262,6 +2556,14 @@
       showMessage('操作提示', '该包裹已出库。');
       return;
     }
+    const del = activeDelegationOf(p.id);
+    const delegateReady = Boolean(p.delegateId && (!del || del.status === 'ACCEPTED'));
+    const delStateText = !p.delegateId
+      ? '无委托'
+      : (del && del.status === 'PENDING_ACCEPT'
+        ? `${whoOf(p.delegateId)}（待接单，暂不可代取）`
+        : `${whoOf(p.delegateId)}（已接单·可代取）`);
+
     const pickerIn = el('input', { id: 'chkPicker', type: 'text', className: 'text-input', placeholder: '核验学生证上的学号' });
     const codeIn = el('input', { id: 'chkCode', type: 'text', className: 'text-input', value: prefillCode || '', placeholder: '输入 6 位数字取件码', inputmode: 'numeric', maxlength: '6' });
     const amount = p.feeCents;
@@ -2273,12 +2575,12 @@
         text: `填入本人(${p.studentId})`,
         onClick: () => { pickerIn.value = p.studentId; codeIn.focus(); },
       }),
-      p.delegateId ? el('button', {
+      delegateReady ? el('button', {
         type: 'button',
         className: 'preset-link',
         text: `填入代取人(${p.delegateId})`,
         onClick: () => { pickerIn.value = p.delegateId; codeIn.focus(); },
-      }) : null
+      }) : (p.delegateId ? el('span', { style: { color: '#9B1C1C', fontWeight: '700' }, text: '代取人尚未确认接单，暂仅支持本人自取' }) : null)
     );
 
     // Two-column checkout verification dialog
@@ -2287,7 +2589,7 @@
       detailRow('运单号', p.tracking),
       detailRow('货位 / 类型', `${p.slotId} · ${kindOf(p.kindId)}`),
       detailRow('收件人', whoOf(p.studentId)),
-      detailRow('代取人', whoOf(p.delegateId)),
+      detailRow('代取授权', delStateText),
       detailRow('免费截止', fullDate(p.deadline)),
       detailRow('收费标准', `免费 ${p.freeHours} 小时 · 超期 ${yuan(p.dailyCents)}/天`),
       highlightRow('本次应收金额', yuan(amount))
@@ -2300,7 +2602,7 @@
       formField({ label: '6 位有效取件码', input: codeIn, required: true }),
       el('div', {
         className: 'form-tip',
-        text: '请当面核对取件人学生证学号及应收费用。确认出库后，系统将自动完成核销、登记实收金额并释放对应货位（费用由现场收取，暂不支持线上支付）。',
+        text: '请当面核对取件人学生证学号及应收费用。若为代取出库，系统将自动进入“待拍照交付”环节并生成 4 位当面交接码发给收件人。',
       })
     );
 
@@ -2314,10 +2616,13 @@
       onSubmit({ setError, close }) {
         const pickerId = pickerIn.value.trim();
         const code = codeIn.value.trim();
-        const canPick = pickerId.toLowerCase() === p.studentId.toLowerCase()
-          || (p.delegateId && pickerId.toLowerCase() === p.delegateId.toLowerCase());
-        if (!canPick) {
+        const isSelf = pickerId.toLowerCase() === p.studentId.toLowerCase();
+        const isDel = Boolean(p.delegateId && pickerId.toLowerCase() === p.delegateId.toLowerCase());
+        if (!isSelf && !isDel) {
           setError('请核对学生证，取件人须为收件人或有效代取人', pickerIn); return false;
+        }
+        if (isDel && !delegateReady) {
+          setError('代取人尚未在「代取任务」确认接单，暂不可代取', pickerIn); return false;
         }
         if (!/^[0-9]{6}$/.test(code)) {
           setError('请填写 6 位数字取件码', codeIn); return false;
@@ -2334,7 +2639,14 @@
 
   function openPickupVoucherDialog(p) {
     if (!p.waiting) { showMessage('操作提示', '该包裹已出库。'); return; }
-    const copyText = `【郑州大学校园快递驿站取件凭证】运单 ${p.tracking}｜货位 ${p.slotId}｜取件码 ${p.code || '—'}｜免费截止 ${fullDate(p.deadline)}`;
+    if (!p.code) {
+      showMessage('操作提示', '该代取委托尚未确认接单，请先点击「接受委托」解锁 6 位取件码。');
+      return;
+    }
+    const del = activeDelegationOf(p.id);
+    const actorId = state.snapshot.actor.id;
+    const copyText = `【郑州大学校园快递驿站取件凭证】运单 ${p.tracking}｜货位 ${p.slotId}｜取件码 ${p.code}`
+      + `${del && del.targetLocation ? `｜约定地点 ${del.targetLocation}` : ''}｜免费截止 ${fullDate(p.deadline)}`;
     const copyFeedback = el('div', { className: 'otp-status' });
     const copyBtn = el('button', {
       type: 'button',
@@ -2351,20 +2663,26 @@
         }
       },
     });
+    const nodes = [
+      detailRow('运单号', p.tracking),
+      detailRow('收件人', whoOf(p.studentId)),
+      p.delegateId ? detailRow('当前代取人', whoOf(p.delegateId)) : null,
+      del ? detailRow('代取状态', del.statusLabel) : null,
+      del && del.targetLocation ? detailRow('约定放置地点', del.targetLocation) : null,
+      del && del.ownerNote ? detailRow('收件人备注', del.ownerNote) : null,
+      del && del.ownerPhone && actorId !== del.ownerId ? detailRow('收件人电话', del.ownerPhone) : null,
+      del && del.delegatePhone && actorId === del.ownerId ? detailRow('代取人电话', del.delegatePhone) : null,
+      highlightRow(`货位 ${p.slotId} · 取件码`, p.code),
+      detailRow('免费截止', fullDate(p.deadline)),
+      detailRow('当前预估费用', `${yuan(p.feeCents)}（${p.statusLabel}）`),
+      el('div', { style: { marginTop: '10px' } }, copyBtn),
+      copyFeedback,
+      el('div', { className: 'form-tip', text: '前往驿站取件时请出示上方 6 位取件码与本人学生证。' }),
+    ];
     openModal({
       title: '电子取件凭证',
       primaryText: '关闭',
-      bodyNodes: [
-        detailRow('运单号', p.tracking),
-        detailRow('收件人', whoOf(p.studentId)),
-        p.delegateId ? detailRow('当前代取人', whoOf(p.delegateId)) : null,
-        highlightRow(`货位 ${p.slotId} · 取件码`, p.code || '—'),
-        detailRow('免费截止', fullDate(p.deadline)),
-        detailRow('当前预估费用', `${yuan(p.feeCents)}（${p.statusLabel}）`),
-        el('div', { style: { marginTop: '10px' } }, copyBtn),
-        copyFeedback,
-        el('div', { className: 'form-tip', text: '前往驿站取件时请出示上方 6 位取件码与本人学生证。' }),
-      ],
+      bodyNodes: nodes,
       onSubmit({ close }) { close(); return false; },
     });
   }
@@ -2404,8 +2722,48 @@
     });
   }
 
+  function openAcceptDelegationDialog(p) {
+    if (!p.waiting) { showMessage('操作提示', '该包裹已出库。'); return; }
+    const del = activeDelegationOf(p.id);
+    if (!del || del.status !== 'PENDING_ACCEPT') {
+      showMessage('操作提示', '当前包裹不处于待接单状态，请刷新查看。');
+      return;
+    }
+    const replyIn = el('input', { id: 'accReply', type: 'text', className: 'text-input', placeholder: '选填接单留言（如：下午 17:30 下课顺路帮你带回）' });
+    openModal({
+      title: '接受代取委托',
+      primaryText: '确认接单',
+      cancelText: '取消',
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('运单号', p.tracking),
+        detailRow('委托同学', whoOf(p.studentId)),
+        del.ownerPhone ? detailRow('收件人电话', del.ownerPhone) : null,
+        detailRow('类型及货位', `${kindOf(p.kindId)} · ${p.slotId}`),
+        detailRow('免费截止', fullDate(p.deadline)),
+        detailRow('期望交付方式', del.deliveryModeLabel),
+        highlightRow('约定放置地点', del.targetLocation || '—', true),
+        del.ownerNote ? detailRow('收件人备注', del.ownerNote) : null,
+        del.feeNote ? detailRow('费用/时间约定', del.feeNote) : null,
+        formField({ label: '接单回复（选填）', input: replyIn }),
+        el('div', { className: 'form-tip', text: '确认接单后系统将为您解锁 6 位有效取件码；从驿站取件后，请按约定地点交付并拍照上传送达凭证。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const replyNote = replyIn.value.trim();
+        if (replyNote.length > 160) { setError('接单留言不能超过 160 个字符', replyIn); return false; }
+        close();
+        runMutation('正在确认接单…', () => api('api/parcels/accept-delegation', {
+          method: 'POST',
+          body: { parcelId: p.id, replyNote },
+        }));
+        return false;
+      },
+    });
+  }
+
   function openDeclineDelegationDialog(p) {
     if (!p.waiting) { showMessage('操作提示', '该包裹已出库。'); return; }
+    const reasonIn = el('input', { id: 'decReason', type: 'text', className: 'text-input', placeholder: '选填退回原因（如：今日不在校 / 课满来不及）' });
     openModal({
       title: '退回代取委托',
       primaryText: '确认退回',
@@ -2414,13 +2772,344 @@
         detailRow('运单号', p.tracking),
         detailRow('委托同学', whoOf(p.studentId)),
         detailRow('所在货位', p.slotId),
+        formField({ label: '退回原因（选填）', input: reasonIn }),
         el('div', { className: 'form-tip', text: '退回后您将不再拥有代取权限，系统立即轮换新的 6 位取件码并通知原收件人自行领取或改派。' }),
       ],
-      onSubmit({ close }) {
+      onSubmit({ setError, close }) {
+        const reason = reasonIn.value.trim();
+        if (reason.length > 160) { setError('退回原因不能超过 160 个字符', reasonIn); return false; }
         close();
         runMutation('正在退回委托…', () => api('api/parcels/decline-delegation', {
           method: 'POST',
-          body: { parcelId: p.id },
+          body: { parcelId: p.id, reason },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openEditInstructionDialog(p) {
+    const del = activeDelegationOf(p.id);
+    if (!del || !['PENDING_ACCEPT', 'ACCEPTED', 'PICKED'].includes(del.status)) {
+      showMessage('操作提示', '当前代取状态不支持修改交付地点。');
+      return;
+    }
+    const modeSel = buildDeliveryModeSelect('editDelMode', del.deliveryMode);
+    const locIn = el('input', { id: 'editDelLoc', type: 'text', className: 'text-input', value: del.targetLocation || '', placeholder: '如：菊园 3 号楼 412 门口鞋柜上' });
+    const noteIn = el('input', { id: 'editDelNote', type: 'text', className: 'text-input', value: del.ownerNote || '', placeholder: '如：生鲜放阴凉处 / 易碎品轻放（选填）' });
+    const feeIn = el('input', { id: 'editDelFee', type: 'text', className: 'text-input', value: del.feeNote || '', placeholder: '如：今日 20:00 前 / 超期费事后结清（选填）' });
+    const shareChk = el('input', { type: 'checkbox', checked: Boolean(del.sharePhone) });
+
+    openModal({
+      title: '修改代取交付约定',
+      primaryText: '保存并通知代取人',
+      cancelText: '取消',
+      bodyNodes: [
+        detailRow('运单号 / 代取人', `${p.tracking} · ${whoOf(del.delegateId)}`),
+        detailRow('当前阶段', del.statusLabel),
+        formField({ label: '期望交付方式', input: modeSel }),
+        formField({ label: '约定放置/送达地点', input: locIn, required: true }),
+        buildQuickLocationChips(locIn),
+        formField({ label: '交付备注（选填）', input: noteIn }),
+        formField({ label: '费用/时间约定（选填）', input: feeIn }),
+        el('label', { className: 'checkbox-row' }, shareChk, el('span', { text: '在本次活跃代取期间向代取人显示我的联系电话' })),
+        el('div', { className: 'form-tip', text: '保存后将立刻通过站内通知告知代取同学最新的放置地点与注意事项。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const targetLocation = locIn.value.trim();
+        const ownerNote = noteIn.value.trim();
+        const feeNote = feeIn.value.trim();
+        if (!targetLocation || targetLocation.length > 120) { setError('约定放置/送达地点应为 1 至 120 个字符', locIn); return false; }
+        if (ownerNote.length > 200) { setError('交付备注不能超过 200 个字符', noteIn); return false; }
+        if (feeNote.length > 80) { setError('费用与时间约定不能超过 80 个字符', feeIn); return false; }
+        close();
+        runMutation('正在更新交付约定…', () => api('api/delegations/instruction', {
+          method: 'POST',
+          body: { parcelId: p.id, deliveryMode: modeSel.value, targetLocation, ownerNote, feeNote, sharePhone: shareChk.checked },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openDeliverDelegationDialog(p) {
+    const del = activeDelegationOf(p.id);
+    if (!del || !['PICKED', 'DELIVERED'].includes(del.status)) {
+      showMessage('操作提示', '仅在已从驿站代取出库、收件人确认收货前可提交送达凭证。');
+      return;
+    }
+    const modeSel = buildDeliveryModeSelect('dlvMode', del.deliveryMode);
+    const actualLocIn = el('input', {
+      id: 'dlvActualLoc',
+      type: 'text',
+      className: 'text-input',
+      value: del.actualLocation || del.targetLocation || '',
+      placeholder: '精确说明实际放置位置（如：412 门右侧鞋柜上层）',
+    });
+    const codeIn = el('input', {
+      id: 'dlvHandoverCode',
+      type: 'text',
+      inputmode: 'numeric',
+      maxlength: '4',
+      className: 'text-input',
+      placeholder: '当面交接时填收件人的 4 位交接码（填对直接完成签收）',
+    });
+    const codeFieldWrap = formField({ label: '4 位当面交接核验码（选填）', input: codeIn });
+    const noteIn = el('input', {
+      id: 'dlvNote',
+      type: 'text',
+      className: 'text-input',
+      value: del.deliveryNote || '',
+      placeholder: '选填送达说明（如：已放门口右侧鞋柜并套防尘袋）',
+    });
+
+    let selectedPhotoDataUrl = '';
+    const fileIn = el('input', {
+      id: 'dlvPhotoFile',
+      type: 'file',
+      accept: 'image/*',
+      capture: 'environment',
+      className: 'photo-file-input',
+    });
+    const albumIn = el('input', {
+      id: 'dlvPhotoAlbum',
+      type: 'file',
+      accept: 'image/*',
+      className: 'photo-file-input',
+    });
+    const photoStatus = el('div', {
+      className: 'photo-status-line' + (del.hasPhoto ? '' : ' is-warn'),
+      text: del.hasPhoto ? '已有历史现场照片（重拍或选图将更新凭证）' : '尚未拍照/选图（放至指定地点时必须上传现场照片）',
+    });
+    const previewStage = el('div', { className: 'proof-photo-stage' },
+      el('span', { style: { fontSize: '12.5px', color: '#4B5563' }, text: del.hasPhoto ? '当前将保留已有照片，可点击上方按钮重拍覆盖' : '拍摄或选择快递放置现场照片后在此预览' })
+    );
+
+    const handlePhotoPicked = async (inputEl) => {
+      const file = inputEl.files && inputEl.files[0];
+      inputEl.value = '';
+      if (!file) return;
+      photoStatus.className = 'photo-status-line';
+      photoStatus.textContent = '正在自动压缩清晰现场照片…';
+      try {
+        const res = await compressImageFileToJpeg(file);
+        selectedPhotoDataUrl = res.dataUrl;
+        photoStatus.className = 'photo-status-line';
+        photoStatus.textContent = `照片已就绪（${res.width}×${res.height}，压缩后 ${(res.bytes / 1024).toFixed(1)} KB）`;
+        previewStage.innerHTML = '';
+        previewStage.appendChild(el('img', {
+          className: 'proof-photo-img',
+          src: res.dataUrl,
+          alt: '待上传现场照片预览',
+          onClick: () => openPhotoLightbox(res.dataUrl, '待上传现场照片预览', `尺寸 ${res.width}×${res.height} · ${(res.bytes / 1024).toFixed(1)} KB`),
+        }));
+      } catch (err) {
+        selectedPhotoDataUrl = '';
+        photoStatus.className = 'photo-status-line is-warn';
+        photoStatus.textContent = err.message || '图片处理失败';
+      }
+    };
+    fileIn.addEventListener('change', () => handlePhotoPicked(fileIn));
+    albumIn.addEventListener('change', () => handlePhotoPicked(albumIn));
+
+    const photoBar = el('div', { className: 'photo-upload-bar' },
+      el('button', { type: 'button', className: 'btn btn-primary', text: '现场拍照上传', onClick: () => fileIn.click() }),
+      el('button', { type: 'button', className: 'btn', text: '从相册/本地选图', onClick: () => albumIn.click() }),
+      el('button', {
+        type: 'button',
+        className: 'btn',
+        text: '清除新图',
+        onClick: () => {
+          selectedPhotoDataUrl = '';
+          photoStatus.className = 'photo-status-line' + (del.hasPhoto ? '' : ' is-warn');
+          photoStatus.textContent = del.hasPhoto ? '将保留原有现场照片' : '尚未选择照片';
+          previewStage.innerHTML = '';
+          previewStage.appendChild(el('span', { style: { fontSize: '12.5px', color: '#4B5563' }, text: '已清除本次新选图片' }));
+        },
+      }),
+      fileIn,
+      albumIn
+    );
+
+    const syncModeUi = () => {
+      codeFieldWrap.hidden = modeSel.value !== 'FACE_TO_FACE';
+    };
+    modeSel.addEventListener('change', syncModeUi);
+    syncModeUi();
+
+    openModal({
+      title: '提交代取送达凭证（拍照留证）',
+      primaryText: '提交送达凭证',
+      cancelText: '取消',
+      wide: true,
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('运单号 / 收件人', `${p.tracking} · ${whoOf(del.ownerId)}`),
+        del.ownerPhone ? detailRow('收件人电话', del.ownerPhone) : null,
+        highlightRow('收件人期望地点', del.targetLocation || '—', true),
+        del.ownerNote ? detailRow('收件人备注', del.ownerNote) : null,
+        formField({ label: '实际交付方式', input: modeSel }),
+        formField({ label: '实际放置/交接位置', input: actualLocIn, required: true }),
+        codeFieldWrap,
+        formField({ label: '送达留言（选填）', input: noteIn }),
+        el('div', { className: 'proof-photo-box' },
+          el('div', { className: 'proof-photo-head' }, el('span', { text: '现场放置照片（自动压缩 ≤ 512 KB · SHA-256 防篡改存证）' })),
+          photoBar,
+          photoStatus,
+          previewStage
+        ),
+        el('div', { className: 'form-tip', text: '放置指定地点请务必清晰拍出包裹与周边门牌/参照物；当面交接可输入收件人 4 位交接码直接一步签收。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const actualMode = modeSel.value;
+        const actualLocation = actualLocIn.value.trim();
+        const deliveryNote = noteIn.value.trim();
+        const handoverCode = actualMode === 'FACE_TO_FACE' ? codeIn.value.trim() : '';
+        const hasPhoto = Boolean(selectedPhotoDataUrl || del.hasPhoto);
+        if (!actualLocation || actualLocation.length > 120) { setError('请准确填写实际放置/交接位置（1–120 字）', actualLocIn); return false; }
+        if (deliveryNote.length > 200) { setError('送达留言不能超过 200 个字符', noteIn); return false; }
+        if (handoverCode && !/^[0-9]{4}$/.test(handoverCode)) { setError('当面交接核验码应为 4 位数字', codeIn); return false; }
+        if (actualMode === 'DROP_OFF' && !hasPhoto) {
+          setError('放置到指定地点时必须拍照或选图上传现场放置凭证'); return false;
+        }
+        if (actualMode === 'FACE_TO_FACE' && !handoverCode && !hasPhoto && !deliveryNote) {
+          setError('当面交接未输入 4 位交接码时，请上传照片或填写交付说明', noteIn); return false;
+        }
+        close();
+        runMutation('正在上传送达凭证与照片…', () => api('api/delegations/deliver', {
+          method: 'POST',
+          body: { parcelId: p.id, actualMode, actualLocation, deliveryNote, handoverCode, photoBase64: selectedPhotoDataUrl },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openConfirmReceiptDialog(p) {
+    const del = activeDelegationOf(p.id);
+    if (!del || !['PICKED', 'DELIVERED'].includes(del.status)) {
+      showMessage('操作提示', '当前包裹不处于待确认收货状态。');
+      return;
+    }
+    const noteIn = el('input', { id: 'cfmRecNote', type: 'text', className: 'text-input', placeholder: '选填收货留言（如：已拿到，谢谢同学！）' });
+    const nodes = [
+      detailRow('运单号 / 代取人', `${p.tracking} · ${whoOf(del.delegateId)}`),
+      detailRow('当前交接状态', del.statusLabel),
+      del.delegatePhone ? detailRow('代取人电话', del.delegatePhone) : null,
+      del.handoverCode ? highlightRow('4 位当面交接核验码', del.handoverCode) : null,
+      del.actualLocation ? highlightRow('实际放置位置', del.actualLocation, true) : detailRow('约定放置地点', del.targetLocation),
+      del.deliveryNote ? detailRow('代取人留言', del.deliveryNote) : null,
+      del.deliveredAt ? detailRow('送达时间', fullDate(del.deliveredAt)) : null,
+      del.hasPhoto ? buildAuthedProofPhotoBox(del) : null,
+      formField({ label: '签收留言（选填）', input: noteIn }),
+      el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
+        el('span', { style: { fontSize: '12px', color: '#4B5563' }, text: '按照片位置未找到或包裹破损？' }),
+        el('button', {
+          type: 'button',
+          className: 'preset-link',
+          style: { color: '#9B1C1C' },
+          text: '反馈交接异常 →',
+          onClick: () => openReportDisputeDialog(p),
+        })
+      ),
+    ];
+    openModal({
+      title: '查验凭证并确认收货',
+      primaryText: '确认已收到包裹',
+      cancelText: '取消',
+      wide: true,
+      primaryAccent: true,
+      bodyNodes: nodes,
+      onSubmit({ setError, close }) {
+        const confirmNote = noteIn.value.trim();
+        if (confirmNote.length > 160) { setError('签收留言不能超过 160 个字符', noteIn); return false; }
+        close();
+        runMutation('正在确认收货…', () => api('api/delegations/confirm', {
+          method: 'POST',
+          body: { parcelId: p.id, confirmNote },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openReportDisputeDialog(p) {
+    const del = activeDelegationOf(p.id);
+    if (!del || !['PICKED', 'DELIVERED'].includes(del.status)) {
+      showMessage('操作提示', '当前包裹状态不可发起交接异常申诉。');
+      return;
+    }
+    const reasonIn = el('textarea', { id: 'dspReason', rows: 3, className: 'text-input', style: { height: 'auto' }, placeholder: '请至少填写 4 个字的具体异常情况（如：按照片位置去找没有发现包裹）' });
+    const chips = el('div', { className: 'quick-chips-row' },
+      ['按照片位置未找到包裹', '外包装明显破损', '放错楼栋或寝室', '代取后久未交付'].map((tag) => el('button', {
+        type: 'button',
+        className: 'quick-chip',
+        text: tag,
+        onClick: () => { reasonIn.value = `${tag}，请求驿站协助核查。`; reasonIn.focus(); },
+      }))
+    );
+    openModal({
+      title: '反馈代取交接异常',
+      primaryText: '提交异常申诉',
+      cancelText: '取消',
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('运单号 / 代取人', `${p.tracking} · ${whoOf(del.delegateId)}`),
+        del.actualLocation ? detailRow('申报放置位置', del.actualLocation) : null,
+        formField({ label: '异常情况说明', input: reasonIn, required: true }),
+        chips,
+        el('div', { className: 'form-tip', text: '提交后将冻结本次交接单并标记为「交接异常」，通知代取人并推送至驿站工作台核查仲裁。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const reason = reasonIn.value.trim();
+        if (reason.length < 4 || reason.length > 200) { setError('请填写 4 至 200 字的具体异常说明', reasonIn); return false; }
+        close();
+        runMutation('正在提交异常申诉…', () => api('api/delegations/dispute', {
+          method: 'POST',
+          body: { parcelId: p.id, reason },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function triggerRemindHandover(p) {
+    runMutation('正在发送交接提醒…', () => api('api/delegations/remind', {
+      method: 'POST',
+      body: { parcelId: p.id },
+    }));
+  }
+
+  function openResolveDisputeDialog(p) {
+    const del = activeDelegationOf(p.id);
+    if (!del || del.status !== 'DISPUTED') {
+      showMessage('操作提示', '该包裹当前没有待仲裁的交接异常申诉。');
+      return;
+    }
+    const resIn = el('textarea', { id: 'resNote', rows: 3, className: 'text-input', style: { height: 'auto' }, placeholder: '录入站方调取监控/核对照片后的仲裁处理结论（4–200 字）' });
+    openModal({
+      title: '处理代取交接异常（站方仲裁）',
+      primaryText: '确认结案',
+      cancelText: '取消',
+      wide: true,
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('运单号', p.tracking),
+        detailRow('收件人 / 电话', `${whoOf(del.ownerId)}${del.ownerPhone ? ` · ${del.ownerPhone}` : ''}`),
+        detailRow('代取人 / 电话', `${whoOf(del.delegateId)}${del.delegatePhone ? ` · ${del.delegatePhone}` : ''}`),
+        detailRow('约定 / 实际位置', `${del.targetLocation || '—'}  →  ${del.actualLocation || '未提交'}`),
+        el('div', { className: 'dispute-banner', text: `收件人申诉原因（${fullDate(del.disputedAt)}）：${del.disputeReason}` }),
+        del.hasPhoto ? buildAuthedProofPhotoBox(del) : null,
+        formField({ label: '站方处理结论', input: resIn, required: true }),
+        el('div', { className: 'form-tip', text: '结案后异常状态将关闭，处理结论将通过站内通知同步送达收件人与代取人并永久归档日志。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const resolutionNote = resIn.value.trim();
+        if (resolutionNote.length < 4 || resolutionNote.length > 200) { setError('请填写 4 至 200 字的处理结论', resIn); return false; }
+        close();
+        runMutation('正在仲裁结案…', () => api('api/delegations/resolve', {
+          method: 'POST',
+          body: { parcelId: p.id, resolutionNote },
         }));
         return false;
       },
@@ -2580,14 +3269,27 @@
       showMessage('操作提示', '该包裹已出库。');
       return;
     }
+    const existing = activeDelegationOf(p.id);
     const dlId = 'dlgStudentList';
     const studentIn = el('input', { id: 'dlgStudent', type: 'text', list: dlId, className: 'text-input', placeholder: '输入代取同学学号或姓名（如 20250002）' });
+    const modeSel = buildDeliveryModeSelect('dlgMode', existing ? existing.deliveryMode : 'DROP_OFF');
+    const locIn = el('input', { id: 'dlgTargetLoc', type: 'text', className: 'text-input', value: existing ? (existing.targetLocation || '') : '', placeholder: '如：菊园 3 号楼 412 门口鞋柜上' });
+    const noteIn = el('input', { id: 'dlgOwnerNote', type: 'text', className: 'text-input', value: existing ? (existing.ownerNote || '') : '', placeholder: '如：易碎轻放 / 放好拍张照告诉我（选填）' });
+    const feeIn = el('input', { id: 'dlgFeeNote', type: 'text', className: 'text-input', value: existing ? (existing.feeNote || '') : '', placeholder: '如：今日 20:00 前 / 如有超期费我事后结清（选填）' });
+    const shareChk = el('input', { type: 'checkbox', checked: !existing || Boolean(existing.sharePhone) });
+
     const nodes = [detailRow('运单号', p.tracking)];
     if (p.delegateId) nodes.push(detailRow('原代取人', whoOf(p.delegateId)));
     nodes.push(
       formField({ label: '代取同学（学号或姓名）', input: studentIn, required: true }),
       buildStudentDatalist(dlId, state.snapshot.actor.id),
-      el('div', { className: 'form-tip', text: '请在下一步核对姓名。代取人将收到包含取件码的站内通知，变更委托时原取件码失效。' })
+      formField({ label: '期望交付方式', input: modeSel }),
+      formField({ label: '约定放置/送达地点', input: locIn, required: true }),
+      buildQuickLocationChips(locIn),
+      formField({ label: '交付备注（选填）', input: noteIn }),
+      formField({ label: '费用/时间约定（选填）', input: feeIn }),
+      el('label', { className: 'checkbox-row' }, shareChk, el('span', { text: '仅在本次有效代取期间向代取人显示我的联系电话' })),
+      el('div', { className: 'form-tip', text: '安全机制：发出邀请后须待受托人在「代取任务」确认接单才会解锁 6 位取件码；取件后对方须拍照上传放置位置供您签收。' })
     );
 
     openModal({
@@ -2597,33 +3299,47 @@
       bodyNodes: nodes,
       onSubmit({ setError, close }) {
         const target = resolveActiveStudent(studentIn.value);
+        const deliveryMode = modeSel.value;
+        const targetLocation = locIn.value.trim();
+        const ownerNote = noteIn.value.trim();
+        const feeNote = feeIn.value.trim();
+        const sharePhone = shareChk.checked;
         if (!target || target.id.toLowerCase() === state.snapshot.actor.id.toLowerCase()) {
           setError('请填写另一名已启用学生的学号或唯一姓名', studentIn); return false;
         }
         if (p.delegateId && target.id.toLowerCase() === p.delegateId.toLowerCase()) {
           setError('该同学已是当前代取人，请核对学号', studentIn); return false;
         }
+        if (!targetLocation || targetLocation.length > 120) {
+          setError('请填写约定放置/送达地点（1 至 120 个字符）', locIn); return false;
+        }
+        if (ownerNote.length > 200) { setError('交付备注不能超过 200 个字符', noteIn); return false; }
+        if (feeNote.length > 80) { setError('费用与时间约定不能超过 80 个字符', feeIn); return false; }
         close();
-        // Step 2: confirm target student's name (matches StationDialogs.java:364)
+        const modeText = deliveryMode === 'FACE_TO_FACE' ? '当面交接（4 位交接码 / 确认）' : '放至指定地点（需拍照留证）';
         openModal({
           title: '核对代取人',
           primaryText: '确认委托',
           cancelText: '取消',
+          primaryAccent: true,
           bodyNodes: [
             detailRow('运单号', p.tracking),
             highlightRow('授权给', whoOf(target.id), true),
+            detailRow('交付方式', modeText),
+            detailRow('约定放置地点', targetLocation),
+            ownerNote ? detailRow('交付备注', ownerNote) : null,
             el('div', {
               className: 'form-tip',
               text: p.delegateId
-                ? '确认后，原取件码失效。新代取人将收到新的取件码。'
-                : '确认后，代取人将收到取件码。',
+                ? '确认后原取件码立即失效，并向新受托人发出代取邀请，待对方确认接单后生效。'
+                : '确认后将向对方发出代取邀请（暂不泄露取件码），待对方点击确认接单后自动下发取件码。',
             }),
           ],
           onSubmit({ close: closeReview }) {
             closeReview();
             runMutation('正在提交…', () => api('api/parcels/delegate', {
               method: 'POST',
-              body: { parcelId: p.id, delegateId: target.id },
+              body: { parcelId: p.id, delegateId: target.id, deliveryMode, targetLocation, ownerNote, feeNote, sharePhone },
             }));
             return false;
           },

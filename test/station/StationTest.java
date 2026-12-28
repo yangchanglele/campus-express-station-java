@@ -38,6 +38,7 @@ public final class StationTest {
         test.emailReminders();
         test.emailAuthAndRegistration();
         test.roleWorkflowUpgrades();
+        test.delegationHandoverSecurity();
         System.out.println("PASS  全部通过，共 " + test.checks + " 项断言（H2 内存数据库）");
     }
 
@@ -272,10 +273,16 @@ public final class StationTest {
         reject("无委托不可代取", () -> service.checkout(staff, "T01", p.code(), B, 0));
         service.delegate(owner, p.id(), B);
         Parcel first = find("T01");
-        check(B.equals(first.delegateId()) && service.load(helper).parcels().size() == 1, "委托后代取人可见该包裹");
+        check(B.equals(first.delegateId()) && service.load(helper).parcels().size() == 1
+                && service.load(helper).parcels().get(0).code().isEmpty(),
+                "委托后代取人可见该包裹但接单前服务端严格隐藏 6 位取件码");
+        reject("受托人未确认接单前禁止柜台代取核销", () -> service.checkout(staff, "T01", first.code(), B, 0));
         reject("不可重复委托同一人", () -> service.delegate(owner, p.id(), B));
-        check(service.load(helper).notices().stream().anyMatch(n -> n.body().contains(first.code())) &&
-                service.load(other).notices().isEmpty(), "代取通知仅发送给有关学生");
+        service.acceptDelegation(helper, p.id(), "马上帮你去取");
+        check(service.load(helper).parcels().get(0).code().equals(first.code())
+                && service.load(helper).notices().stream().anyMatch(n -> n.body().contains(first.code()))
+                && service.load(other).notices().isEmpty(),
+                "受托人确认接单后解锁取件码且通知仅发送给有关学生");
         reject("代取任务未结束不可停用学生", () -> service.saveStudent(admin, student(B,"小陈",false), "", false));
         service.delegate(owner, p.id(), null);
         Parcel revoked = find("T01");
@@ -288,6 +295,7 @@ public final class StationTest {
         Parcel current = find("T01");
         check(C.equals(current.delegateId()) && !revoked.code().equals(current.code()) &&
                 service.load(helper).parcels().isEmpty(), "改派后只有新代取人可见任务");
+        service.acceptDelegation(other, p.id(), "收到，帮你代取");
         reject("学生不可自行办理出库", () -> service.checkout(other, "T01", current.code(), C, 0));
         service.saveKind(admin, new Kind("TEST","测试冷藏件",72,500,true), false);
         // 入库已过去 27 小时，原免费期 2 小时，超时 25 小时，应计 2 × 125 分。
@@ -303,6 +311,9 @@ public final class StationTest {
                 done.fee(all().now().plusDays(1)) == 250, "代取出库记录实际取件人与最终金额，停止累计");
         check(all().events().stream().anyMatch(e -> e.actorId().equals(staff.id()) && e.action().equals("代取出库")
                 && e.detail().contains("T01") && e.detail().contains(C)), "操作日志可追溯经办人、运单与实际取件人");
+        reject("代取出库后尚未完成交接签收前禁止停用代取人账号",
+                () -> service.saveStudent(admin, student(C,"小周",false), "", false));
+        service.confirmDelegationReceipt(owner, p.id(), "已拿到");
         reject("已出库不可重复出库", () -> service.checkout(staff, "T01", late.code(), C, 250));
         reject("已出库不可更改委托", () -> service.delegate(owner, p.id(), B));
         reject("历史运单号不可重用", () -> service.receive(staff, "T01", C, "TEST"));
@@ -772,5 +783,145 @@ public final class StationTest {
             reject("学生无权发布全站公告或定向通知",
                     () -> svc.publishNotice(stuA, "ALL", "测试越权发公告"));
         }
+    }
+
+    /** 验证代取安全与“最后一公里”交接留证全闭环：两阶段接单、地点变更、拍照魔数与 RBAC、4 位码直签、异常仲裁、v2->v3 迁移。 */
+    private void delegationHandoverSecurity() throws Exception {
+        try (StationService svc = new StationService(db)) {
+            User adm = svc.login("admin", "Admin123");
+            User stf = svc.login("staff", "Staff123");
+            User stuA = svc.login(A, TEST_PASSWORD);
+            User stuB = svc.login(B, TEST_PASSWORD);
+            User stuD = svc.login("20250004", "Student123"); // 无关第三人
+
+            // 1. 放置指定地点 + 拍照留证 + 收件人看图确认闭环
+            Parcel p1 = svc.receive(stf, "DELIV-PHOTO-01", A, "NORMAL");
+            svc.delegate(stuA, p1.id(), B, "DROP_OFF", "菊园 3 号楼 412 门口", "易碎轻放", "超期费事后结清", true);
+
+            Snapshot bPending = svc.load(stuB);
+            Delegation dPending = bPending.delegations().stream().filter(d -> d.parcelId() == p1.id()).findFirst().orElseThrow();
+            Parcel bParcelPending = bPending.parcels().stream().filter(p -> p.id() == p1.id()).findFirst().orElseThrow();
+            check(dPending.isPendingAccept() && bParcelPending.code().isEmpty() && "13911112222".equals(dPending.ownerPhone()),
+                    "待接单状态下受托人可见约定放置地点与授权手机号，但服务端严格屏蔽 6 位取件码");
+
+            // 移库时未接单代取人通知不泄露取件码
+            String freeSlot = svc.load(stf).slots().stream()
+                    .filter(s -> s.active() && "NORMAL".equals(s.kindId()) && !s.id().equals(p1.slotId())
+                            && svc.load(stf).parcels().stream().noneMatch(x -> x.waiting() && s.id().equals(x.slotId())))
+                    .findFirst().orElseThrow().id();
+            svc.relocateParcel(stf, p1.id(), freeSlot, "测试防泄码移库");
+            check(svc.load(stuB).notices().stream().noneMatch(n -> n.body().contains(p1.code())),
+                    "未接单状态下移库换位通知不向受托人泄露 6 位取件码");
+
+            // 受托人接单 + 收件人实时修改放置地点 + 柜台代取出库
+            svc.acceptDelegation(stuB, p1.id(), "好的，下课 18 点帮你拿");
+            svc.updateDelegationInstruction(stuA, p1.id(), "DROP_OFF", "菊园 3 号楼 1 层宿管台左侧", "临时去图书馆，放宿管台", "免费期", true);
+            Parcel liveP1 = svc.lookupWaitingParcel(stf, "DELIV-PHOTO-01");
+            svc.checkout(stf, "DELIV-PHOTO-01", liveP1.code(), B, 0);
+
+            Delegation ownerPicked = svc.load(stuA).delegations().stream().filter(d -> d.parcelId() == p1.id()).findFirst().orElseThrow();
+            Delegation delPicked = svc.load(stuB).delegations().stream().filter(d -> d.parcelId() == p1.id()).findFirst().orElseThrow();
+            check(ownerPicked.isPicked() && ownerPicked.handoverCode().matches("[0-9]{4}") && delPicked.handoverCode().isEmpty(),
+                    "代取出库后进入 PICKED 状态，生成 4 位当面交接码仅对收件人可见、对代取人严格隐藏");
+
+            // 拍照留证安全校验：放置指定地点禁空照片、魔数防伪、512KB 上限
+            reject("放至指定地点未上传照片被拒绝",
+                    () -> svc.submitDelegationDelivery(stuB, p1.id(), "DROP_OFF", "宿管台左侧", "已放好", "", null));
+            reject("伪造 HTML/脚本字节冒充现场照片被魔数校验拒绝",
+                    () -> svc.submitDelegationDelivery(stuB, p1.id(), "DROP_OFF", "宿管台左侧", "已放好", "",
+                            "<html><script>alert(1)</script></html>".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            byte[] oversized = new byte[StationService.MAX_PROOF_PHOTO_BYTES + 16];
+            oversized[0] = (byte) 0xFF; oversized[1] = (byte) 0xD8; oversized[2] = (byte) 0xFF;
+            reject("超过 512 KB 的现场照片被大小限制拒绝",
+                    () -> svc.submitDelegationDelivery(stuB, p1.id(), "DROP_OFF", "宿管台左侧", "已放好", "", oversized));
+
+            // 构造真实 1x1 PNG 照片上传并验证 SHA-256 与 RBAC 权限隔离
+            byte[] validPng = tinyValidPng();
+            Delegation delivered = svc.submitDelegationDelivery(stuB, p1.id(), "DROP_OFF",
+                    "菊园 3 号楼 1 层宿管台左侧第二格", "已套防尘袋并拍照留证", "", validPng);
+            check(delivered.isDelivered() && delivered.hasPhoto() && "image/png".equals(delivered.proofMime())
+                    && delivered.proofSha256().length() == 64,
+                    "真实 PNG 现场照片上传成功，生成 64 位 SHA-256 存证指纹并流转至待确认状态");
+
+            ProofPhoto ownerView = svc.loadDelegationPhoto(stuA, delivered.id());
+            ProofPhoto staffView = svc.loadDelegationPhoto(stf, delivered.id());
+            check(Arrays.equals(validPng, ownerView.bytes()) && Arrays.equals(validPng, staffView.bytes()),
+                    "收件人与站方均可完整拉取原始送达照片存证");
+            reject("无关第三名学生禁止越权读取他人送达凭证照片",
+                    () -> svc.loadDelegationPhoto(stuD, delivered.id()));
+
+            String remindTip = svc.remindDelegationHandover(stuB, p1.id());
+            check(remindTip.contains(A), "代取人可向收件人发送看图确认提醒");
+
+            // 收件人确认收货完结闭环，结束后自动脱敏电话
+            svc.confirmDelegationReceipt(stuA, p1.id(), "已拿到，完好无损，谢谢！");
+            Delegation confirmed = svc.load(stuB).delegations().stream().filter(d -> d.parcelId() == p1.id()).findFirst().orElseThrow();
+            check(confirmed.isConfirmed() && !confirmed.isActive() && confirmed.ownerPhone().isEmpty(),
+                    "收件人确认收货后完结代取闭环并自动回收受托人查看手机号权限");
+
+            // 2. 当面交接 4 位码一步直签闭环
+            Parcel p2 = svc.receive(stf, "DELIV-FACE-02", A, "NORMAL");
+            svc.delegate(stuA, p2.id(), B, "FACE_TO_FACE", "南核心教学楼 1 楼大厅", "下课当面拿", "", false);
+            svc.acceptDelegation(stuB, p2.id(), "OK");
+            svc.checkout(stf, "DELIV-FACE-02", svc.lookupWaitingParcel(stf, "DELIV-FACE-02").code(), B, 0);
+            String realCode = svc.load(stuA).delegations().stream().filter(d -> d.parcelId() == p2.id()).findFirst().orElseThrow().handoverCode();
+            String wrongCode = "0000".equals(realCode) ? "9999" : "0000";
+            reject("当面交接输入错误 4 位交接码被拒绝",
+                    () -> svc.submitDelegationDelivery(stuB, p2.id(), "FACE_TO_FACE", "大厅", "当面交接", wrongCode, null));
+            Delegation faceDone = svc.submitDelegationDelivery(stuB, p2.id(), "FACE_TO_FACE", "南核心 1 楼大厅", "当面递交", realCode, null);
+            check(faceDone.isConfirmed() && !faceDone.isActive(),
+                    "输入收件人正确 4 位当面交接码后一步自动签收结单");
+
+            // 3. 交接异常申诉与站方仲裁结案闭环
+            Parcel p3 = svc.receive(stf, "DELIV-DISP-03", A, "NORMAL");
+            svc.delegate(stuA, p3.id(), B, "DROP_OFF", "菊园 3 号楼 412 门口", "", "", true);
+            svc.acceptDelegation(stuB, p3.id(), "好");
+            svc.checkout(stf, "DELIV-DISP-03", svc.lookupWaitingParcel(stf, "DELIV-DISP-03").code(), B, 0);
+            svc.submitDelegationDelivery(stuB, p3.id(), "DROP_OFF", "菊园 3 号楼 412 门口", "已放", "", validPng);
+            svc.reportDelegationDispute(stuA, p3.id(), "按照片去 412 门口未找到快递，请求驿站协助调监控核查");
+            Delegation disputed = svc.load(stf).delegations().stream().filter(d -> d.parcelId() == p3.id()).findFirst().orElseThrow();
+            check(disputed.isDisputed() && disputed.isActive(), "收件人申诉后交接单进入 DISPUTED 异常待仲裁状态");
+            reject("学生无权自行仲裁代取异常申诉",
+                    () -> svc.resolveDelegationDispute(stuB, p3.id(), "越权结案测试"));
+            svc.resolveDelegationDispute(stf, p3.id(), "已调取楼道监控并联系宿管找回，双方确认包裹完好归还");
+            Delegation resolved = svc.load(adm).delegations().stream().filter(d -> d.parcelId() == p3.id()).findFirst().orElseThrow();
+            check(resolved.isResolved() && !resolved.isActive() && stf.id().equals(resolved.resolvedBy()),
+                    "站员介入核查并录入仲裁结论后正式结案并双向通知");
+
+            // 4. revision=2 历史在库已委托数据平滑升级至 revision=3 验证
+            Db v2Db = new Db("jdbc:h2:mem:legacy_v2;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+            try (Connection c = v2Db.open(); Statement st = c.createStatement()) {
+                st.execute("CREATE TABLE station_lock(id INT PRIMARY KEY, revision INT NOT NULL)");
+                st.execute("CREATE TABLE users(id VARCHAR(32) PRIMARY KEY, name VARCHAR(40) NOT NULL, role VARCHAR(12) NOT NULL, phone VARCHAR(20) NOT NULL, email VARCHAR(120) NOT NULL DEFAULT '', active BOOLEAN NOT NULL, pwd VARCHAR(160) NOT NULL)");
+                st.execute("CREATE TABLE kinds(id VARCHAR(20) PRIMARY KEY, name VARCHAR(30) NOT NULL UNIQUE, free_hours INT NOT NULL, daily_cents INT NOT NULL, active BOOLEAN NOT NULL)");
+                st.execute("CREATE TABLE slots(id VARCHAR(24) PRIMARY KEY, zone VARCHAR(20) NOT NULL, kind_id VARCHAR(20) NOT NULL, active BOOLEAN NOT NULL)");
+                st.execute("CREATE TABLE parcels(id BIGINT AUTO_INCREMENT PRIMARY KEY, tracking VARCHAR(40) NOT NULL UNIQUE, student_id VARCHAR(32) NOT NULL, kind_id VARCHAR(20) NOT NULL, slot_id VARCHAR(24) NOT NULL, code VARCHAR(12) NOT NULL, arrived DATETIME NOT NULL, free_hours INT NOT NULL, daily_cents INT NOT NULL, delegate_id VARCHAR(32), picked DATETIME, picker_id VARCHAR(32), paid_cents INT NOT NULL DEFAULT 0, live_slot VARCHAR(24) UNIQUE, live_code VARCHAR(12) UNIQUE)");
+                st.execute("CREATE TABLE notices(id BIGINT AUTO_INCREMENT PRIMARY KEY, student_id VARCHAR(32) NOT NULL, body VARCHAR(255) NOT NULL, created DATETIME NOT NULL)");
+                st.execute("CREATE TABLE events(id BIGINT AUTO_INCREMENT PRIMARY KEY, actor_id VARCHAR(32) NOT NULL, action VARCHAR(30) NOT NULL, detail VARCHAR(255) NOT NULL, created DATETIME NOT NULL)");
+                st.execute("CREATE TABLE email_reminders(id BIGINT AUTO_INCREMENT PRIMARY KEY, parcel_id BIGINT NOT NULL, tracking VARCHAR(40) NOT NULL, student_id VARCHAR(32) NOT NULL, recipient_email VARCHAR(120) NOT NULL, stage VARCHAR(16) NOT NULL, status VARCHAR(24) NOT NULL, detail VARCHAR(255) NOT NULL, sent_at DATETIME NOT NULL, dedupe_key VARCHAR(64) UNIQUE)");
+                st.execute("INSERT INTO station_lock(id, revision) VALUES(1, 2)");
+                st.execute("INSERT INTO users(id,name,role,phone,email,active,pwd) VALUES('admin','管理员','ADMIN','','',TRUE,'" + Passwords.hash("Admin123") + "')");
+                st.execute("INSERT INTO users(id,name,role,phone,email,active,pwd) VALUES('s1','甲','STUDENT','','',TRUE,'" + Passwords.hash("Student123") + "')");
+                st.execute("INSERT INTO users(id,name,role,phone,email,active,pwd) VALUES('s2','乙','STUDENT','','',TRUE,'" + Passwords.hash("Student123") + "')");
+                st.execute("INSERT INTO kinds(id,name,free_hours,daily_cents,active) VALUES('NORMAL','普通件',48,100,TRUE)");
+                st.execute("INSERT INTO slots(id,zone,kind_id,active) VALUES('A-01','A 区','NORMAL',TRUE)");
+                st.execute("INSERT INTO parcels(tracking,student_id,kind_id,slot_id,code,arrived,free_hours,daily_cents,delegate_id,live_slot,live_code) VALUES('MIG-01','s1','NORMAL','A-01','654321',CURRENT_TIMESTAMP,48,100,'s2','A-01','654321')");
+            }
+            Bootstrap.initialize(v2Db, false);
+            try (StationService v3Svc = new StationService(v2Db)) {
+                User ma = v3Svc.login("admin", "Admin123");
+                Snapshot ms = v3Svc.load(ma);
+                check(ms.delegations().size() == 1 && ms.delegations().get(0).isAccepted()
+                        && "MIG-01".equals(ms.delegations().get(0).tracking()),
+                        "revision=2 库启动时自动无损升级至 revision=3 并回填已有在库委托为 ACCEPTED");
+            }
+        }
+    }
+
+    private static byte[] tinyValidPng() throws Exception {
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "png", out);
+        return out.toByteArray();
     }
 }

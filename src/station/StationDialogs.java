@@ -1,12 +1,18 @@
 package station;
 
 import station.Models.*;
+import javax.imageio.ImageIO;
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.*;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -360,11 +366,18 @@ final class StationDialogs {
     }
 
     void parcel(Parcel p) {
-        Form f = new Form();
+        Delegation del = frame.latestDelegation(p.id());
+        Form f = new Form(del != null ? 540 : 460);
         f.label("运单号", p.tracking());
         f.label("收件人", frame.who(p.studentId()));
         f.label("类型及货位", frame.kind(p.kindId()) + "   /   " + p.slotId());
-        if (frame.student() && p.waiting()) f.number("有效取件码", p.code());
+        if (frame.student() && p.waiting()) {
+            if (p.code() == null || p.code().isEmpty()) {
+                f.label("取件码状态", "受托人确认接单后自动解锁");
+            } else {
+                f.number("有效取件码", p.code());
+            }
+        }
         f.label("代取人", frame.who(p.delegateId()));
         f.label("入库时间", date(p.arrived()));
         f.label("免费截止", date(p.deadline()));
@@ -374,8 +387,158 @@ final class StationDialogs {
             f.label("出库时间", date(p.picked()));
         }
         f.number(p.waiting() ? "预估费用" : "实收费用", yuan(frame.fee(p)));
+
+        if (del != null) {
+            appendDelegationSection(f, del);
+        }
         if (p.waiting()) f.tip("从免费截止时间起，每满或不足 24 小时计 1 天。金额以实际出库时核算为准。");
         f.showInfo("包裹详情");
+    }
+
+    /** 在详情/签收/仲裁弹窗中渲染结构化代取交接链路与现场照片存证。 */
+    private void appendDelegationSection(Form f, Delegation d) {
+        f.line(columnTag("代取安全交接链路 · " + d.statusLabel()), 10, 4);
+        f.label("交付方式", d.deliveryModeLabel());
+        if (!d.targetLocation().isEmpty()) f.label("约定放置地点", d.targetLocation());
+        if (!d.ownerNote().isEmpty()) f.label("收件人备注", d.ownerNote());
+        if (!d.feeNote().isEmpty()) f.label("费用/时间约定", d.feeNote());
+        if (!d.ownerPhone().isEmpty()) f.label("收件人电话", d.ownerPhone());
+        if (!d.delegatePhone().isEmpty()) f.label("代取人电话", d.delegatePhone());
+        if (!d.delegateReply().isEmpty()) f.label("受托人留言", d.delegateReply());
+        if (!d.handoverCode().isEmpty() && d.isActive()) {
+            f.number("4 位当面交接核验码", d.handoverCode());
+        }
+        if (!d.actualLocation().isEmpty()) f.highlight("实际放置位置", value(d.actualLocation(), f.width - 120));
+        if (!d.deliveryNote().isEmpty()) f.label("送达说明", d.deliveryNote());
+        f.label("发起 / 接单", date(d.createdAt()) + "  /  " + date(d.acceptedAt()));
+        if (d.pickedAt() != null || d.deliveredAt() != null) {
+            f.label("代取出库 / 送达", date(d.pickedAt()) + "  /  " + date(d.deliveredAt()));
+        }
+        if (d.confirmedAt() != null) {
+            f.label("收件人签收时间", date(d.confirmedAt()));
+            if (!d.confirmNote().isEmpty()) f.label("签收留言", d.confirmNote());
+        }
+        if (d.hasPhoto()) {
+            f.line(buildAsyncPhotoBox(d), 8, 4);
+        }
+        if (!d.disputeReason().isEmpty()) {
+            f.label("异常申诉时间", date(d.disputedAt()));
+            f.label("异常申诉说明", d.disputeReason());
+        }
+        if (d.resolvedAt() != null) {
+            f.label("仲裁经办 / 时间", frame.who(d.resolvedBy()) + " · " + date(d.resolvedAt()));
+            f.label("驿站仲裁结论", d.resolutionNote());
+        }
+    }
+
+    /** 异步加载并展示代取现场送达照片缩略图（点击可查看原尺寸大图与 SHA-256 存证指纹）。 */
+    private JPanel buildAsyncPhotoBox(Delegation d) {
+        JPanel box = new JPanel(new BorderLayout(0, 6));
+        box.setBackground(SURFACE_SUBTLE);
+        box.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Color.BLACK, 1), gap(8, 10, 8, 10)));
+        String shortSha = d.proofSha256().length() > 16 ? d.proofSha256().substring(0, 16) + "…" : d.proofSha256();
+        String sizeKb = String.format(java.util.Locale.ROOT, "%.1f KB", d.proofSize() / 1024.0);
+        JLabel head = text("现场放置照片存证（" + sizeKb + " · SHA256: " + shortSha + "）", 12f, true, INK);
+        JLabel imgLbl = new JLabel("正在加载现场照片…", SwingConstants.CENTER);
+        imgLbl.setFont(font(12.5f, false));
+        imgLbl.setForeground(INK);
+        imgLbl.setPreferredSize(new Dimension(360, 190));
+        imgLbl.setBorder(BorderFactory.createLineBorder(RULE, 1));
+        imgLbl.setOpaque(true);
+        imgLbl.setBackground(WHITE);
+        box.add(head, BorderLayout.NORTH);
+        box.add(imgLbl, BorderLayout.CENTER);
+
+        new SwingWorker<BufferedImage, Void>() {
+            @Override protected BufferedImage doInBackground() throws Exception {
+                ProofPhoto p = frame.service.loadDelegationPhoto(frame.actor, d.id());
+                return ImageIO.read(new ByteArrayInputStream(p.bytes()));
+            }
+            @Override protected void done() {
+                try {
+                    BufferedImage full = get();
+                    if (full == null) { imgLbl.setText("照片解码失败"); return; }
+                    BufferedImage thumb = fitImage(full, 360, 190);
+                    imgLbl.setText("");
+                    imgLbl.setIcon(new ImageIcon(thumb));
+                    imgLbl.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                    imgLbl.setToolTipText("点击查看高清原图");
+                    imgLbl.addMouseListener(new java.awt.event.MouseAdapter() {
+                        @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                            showFullImagePreview(full, "送达现场照片 · " + d.tracking() + " · " + d.actualLocation());
+                        }
+                    });
+                } catch (Exception ex) {
+                    Throwable cause = ex instanceof java.util.concurrent.ExecutionException && ex.getCause() != null ? ex.getCause() : ex;
+                    imgLbl.setText("照片加载失败：" + (cause.getMessage() == null ? "请重试" : cause.getMessage()));
+                }
+            }
+        }.execute();
+        return box;
+    }
+
+    private static BufferedImage fitImage(BufferedImage src, int maxW, int maxH) {
+        double scale = Math.min(1.0, Math.min((double) maxW / src.getWidth(), (double) maxH / src.getHeight()));
+        int w = Math.max(1, (int) Math.round(src.getWidth() * scale));
+        int h = Math.max(1, (int) Math.round(src.getHeight() * scale));
+        return scaleUltraHD("proof_" + src.hashCode(), src, w, h);
+    }
+
+    private void showFullImagePreview(BufferedImage img, String title) {
+        BufferedImage display = fitImage(img, 860, 620);
+        JLabel view = new JLabel(new ImageIcon(display));
+        view.setBorder(BorderFactory.createLineBorder(Color.BLACK, 1));
+        JOptionPane pane = new JOptionPane(view, JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION);
+        pane.setBackground(WHITE);
+        pane.setOptions(new Object[]{"关闭"});
+        frame.present.accept(title, pane);
+    }
+
+    /** 将本地图片缩放压缩为清晰 JPEG 字节数组（≤ 1280px，满足 512 KB 存证上限）。 */
+    private static byte[] compressPhotoFile(File file) throws Exception {
+        BufferedImage src = ImageIO.read(file);
+        if (src == null) throw new IllegalArgumentException("所选文件不是有效的图片格式（支持 JPG / PNG / BMP）");
+        int maxEdge = 1280;
+        double scale = Math.min(1.0, (double) maxEdge / Math.max(src.getWidth(), src.getHeight()));
+        int tw = Math.max(1, (int) Math.round(src.getWidth() * scale));
+        int th = Math.max(1, (int) Math.round(src.getHeight() * scale));
+        BufferedImage rgb = new BufferedImage(tw, th, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = rgb.createGraphics();
+        try {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, tw, th);
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g.drawImage(src, 0, 0, tw, th, null);
+        } finally {
+            g.dispose();
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(rgb, "jpg", out);
+        byte[] bytes = out.toByteArray();
+        if (bytes.length > StationService.MAX_PROOF_PHOTO_BYTES) {
+            // 二次温和降采样至 800px，确保大像素照片稳定落入 512 KB 内
+            double scale2 = Math.min(1.0, 800.0 / Math.max(tw, th));
+            int w2 = Math.max(1, (int) Math.round(tw * scale2));
+            int h2 = Math.max(1, (int) Math.round(th * scale2));
+            BufferedImage rgb2 = new BufferedImage(w2, h2, BufferedImage.TYPE_INT_RGB);
+            Graphics2D g2 = rgb2.createGraphics();
+            try {
+                g2.setColor(Color.WHITE);
+                g2.fillRect(0, 0, w2, h2);
+                g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                g2.drawImage(rgb, 0, 0, w2, h2, null);
+            } finally {
+                g2.dispose();
+            }
+            out.reset();
+            ImageIO.write(rgb2, "jpg", out);
+            bytes = out.toByteArray();
+        }
+        if (bytes.length > StationService.MAX_PROOF_PHOTO_BYTES) {
+            throw new IllegalArgumentException("压缩后照片仍超过 512 KB，请选择分辨率更低的照片");
+        }
+        return bytes;
     }
 
     void password() {
@@ -498,18 +661,31 @@ final class StationDialogs {
                 frame::warn);
     }
 
-    /** 学生专属电子取件凭证卡：大字号展示货位号、6 位取件码与一键复制文本。 */
+    /** 学生专属电子取件凭证卡：大字号展示货位号、6 位取件码、代取约定地点与一键复制文本。 */
     void pickupVoucher(Parcel p) {
         if (!waiting(p)) return;
-        Form f = new Form(460);
+        if (p.code() == null || p.code().isEmpty()) {
+            frame.warn("该代取委托尚未确认接单，请先点击「接受委托」解锁 6 位取件码。");
+            return;
+        }
+        Delegation del = frame.activeDelegation(p.id());
+        Form f = new Form(480);
         f.label("运单号", p.tracking());
         f.label("收件人", frame.who(p.studentId()));
         if (p.delegateId() != null) f.label("当前代取人", frame.who(p.delegateId()));
+        if (del != null) {
+            f.label("委托状态", del.statusLabel());
+            if (!del.targetLocation().isEmpty()) f.label("约定放置地点", del.targetLocation());
+            if (!del.ownerNote().isEmpty()) f.label("收件人备注", del.ownerNote());
+            if (!del.ownerPhone().isEmpty() && !frame.actor.id().equals(del.ownerId())) f.label("收件人电话", del.ownerPhone());
+            if (!del.delegatePhone().isEmpty() && frame.actor.id().equals(del.ownerId())) f.label("代取人电话", del.delegatePhone());
+        }
         f.line(yellowHighlight("货位 " + p.slotId() + "  ·  取件码", p.code(), true), 8, 4);
         f.label("免费截止", date(p.deadline()));
         f.label("当前预估费用", yuan(frame.fee(p)) + "（" + p.statusLabel(frame.data.now()) + "）");
         String copyText = "【郑州大学校园快递驿站取件凭证】运单 " + p.tracking()
                 + "｜货位 " + p.slotId() + "｜取件码 " + p.code()
+                + (del != null && !del.targetLocation().isEmpty() ? "｜约定地点 " + del.targetLocation() : "")
                 + "｜免费截止 " + date(p.deadline());
         JButton copyBtn = button("复制凭证发给同学", null, false, () -> {
             Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
@@ -557,19 +733,313 @@ final class StationDialogs {
         });
     }
 
-    /** 受托人主动退回代取委托（自动轮换取件码防旧截屏冒领）。 */
+    /** 受托人确认接受代取委托：查明收件人期望放置地点与备注后接单，接单后解锁 6 位有效取件码。 */
+    void acceptDelegation(Parcel p) {
+        if (!waiting(p)) return;
+        Delegation del = frame.activeDelegation(p.id());
+        if (del == null || !del.isPendingAccept()) {
+            frame.warn("当前包裹不在待接单状态，请刷新查看。");
+            return;
+        }
+        Form f = new Form(480);
+        f.label("运单号", p.tracking());
+        f.label("委托同学", frame.who(p.studentId()));
+        if (!del.ownerPhone().isEmpty()) f.label("收件人电话", del.ownerPhone());
+        f.label("类型及货位", frame.kind(p.kindId()) + " · " + p.slotId());
+        f.label("免费截止", date(p.deadline()));
+        f.label("交付方式", del.deliveryModeLabel());
+        f.highlight("约定放置地点", value(del.targetLocation(), f.width - 120));
+        if (!del.ownerNote().isEmpty()) f.label("收件人备注", del.ownerNote());
+        if (!del.feeNote().isEmpty()) f.label("费用/时间约定", del.feeNote());
+        JTextField reply = field("", "选填接单留言（如：下午 17:30 下课帮你带回宿舍）");
+        f.addRow("接单回复（选填）", reply);
+        f.rule(reply, () -> reply.getText().strip().length() > 160 ? "接单留言不能超过 160 个字符" : null);
+        f.tip("确认接单后系统将为您解锁 6 位有效取件码；从驿站取件后，请按约定地点交付并拍照上传送达凭证。");
+        if (!f.confirm("接受代取委托", "确认接单")) return;
+        String replyNote = reply.getText().strip();
+        frame.write(() -> {
+            frame.service.acceptDelegation(frame.actor, p.id(), replyNote);
+            return "已接受运单 " + p.tracking() + " 的代取委托，6 位取件码已解锁。";
+        });
+    }
+
+    /** 受托人主动退回代取委托（可填退回原因，自动轮换取件码防旧截屏冒领）。 */
     void declineDelegation(Parcel p) {
         if (!waiting(p)) return;
-        Form f = new Form(440);
+        Form f = new Form(450);
         f.label("运单号", p.tracking());
         f.label("委托同学", frame.who(p.studentId()));
         f.label("所在货位", p.slotId());
+        JTextField reason = field("", "选填退回原因（如：今天外出不在校/课满来不及）");
+        f.addRow("退回原因（选填）", reason);
+        f.rule(reason, () -> reason.getText().strip().length() > 160 ? "退回原因不能超过 160 个字符" : null);
         f.tip("退回后您将不再拥有该包裹的代取权限，系统会立即轮换新的 6 位取件码并通知原收件同学自行领取或改派。");
         if (!f.confirm("退回代取委托", "确认退回")) return;
+        String r = reason.getText().strip();
         frame.write(() -> {
-            frame.service.declineDelegation(frame.actor, p.id());
+            frame.service.declineDelegation(frame.actor, p.id(), r);
             return "已退回运单 " + p.tracking() + " 的代取委托，原取件码已作废并已通知收件人。";
         });
+    }
+
+    /** 收件人实时更新约定放置地点、交付方式、备注与联系电话共享开关。 */
+    void editDelegationInstruction(Parcel p) {
+        Delegation del = frame.activeDelegation(p.id());
+        if (del == null || (!del.isPendingAccept() && !del.isAccepted() && !del.isPicked())) {
+            frame.warn("当前代取状态不支持修改交付地点。");
+            return;
+        }
+        Form f = new Form(490);
+        f.label("运单号 / 代取人", p.tracking() + " · " + frame.who(del.delegateId()));
+        f.label("当前阶段", del.statusLabel());
+        JComboBox<Choice> modeBox = deliveryModeBox(del.deliveryMode());
+        JTextField loc = field(del.targetLocation(), "如：菊园 3 号楼 412 门口鞋柜上");
+        JTextField note = field(del.ownerNote(), "如：生鲜放阴凉处 / 易碎品轻放（选填）");
+        JTextField feeNote = field(del.feeNote(), "如：今日 20:00 前 / 超期费事后结清（选填）");
+        JCheckBox sharePhone = new JCheckBox("在本次活跃代取期间向代取人显示我的联系电话", del.sharePhone());
+        f.addRow("期望交付方式", modeBox);
+        f.addRow("约定放置/送达地点", loc);
+        f.line(quickLocationStrip(loc), 3, 2);
+        f.addRow("交付备注（选填）", note);
+        f.addRow("费用/时间约定（选填）", feeNote);
+        f.addRow("隐私授权", sharePhone);
+        f.rule(loc, () -> name(loc, 120, "约定放置/送达地点"));
+        f.rule(note, () -> note.getText().strip().length() > 200 ? "交付备注不能超过 200 个字符" : null);
+        f.rule(feeNote, () -> feeNote.getText().strip().length() > 80 ? "费用与时间约定不能超过 80 个字符" : null);
+        f.tip("保存后系统会立即通过站内通知告知代取同学新的放置地点与备注。");
+        if (!f.confirm("修改代取交付约定", "保存并通知代取人")) return;
+        String mode = ((Choice) modeBox.getSelectedItem()).key();
+        String targetLoc = loc.getText().strip(), ownerNote = note.getText().strip(), fn = feeNote.getText().strip();
+        boolean share = sharePhone.isSelected();
+        frame.write(() -> {
+            frame.service.updateDelegationInstruction(frame.actor, p.id(), mode, targetLoc, ownerNote, fn, share);
+            return "运单 " + p.tracking() + " 的交付地点已更新为：" + targetLoc;
+        });
+    }
+
+    /** 代取人上传放置位置与现场照片留证（或输入 4 位当面交接码一步直签）。 */
+    void deliverDelegation(Parcel p) {
+        Delegation del = frame.activeDelegation(p.id());
+        if (del == null || (!del.isPicked() && !del.isDelivered())) {
+            frame.warn("仅在已代取出库且收件人尚未确认收货时可提交送达凭证。");
+            return;
+        }
+        Form f = new Form(520);
+        f.label("运单号 / 收件人", p.tracking() + " · " + frame.who(del.ownerId()));
+        if (!del.ownerPhone().isEmpty()) f.label("收件人电话", del.ownerPhone());
+        f.highlight("收件人期望地点", value(del.targetLocation(), f.width - 125));
+        if (!del.ownerNote().isEmpty()) f.label("收件人备注", del.ownerNote());
+
+        JComboBox<Choice> modeBox = deliveryModeBox(del.deliveryMode());
+        JTextField actualLoc = field(
+                !del.actualLocation().isEmpty() ? del.actualLocation() : del.targetLocation(),
+                "精确填写实际放置位置（如：412 门右侧鞋柜上层）");
+        JTextField handoverCode = field("", "当面交接时填收件人出示的 4 位交接码（选填，填对即自动签收）");
+        JTextField deliveryNote = field(del.deliveryNote(), "选填送达说明（如：已放妥并套好防尘袋）");
+
+        final byte[][] photoHolder = new byte[1][];
+        JLabel photoStatus = text(del.hasPhoto()
+                ? "已有历史现场照片（重新选图将覆盖更新）"
+                : "尚未选择照片（放至指定地点时必传现场放置照片）", 12f, true, del.hasPhoto() ? FOREST : ALERT_RED);
+        JLabel previewLbl = new JLabel(del.hasPhoto() ? "保留现有照片，或点击左侧按钮重新选择" : "点击下方按钮选择现场照片（自动压缩 ≤ 512 KB）", SwingConstants.CENTER);
+        previewLbl.setFont(font(12f, false));
+        previewLbl.setForeground(MUTED);
+        previewLbl.setPreferredSize(new Dimension(340, 150));
+        previewLbl.setOpaque(true);
+        previewLbl.setBackground(SURFACE_SUBTLE);
+        previewLbl.setBorder(BorderFactory.createLineBorder(Color.BLACK, 1));
+
+        JButton pickBtn = button("选择现场照片…", null, false, () -> {
+            JFileChooser chooser = new JFileChooser();
+            chooser.setDialogTitle("选择快递放置现场照片（JPG / PNG / BMP）");
+            chooser.setFileFilter(new FileNameExtensionFilter("图片文件 (*.jpg, *.jpeg, *.png, *.bmp)", "jpg", "jpeg", "png", "bmp"));
+            if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+            try {
+                byte[] compressed = compressPhotoFile(chooser.getSelectedFile());
+                BufferedImage img = ImageIO.read(new ByteArrayInputStream(compressed));
+                photoHolder[0] = compressed;
+                previewLbl.setText("");
+                previewLbl.setIcon(new ImageIcon(fitImage(img, 340, 150)));
+                photoStatus.setForeground(FOREST);
+                photoStatus.setText("已就绪：" + chooser.getSelectedFile().getName()
+                        + "（压缩后 " + String.format(java.util.Locale.ROOT, "%.1f", compressed.length / 1024.0) + " KB）");
+            } catch (Exception ex) {
+                frame.warn("照片读取失败：" + ex.getMessage());
+            }
+        });
+        JButton clearBtn = button("清除已选", null, false, () -> {
+            photoHolder[0] = null;
+            previewLbl.setIcon(null);
+            previewLbl.setText("已清除本地选中照片");
+            photoStatus.setForeground(del.hasPhoto() ? FOREST : ALERT_RED);
+            photoStatus.setText(del.hasPhoto() ? "将保留已有现场照片" : "尚未选择照片");
+        });
+        JPanel photoBar = panel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+        photoBar.add(pickBtn);
+        photoBar.add(clearBtn);
+
+        f.addRow("实际交付方式", modeBox);
+        f.addRow("实际放置/交接位置", actualLoc);
+        f.addRow("4 位当面交接码（选填）", handoverCode);
+        f.addRow("送达留言（选填）", deliveryNote);
+        f.line(photoBar, 8, 4);
+        f.line(photoStatus, 2, 4);
+        f.line(previewLbl, 2, 4);
+
+        f.rule(actualLoc, () -> name(actualLoc, 120, "实际放置/交接位置"));
+        f.rule(handoverCode, () -> {
+            String c = handoverCode.getText().strip();
+            if (c.isEmpty()) return null;
+            return c.matches("[0-9]{4}") ? null : "当面交接码应为 4 位数字";
+        });
+        f.rule(deliveryNote, () -> deliveryNote.getText().strip().length() > 200 ? "送达留言不能超过 200 个字符" : null);
+        f.rule(modeBox, () -> {
+            String mode = ((Choice) modeBox.getSelectedItem()).key();
+            boolean hasPhoto = photoHolder[0] != null || del.hasPhoto();
+            if ("DROP_OFF".equals(mode) && !hasPhoto) {
+                return "放至指定地点时必须选择并上传现场放置照片";
+            }
+            if ("FACE_TO_FACE".equals(mode) && handoverCode.getText().strip().isEmpty()
+                    && !hasPhoto && deliveryNote.getText().strip().isEmpty()) {
+                return "当面交接未填 4 位交接码时，请上传照片或填写送达说明";
+            }
+            return null;
+        });
+        f.tip("放置指定地点请务必清晰拍出快递包裹及周边门牌/参照物；当面交接可输入收件人 4 位交接码一步验码签收。");
+        if (!f.confirm("提交代取送达凭证", "提交凭证")) return;
+
+        String mode = ((Choice) modeBox.getSelectedItem()).key();
+        String locStr = actualLoc.getText().strip();
+        String noteStr = deliveryNote.getText().strip();
+        String codeStr = handoverCode.getText().strip();
+        byte[] photo = photoHolder[0];
+        frame.write(() -> {
+            Delegation res = frame.service.submitDelegationDelivery(frame.actor, p.id(), mode, locStr, noteStr, codeStr, photo);
+            return res.isConfirmed()
+                    ? "当面交接码核验通过，运单 " + p.tracking() + " 已自动签收完结！"
+                    : "运单 " + p.tracking() + " 的送达位置与现场照片已提交，已通知收件同学查看并确认收货。";
+        });
+    }
+
+    /** 收件人查看代取送达现场照片并确认收到包裹（亦支持直达反馈异常）。 */
+    void confirmReceipt(Parcel p) {
+        Delegation del = frame.activeDelegation(p.id());
+        if (del == null || (!del.isPicked() && !del.isDelivered())) {
+            frame.warn("当前包裹不处于待确认收货状态。");
+            return;
+        }
+        Form f = new Form(530);
+        f.label("运单号 / 代取人", p.tracking() + " · " + frame.who(del.delegateId()));
+        f.label("当前交接状态", del.statusLabel());
+        if (!del.delegatePhone().isEmpty()) f.label("代取人电话", del.delegatePhone());
+        if (!del.handoverCode().isEmpty()) f.number("4 位当面交接核验码", del.handoverCode());
+        if (!del.actualLocation().isEmpty()) f.highlight("实际放置位置", value(del.actualLocation(), f.width - 120));
+        else f.label("约定放置地点", del.targetLocation());
+        if (!del.deliveryNote().isEmpty()) f.label("代取人留言", del.deliveryNote());
+        if (del.deliveredAt() != null) f.label("送达时间", date(del.deliveredAt()));
+        if (del.hasPhoto()) f.line(buildAsyncPhotoBox(del), 8, 4);
+
+        JTextField confirmNote = field("", "选填收货留言（如：已拿到，谢谢同学！）");
+        f.addRow("确认留言（选填）", confirmNote);
+        f.rule(confirmNote, () -> confirmNote.getText().strip().length() > 160 ? "签收留言不能超过 160 个字符" : null);
+        f.tip("请确认已实际拿到包裹且外包装完好后再点击确认；如按照片位置未找到或有破损，请取消后点击行内「异常」发起申诉。");
+        if (!f.confirm("查验凭证并确认收货", "确认已收到包裹")) return;
+        String note = confirmNote.getText().strip();
+        frame.write(() -> {
+            frame.service.confirmDelegationReceipt(frame.actor, p.id(), note);
+            return "已确认收到运单 " + p.tracking() + "，本次代取交接圆满完结。";
+        });
+    }
+
+    /** 收件人反馈代取交接异常（如未找到包裹、破损、超时未送达），流转至驿站介入核查。 */
+    void reportDispute(Parcel p) {
+        Delegation del = frame.activeDelegation(p.id());
+        if (del == null || (!del.isPicked() && !del.isDelivered())) {
+            frame.warn("当前包裹状态不可发起交接异常申诉。");
+            return;
+        }
+        Form f = new Form(480);
+        f.label("运单号 / 代取人", p.tracking() + " · " + frame.who(del.delegateId()));
+        if (!del.actualLocation().isEmpty()) f.label("申报放置位置", del.actualLocation());
+        JTextField reason = field("", "请至少填写 4 个字的具体异常情况（最多 200 字）");
+        f.addRow("异常情况说明", reason);
+        JPanel presets = panel(new FlowLayout(FlowLayout.LEADING, 6, 2));
+        for (String tag : new String[]{"按照片位置未找到包裹", "外包装明显破损", "放错楼栋或寝室", "代取后久未交付"}) {
+            presets.add(linkButton(tag, true, () -> { reason.setText(tag + "，请求核查"); reason.requestFocusInWindow(); }));
+        }
+        f.line(presets, 3, 2);
+        f.rule(reason, () -> {
+            String s = reason.getText().strip();
+            return (s.length() < 4 || s.length() > 200) ? "请填写 4 至 200 字的具体异常说明" : null;
+        });
+        f.tip("提交后将冻结本次交接单并标记为「交接异常」，通知代取人并推送至驿站工作台，由站员调取记录与照片凭证协助核查。");
+        if (!f.confirm("反馈代取交接异常", "提交异常申诉")) return;
+        String r = reason.getText().strip();
+        frame.write(() -> {
+            frame.service.reportDelegationDispute(frame.actor, p.id(), r);
+            return "运单 " + p.tracking() + " 的交接异常申诉已登记，驿站值班人员将介入处理。";
+        });
+    }
+
+    /** 一键催办交接或收货确认。 */
+    void remindHandover(Parcel p) {
+        frame.write(() -> frame.service.remindDelegationHandover(frame.actor, p.id()));
+    }
+
+    /** 管理员/站员处理交接异常申诉并结案。 */
+    void resolveDispute(Parcel p) {
+        Delegation del = frame.activeDelegation(p.id());
+        if (del == null || !del.isDisputed()) {
+            frame.warn("该包裹当前没有待处理的交接异常申诉。");
+            return;
+        }
+        Form f = new Form(540);
+        f.label("运单号", p.tracking());
+        f.label("收件人 / 电话", frame.who(del.ownerId()) + (del.ownerPhone().isEmpty() ? "" : " · " + del.ownerPhone()));
+        f.label("代取人 / 电话", frame.who(del.delegateId()) + (del.delegatePhone().isEmpty() ? "" : " · " + del.delegatePhone()));
+        f.label("约定 / 实际位置", del.targetLocation() + "  →  " + (del.actualLocation().isEmpty() ? "未提交" : del.actualLocation()));
+        f.highlight("收件人申诉原因", value(del.disputeReason(), f.width - 125));
+        if (del.hasPhoto()) f.line(buildAsyncPhotoBox(del), 8, 4);
+        JTextField resolution = field("", "录入站方调取监控/核对照片后的仲裁处理结论（4–200 字）");
+        f.addRow("站方处理结论", resolution);
+        f.rule(resolution, () -> {
+            String s = resolution.getText().strip();
+            return (s.length() < 4 || s.length() > 200) ? "请填写 4 至 200 字的处理结论" : null;
+        });
+        f.tip("结案后异常状态将关闭，处理结论将通过站内通知同步送达收件人与代取人并永久归档操作日志。");
+        if (!f.confirm("处理代取交接异常", "确认结案")) return;
+        String res = resolution.getText().strip();
+        frame.write(() -> {
+            frame.service.resolveDelegationDispute(frame.actor, p.id(), res);
+            return "运单 " + p.tracking() + " 的交接异常已仲裁结案，已双向通知当事同学。";
+        });
+    }
+
+    private JComboBox<Choice> deliveryModeBox(String selected) {
+        JComboBox<Choice> box = new JComboBox<>();
+        box.setFont(font(13.5f, true));
+        box.setForeground(INK);
+        box.setBackground(WHITE);
+        box.putClientProperty("FlatLaf.style", Map.of(
+                "arc", 0, "borderWidth", 1.25f, "borderColor", Color.BLACK, "focusedBorderColor", CRIMSON));
+        Choice drop = new Choice("DROP_OFF", "放至指定地点（需拍照留证）");
+        Choice face = new Choice("FACE_TO_FACE", "当面交接（4 位交接码 / 确认）");
+        box.addItem(drop);
+        box.addItem(face);
+        box.setSelectedItem("FACE_TO_FACE".equals(selected) ? face : drop);
+        return box;
+    }
+
+    private JPanel quickLocationStrip(JTextField locField) {
+        JPanel row = panel(new FlowLayout(FlowLayout.LEADING, 6, 0));
+        for (String preset : new String[]{"宿舍门口鞋柜", "宿舍 1 楼快递架", "宿管值班台", "教学楼/实验室工位"}) {
+            row.add(linkButton("+" + preset, true, () -> {
+                locField.setText(preset + "（请补充楼栋/房号）");
+                locField.requestFocusInWindow();
+                locField.selectAll();
+            }));
+        }
+        return row;
     }
 
     private User resolveStudentInput(String raw) {
@@ -611,6 +1081,12 @@ final class StationDialogs {
         code.setPreferredSize(new Dimension(280, 36));
         f.first = picker;
 
+        Delegation del = frame.activeDelegation(p.id());
+        boolean delegateReady = p.delegateId() != null && (del == null || del.isAccepted());
+        String delStateText = p.delegateId() == null ? "无委托"
+                : (del != null && del.isPendingAccept() ? frame.who(p.delegateId()) + "（待接单，暂不可代取）"
+                : frame.who(p.delegateId()) + "（已接单·可代取）");
+
         // 左栏：包裹核对信息（#F8FAFC 底色 + 右侧 1px 纯黑竖线）
         JPanel left = new JPanel();
         left.setBackground(SURFACE_SUBTLE);
@@ -623,7 +1099,7 @@ final class StationDialogs {
         left.add(dashedDetailRow("运单号", p.tracking(), 310));
         left.add(dashedDetailRow("货位 / 类型", p.slotId() + " · " + frame.kind(p.kindId()), 310));
         left.add(dashedDetailRow("收件人", frame.who(p.studentId()), 310));
-        left.add(dashedDetailRow("代取人", frame.who(p.delegateId()), 310));
+        left.add(dashedDetailRow("代取授权", delStateText, 310));
         left.add(dashedDetailRow("免费截止", date(p.deadline()), 310));
         left.add(dashedDetailRow("收费标准", "免费 " + p.freeHours() + " 小时 · 超期 " + yuan(p.dailyCents()) + "/天", 310));
         left.add(Box.createVerticalStrut(12));
@@ -645,18 +1121,20 @@ final class StationDialogs {
             picker.setText(p.studentId());
             code.requestFocusInWindow();
         }));
-        if (p.delegateId() != null) {
+        if (delegateReady) {
             quickFill.add(linkButton("填入代取人(" + p.delegateId() + ")", true, () -> {
                 picker.setText(p.delegateId());
                 code.requestFocusInWindow();
             }));
+        } else if (p.delegateId() != null) {
+            quickFill.add(text("代取人尚未确认接单，暂仅支持本人自取", 11.5f, true, ALERT_RED));
         }
         right.add(Box.createVerticalStrut(4));
         right.add(quickFill);
         right.add(Box.createVerticalStrut(10));
         right.add(labeledInput("6 位有效取件码", code));
         right.add(Box.createVerticalStrut(14));
-        JPanel tip = tipBox("请当面核对取件人学生证学号及应收费用。确认出库后，系统将自动完成核销、登记实收金额并释放对应货位（费用由现场收取，暂不支持线上支付）。", 290);
+        JPanel tip = tipBox("请当面核对取件人学生证学号及应收费用。若为代取出库，系统将自动流转至“待拍照交付”阶段并生成 4 位当面交接码发给收件人。", 290);
         tip.setAlignmentX(Component.LEFT_ALIGNMENT);
         right.add(tip);
         right.add(Box.createVerticalGlue());
@@ -664,14 +1142,18 @@ final class StationDialogs {
         JPanel split = new JPanel(new GridLayout(1, 2, 0, 0));
         split.setBackground(WHITE);
         split.setBorder(BorderFactory.createLineBorder(Color.BLACK, 1));
-        split.setPreferredSize(new Dimension(656, 326));
+        split.setPreferredSize(new Dimension(656, 336));
         split.add(left);
         split.add(right);
 
         f.line(split, 2, 2);
         f.rule(picker, () -> {
             String id = picker.getText().strip();
-            return p.canPickup(id) ? null : "请核对学生证，取件人须为收件人或有效代取人";
+            if (!p.canPickup(id)) return "请核对学生证，取件人须为收件人或有效代取人";
+            if (!id.equalsIgnoreCase(p.studentId()) && !delegateReady) {
+                return "代取人尚未在「代取任务」确认接单，暂不可代取";
+            }
+            return null;
         });
         f.rule(code, () -> code.getText().strip().matches("[0-9]{6}") ? null : "请填写 6 位数字取件码");
 
@@ -710,13 +1192,26 @@ final class StationDialogs {
 
     void delegate(Parcel p) {
         if (!waiting(p)) return;
-        Form f = new Form();
+        Delegation existing = frame.activeDelegation(p.id());
+        Form f = new Form(490);
         f.label("运单号", p.tracking());
         JTextField student = field("", "输入代取同学的学号或姓名（如 20250002）");
         JLabel matchHint = text("支持按学号或姓名搜索同校活跃同学（仅展示姓名与学号）", 12f, true, NAVY);
         if (p.delegateId() != null) f.label("原代取人", frame.who(p.delegateId()));
+        JComboBox<Choice> modeBox = deliveryModeBox(existing != null ? existing.deliveryMode() : "DROP_OFF");
+        JTextField targetLoc = field(existing != null ? existing.targetLocation() : "", "如：菊园 3 号楼 412 门口鞋柜上");
+        JTextField ownerNote = field(existing != null ? existing.ownerNote() : "", "如：易碎轻放 / 放好拍张照告诉我（选填）");
+        JTextField feeNote = field(existing != null ? existing.feeNote() : "", "如：今日 20:00 前 / 如有超期费我事后结清（选填）");
+        JCheckBox sharePhone = new JCheckBox("仅在本次有效代取期间向代取人显示我的联系电话", existing == null || existing.sharePhone());
+
         f.addRow("代取同学", student);
         f.line(matchHint, 3, 2);
+        f.addRow("期望交付方式", modeBox);
+        f.addRow("约定放置/送达地点", targetLoc);
+        f.line(quickLocationStrip(targetLoc), 3, 2);
+        f.addRow("交付备注（选填）", ownerNote);
+        f.addRow("费用/时间约定（选填）", feeNote);
+        f.addRow("隐私授权", sharePhone);
         DocumentListener watch = new DocumentListener() {
             void sync() {
                 User m = resolveStudentInput(student.getText());
@@ -753,19 +1248,32 @@ final class StationDialogs {
             if (target == null || target.id().equals(frame.actor.id())) return "请填写另一名已启用学生的学号或唯一姓名";
             return target.id().equals(p.delegateId()) ? "该同学已是当前代取人，请核对学号" : null;
         });
-        f.tip("请在下一步核对姓名。代取人将收到包含取件码的站内通知，变更委托时原取件码失效。");
+        f.rule(targetLoc, () -> name(targetLoc, 120, "约定放置/送达地点"));
+        f.rule(ownerNote, () -> ownerNote.getText().strip().length() > 200 ? "交付备注不能超过 200 个字符" : null);
+        f.rule(feeNote, () -> feeNote.getText().strip().length() > 80 ? "费用与时间约定不能超过 80 个字符" : null);
+        f.tip("安全机制：发出邀请后，须待受托人在「代取任务」确认接单后才会解锁 6 位取件码；取件后对方须拍照上传放置位置供您核验签收。");
         while (f.confirm("委托代取", "核对姓名")) {
             User target = resolveStudentInput(student.getText());
             if (target == null || target.id().equals(frame.actor.id())) { frame.warn("请填写另一名有效学生的学号或姓名。"); continue; }
-            Form review = new Form();
+            String mode = ((Choice) modeBox.getSelectedItem()).key();
+            String modeLabel = ((Choice) modeBox.getSelectedItem()).label();
+            String locStr = targetLoc.getText().strip();
+            String noteStr = ownerNote.getText().strip();
+            String feeStr = feeNote.getText().strip();
+            boolean share = sharePhone.isSelected();
+            Form review = new Form(460);
             review.label("运单号", p.tracking());
             review.highlight("授权给", value(frame.who(target.id()), review.width - 115));
-            review.tip(p.delegateId() == null ? "确认后，代取人将收到取件码。"
-                    : "确认后，原取件码失效。新代取人将收到新的取件码。");
+            review.label("交付方式", modeLabel);
+            review.label("约定放置地点", locStr);
+            if (!noteStr.isEmpty()) review.label("交付备注", noteStr);
+            review.tip(p.delegateId() == null
+                    ? "确认后将向对方发出代取邀请（暂不泄露取件码），对方点击接单后自动下发取件码。"
+                    : "确认后原取件码立即失效，并向新受托人发出代取邀请，待对方接单后生效。");
             if (!review.confirm("核对代取人", "确认委托")) continue;
             frame.write(() -> {
-                frame.service.delegate(frame.actor, p.id(), target.id());
-                return "已授权 " + target.name() + " 代取，站内通知已发送。";
+                frame.service.delegate(frame.actor, p.id(), target.id(), mode, locStr, noteStr, feeStr, share);
+                return "已向 " + target.name() + " 发起代取委托，待对方确认接单后系统将发放取件码。";
             });
             break;
         }

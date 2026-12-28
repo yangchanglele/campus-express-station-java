@@ -29,7 +29,12 @@ import static station.StationStyle.*;
  * 保留领域对象映射，排序与模糊筛选后仍精准定位原记录。
  */
 final class StationTable<T> extends JPanel {
-    record RetentionSpec(boolean waiting, double ratio, Color barColor, Color textColor, String label, boolean delegated) {}
+    record RetentionSpec(boolean waiting, double ratio, Color barColor, Color textColor, String label,
+                         boolean delegated, String badgeText, Color badgeBg, Color badgeFg) {
+        RetentionSpec(boolean waiting, double ratio, Color barColor, Color textColor, String label, boolean delegated) {
+            this(waiting, ratio, barColor, textColor, label, delegated, delegated ? "已委托" : "", ICE, INK);
+        }
+    }
     record RowAction(String label, boolean primary, Runnable run) {}
 
     private final ArrayList<T> objects = new ArrayList<>();
@@ -278,7 +283,7 @@ final class StationTable<T> extends JPanel {
         if (row < 0) return false;
         List<RowAction> acts = rowActionRule.apply(itemAtViewRow(row));
         for (RowAction act : acts) {
-            if (label.equals(act.label()) || (label.equals("委托代取") && "改派代取".equals(act.label()))) {
+            if (label.equals(act.label()) || (label.equals("委托代取") && ("改派".equals(act.label()) || "改派代取".equals(act.label())))) {
                 act.run().run();
                 return true;
             }
@@ -489,7 +494,7 @@ final class StationTable<T> extends JPanel {
 
             retention = (col == retentionCol && retentionRule != null) ? retentionRule.apply(item) : null;
             cellActions = (col == actionCol && rowActionRule != null) ? rowActionRule.apply(item) : null;
-            liveCode = "取件码".equals(title) && !raw.isEmpty() && !"已失效".equals(raw) && !"—".equals(raw);
+            liveCode = "取件码".equals(title) && raw.matches("[0-9]{6}");
 
             sealFill = null; sealFg = INK;
             boolean isStatusSeal = col == status && retention == null && !raw.isEmpty();
@@ -581,9 +586,14 @@ final class StationTable<T> extends JPanel {
                 if (!retention.waiting()) {
                     Font f = font(13f, true);
                     g.setFont(f);
-                    g.setColor(INK);
+                    g.setColor(retention.textColor() != null ? retention.textColor() : INK);
                     FontMetrics fm = g.getFontMetrics();
-                    g.drawString(retention.label(), 10, (h + fm.getAscent() - fm.getDescent()) / 2);
+                    int baseY = (h + fm.getAscent() - fm.getDescent()) / 2;
+                    g.drawString(retention.label(), 10, baseY);
+                    if (retention.badgeText() != null && !retention.badgeText().isEmpty()) {
+                        int dx = 10 + fm.stringWidth(retention.label()) + 6;
+                        drawInlineBadge(g, dx, w, h, retention.badgeText(), retention.badgeBg(), retention.badgeFg());
+                    }
                     return;
                 }
 
@@ -609,26 +619,30 @@ final class StationTable<T> extends JPanel {
                 int baseY = (h + lfm.getAscent() - lfm.getDescent()) / 2;
                 g.drawString(retention.label(), lx, baseY);
 
-                if (retention.delegated()) {
+                if (retention.badgeText() != null && !retention.badgeText().isEmpty()) {
                     int dx = lx + lfm.stringWidth(retention.label()) + 6;
-                    Font df = font(11f, true);
-                    g.setFont(df);
-                    FontMetrics dfm = g.getFontMetrics();
-                    int dw = dfm.stringWidth("已委托") + 10;
-                    int dh = 19;
-                    int dy = (h - dh) / 2;
-                    if (dx + dw < w - 4) {
-                        g.setColor(ICE);
-                        g.fillRect(dx, dy, dw, dh);
-                        g.setColor(Color.BLACK);
-                        g.setStroke(new BasicStroke(1.0f));
-                        g.drawRect(dx, dy, dw, dh);
-                        g.setColor(INK);
-                        g.drawString("已委托", dx + 5, dy + (dh + dfm.getAscent() - dfm.getDescent()) / 2);
-                    }
+                    drawInlineBadge(g, dx, w, h, retention.badgeText(), retention.badgeBg(), retention.badgeFg());
                 }
             } finally {
                 g.dispose();
+            }
+        }
+
+        private void drawInlineBadge(Graphics2D g, int dx, int cellW, int cellH, String text, Color bg, Color fg) {
+            Font df = font(11f, true);
+            g.setFont(df);
+            FontMetrics dfm = g.getFontMetrics();
+            int dw = dfm.stringWidth(text) + 10;
+            int dh = 19;
+            int dy = (cellH - dh) / 2;
+            if (dx + dw < cellW - 4) {
+                g.setColor(bg != null ? bg : ICE);
+                g.fillRect(dx, dy, dw, dh);
+                g.setColor(Color.BLACK);
+                g.setStroke(new BasicStroke(1.0f));
+                g.drawRect(dx, dy, dw, dh);
+                g.setColor(fg != null ? fg : INK);
+                g.drawString(text, dx + 5, dy + (dh + dfm.getAscent() - dfm.getDescent()) / 2);
             }
         }
 

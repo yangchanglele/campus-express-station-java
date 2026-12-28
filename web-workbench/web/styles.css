@@ -1054,12 +1054,219 @@ button, input, select, textarea {
 
 .delegate-tag {
   margin-left: 5px;
-  padding: 0 4px;
+  padding: 0 5px;
   border: 1px solid #000000;
   background: var(--hi-blue);
   font-size: 11px;
   font-weight: 700;
   color: #000000;
+}
+
+.delegate-tag.is-warn {
+  background: var(--hi-yellow);
+  color: #000000;
+}
+
+.delegate-tag.is-red {
+  background: #FDE8E8;
+  color: var(--alert-red);
+}
+
+.delegate-tag.is-ok {
+  background: #E8F5E9;
+  color: #15803D;
+}
+
+.cell-code-locked {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border: 1px solid #000000;
+  background: #F1F5F9;
+  color: #000000;
+}
+
+/* ==================== Delegation Proof & Photo Upload ==================== */
+.delegation-section-head {
+  margin-top: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1.4px solid #000000;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--csai-navy);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.quick-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -4px;
+  margin-bottom: 4px;
+}
+
+.quick-chip {
+  border: 1px solid #000000;
+  background: #FFFFFF;
+  color: #000000;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.quick-chip:hover {
+  background: var(--hi-yellow);
+}
+
+.proof-photo-box {
+  margin-top: 6px;
+  border: 1.2px solid #000000;
+  background: #F8FAFC;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.proof-photo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.proof-photo-sha {
+  font-family: var(--font-num);
+  font-size: 11.5px;
+  color: #334155;
+}
+
+.proof-photo-stage {
+  border: 1px solid #000000;
+  background: #FFFFFF;
+  min-height: 140px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 6px;
+}
+
+.proof-photo-img {
+  max-width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+  display: block;
+  cursor: zoom-in;
+}
+
+.photo-upload-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.photo-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+.photo-status-line {
+  font-size: 12px;
+  font-weight: 700;
+  color: #15803D;
+}
+
+.photo-status-line.is-warn {
+  color: var(--alert-red);
+}
+
+.photo-lightbox {
+  padding: 0;
+  border: 1.8px solid #000000;
+  background: #FFFFFF;
+  width: min(860px, 95vw);
+  max-height: 92dvh;
+  box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.25);
+}
+
+.photo-lightbox::backdrop {
+  background: rgba(0, 0, 0, 0.56);
+}
+
+.photo-lightbox-card {
+  display: flex;
+  flex-direction: column;
+  max-height: 90dvh;
+}
+
+.photo-lightbox-body {
+  padding: 12px;
+  background: #F8FAFC;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  min-height: 220px;
+}
+
+.photo-lightbox-img {
+  max-width: 100%;
+  max-height: 70dvh;
+  object-fit: contain;
+  border: 1px solid #000000;
+  background: #FFFFFF;
+}
+
+.photo-lightbox-meta {
+  padding: 8px 14px;
+  border-top: 1.2px solid #000000;
+  font-size: 12px;
+  font-weight: 700;
+  color: #000000;
+  background: #FFFFFF;
+  word-break: break-all;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #000000;
+  cursor: pointer;
+}
+
+.modal-tip {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #000000;
+  padding: 8px 10px;
+  background: #FAFBFD;
+  border: 1px solid #000000;
+}
+
+.dispute-banner {
+  padding: 9px 11px;
+  background: #FDE8E8;
+  border: 1.25px solid #000000;
+  color: var(--alert-red);
+  font-size: 13px;
+  font-weight: 700;
 }
 
 /* Inline row action buttons */

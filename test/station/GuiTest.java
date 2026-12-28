@@ -46,13 +46,16 @@ public final class GuiTest {
             check(edt(() -> widgets(frame, JTable.class).get(0).getValueAt(0, 2).toString().contains(TRACKING)), "未收到入库通知");
             click("我的包裹");
             selectParcel();
-            rowOperation("委托代取", "已授权");
+            rowOperation("委托代取", "发起代取委托");
             logout();
 
             login("学生 02", PICKER);
             click("代取任务");
+            String maskedCode = selectParcel();
+            check("待接单".equals(maskedCode), "受托学生接单前应隐藏 6 位取件码，实际显示：" + maskedCode);
+            rowOperation("接受委托", "已解锁");
             code = selectParcel();
-            check(code.matches("[0-9]{6}"), "受托学生未取得取件码");
+            check(code.matches("[0-9]{6}"), "受托学生确认接单后未取得 6 位取件码");
             logout();
 
             login("站员", "staff");
@@ -65,7 +68,15 @@ public final class GuiTest {
                         p -> p.tracking().equals(TRACKING) && PICKER.equals(p.pickerId()) && !p.waiting());
             }), "出库后表格状态或实际取件人不符");
             logout();
-            System.out.println("PASS Swing + H2: admin intake -> owner notification/delegation -> delegate code -> staff checkout");
+
+            login("学生 01", OWNER);
+            click("我的包裹");
+            selectParcel();
+            rowOperation("确认收货", "圆满完结");
+            check(edt(() -> frame.data.delegations().stream().anyMatch(
+                    d -> TRACKING.equals(d.tracking()) && d.isConfirmed())), "收件人确认收货后代取单未进入 CONFIRMED 状态");
+            logout();
+            System.out.println("PASS Swing + H2: admin intake -> owner delegation -> delegate accept -> staff checkout -> owner confirm receipt");
         } finally {
             edt(() -> { if (frame != null) frame.dispose(); return null; });
         }
@@ -82,16 +93,25 @@ public final class GuiTest {
             }
             case "委托代取" -> {
                 fields.get(0).setText(PICKER);
+                fields.get(1).setText("菊园 3 号楼 412 门口鞋柜");
                 button(pane, "核对姓名").doClick(0);
             }
             case "核对代取人" -> {
                 check(widgets(pane, JTextArea.class).stream().anyMatch(t -> t.getText().contains(PICKER)), "代取人学号未确认");
                 button(pane, "确认委托").doClick(0);
             }
+            case "接受代取委托" -> {
+                fields.get(0).setText("已接单，放学帮你带过去");
+                button(pane, "确认接单").doClick(0);
+            }
             case "核验出库" -> {
                 fields.get(0).setText(PICKER);
                 fields.get(1).setText(code);
                 button(pane, "确认出库").doClick(0);
+            }
+            case "查验凭证并确认收货" -> {
+                fields.get(0).setText("已收到，包裹完好！");
+                button(pane, "确认已收到包裹").doClick(0);
             }
             case "操作成功", "操作提示" -> result = title + " " + pane.getMessage();
             default -> throw new AssertionError("未预期弹窗 " + title);

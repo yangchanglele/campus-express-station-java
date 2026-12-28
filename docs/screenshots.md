@@ -90,4 +90,18 @@
 
 ---
 
+## 7. 两阶段安全代取与“最后一公里”交接留证闭环
+
+围绕校园代取场景中“选错学号误泄码”“代取后去向不明”“丢件破损难定责”三类真实痛点，系统在 `revision=3` 表结构下落地完整状态机（`PENDING_ACCEPT → ACCEPTED → PICKED → DELIVERED → CONFIRMED / DISPUTED → RESOLVED`）：发起委托须明确交付方式、放置地点与电话隐私授权；受托人接单前服务端严格隐藏 6 位取件码且禁止柜台核销；代取出库后自动签发仅收件人可见的 4 位当面交接码，放至指定地点则强制上传现场照片（后端魔数校验 + 512 KB 上限 + SHA-256 防篡改存证 + 四方 RBAC 隔离读图），收件人可看图确认收货或发起异常申诉交由驿站仲裁结案。
+
+| 收件人 · 发起代取委托（约定地点、交付方式与电话授权） | 受托人 · 代取任务隐码与接单确认弹窗 |
+| :---: | :---: |
+| ![发起代取委托](../screenshots/web/delegation_create.png) | ![接受代取委托](../screenshots/web/delegation_accept.png) |
+
+| 受托人 · 提交送达凭证（现场拍照留证 / 4 位交接码） | 收件人 · 查验现场照片存证与确认收货 / 异常申诉 |
+| :---: | :---: |
+| ![提交送达凭证](../screenshots/web/delegation_deliver_photo.png) | ![查验凭证并确认收货](../screenshots/web/delegation_confirm_proof.png) |
+
+---
+
 [返回项目首页](../README.md)

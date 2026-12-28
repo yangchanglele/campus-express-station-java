@@ -29,6 +29,7 @@ import java.util.concurrent.*;
 public final class WebServer {
     private static final DateTimeFormatter FULL = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final int MAX_BODY_BYTES = 64 * 1024;
+    private static final int MAX_PHOTO_BODY_BYTES = 1024 * 1024;
     private static final int MAX_SESSIONS = 256;
     private static final long SESSION_TTL_MS = 8L * 3600 * 1000;
     private static final long RESET_COOLDOWN_MS = 8_000L;
@@ -427,7 +428,20 @@ public final class WebServer {
                 String rawDelegate = body.get("delegateId") == null ? null : str(body.get("delegateId")).strip();
                 String delegateId = (rawDelegate == null || rawDelegate.isEmpty()) ? null : rawDelegate;
                 StationService svc = this.service;
-                svc.delegate(s.user, parcelId, delegateId);
+                if (delegateId == null) {
+                    svc.delegate(s.user, parcelId, null);
+                } else {
+                    String deliveryMode = str(body.get("deliveryMode")).strip();
+                    String targetLocation = str(body.get("targetLocation")).strip();
+                    String ownerNote = str(body.get("ownerNote")).strip();
+                    String feeNote = str(body.get("feeNote")).strip();
+                    boolean sharePhone = boolVal(body.get("sharePhone"), true);
+                    if (targetLocation.isEmpty() && !body.containsKey("targetLocation")) {
+                        svc.delegate(s.user, parcelId, delegateId);
+                    } else {
+                        svc.delegate(s.user, parcelId, delegateId, deliveryMode, targetLocation, ownerNote, feeNote, sharePhone);
+                    }
+                }
                 Snapshot snap = svc.load(s.user);
                 String msg;
                 if (delegateId == null) {
@@ -436,19 +450,125 @@ public final class WebServer {
                     String targetName = snap.users().stream()
                             .filter(u -> u.id().equalsIgnoreCase(delegateId))
                             .map(User::name).findFirst().orElse(delegateId);
-                    msg = "已授权 " + targetName + " 代取，站内通知已发送。";
+                    msg = "已向 " + targetName + " 发起代取委托，待对方在「代取任务」确认接单后系统将自动发放取件码。";
                 }
                 sendMutationOk(ex, msg, s.user, snap, svc);
+            }
+            case "/api/parcels/accept-delegation" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                String replyNote = str(body.get("replyNote"));
+                StationService svc = this.service;
+                svc.acceptDelegation(s.user, parcelId, replyNote);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "已接受代取委托，6 位有效取件码已解锁，请按约定地点领取并交接。", s.user, snap, svc);
             }
             case "/api/parcels/decline-delegation" -> {
                 if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
                 Session s = requireSession(ex);
                 Map<String, Object> body = readJsonObject(ex);
                 long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                String reason = str(body.get("reason"));
                 StationService svc = this.service;
-                svc.declineDelegation(s.user, parcelId);
+                svc.declineDelegation(s.user, parcelId, reason);
                 Snapshot snap = svc.load(s.user);
                 sendMutationOk(ex, "已退回代取委托，原取件码已失效并已通知收件同学。", s.user, snap, svc);
+            }
+            case "/api/delegations/instruction" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                String deliveryMode = str(body.get("deliveryMode"));
+                String targetLocation = str(body.get("targetLocation"));
+                String ownerNote = str(body.get("ownerNote"));
+                String feeNote = str(body.get("feeNote"));
+                boolean sharePhone = boolVal(body.get("sharePhone"), true);
+                StationService svc = this.service;
+                svc.updateDelegationInstruction(s.user, parcelId, deliveryMode, targetLocation, ownerNote, feeNote, sharePhone);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "交付地点与备注已更新，已实时通知代取同学。", s.user, snap, svc);
+            }
+            case "/api/delegations/deliver" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex, MAX_PHOTO_BODY_BYTES);
+                long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                String actualMode = str(body.get("actualMode"));
+                String actualLocation = str(body.get("actualLocation"));
+                String deliveryNote = str(body.get("deliveryNote"));
+                String handoverCode = str(body.get("handoverCode"));
+                byte[] photoBytes = decodeBase64Photo(str(body.get("photoBase64")));
+                StationService svc = this.service;
+                Delegation updated = svc.submitDelegationDelivery(s.user, parcelId, actualMode,
+                        actualLocation, deliveryNote, handoverCode, photoBytes);
+                Snapshot snap = svc.load(s.user);
+                String msg = updated.isConfirmed()
+                        ? "当面交接码核验通过，包裹 " + updated.tracking() + " 已自动签收结单！"
+                        : "送达凭证与现场照片已提交（" + updated.actualLocation() + "），已通知收件同学查验并确认收货。";
+                sendMutationOk(ex, msg, s.user, snap, svc);
+            }
+            case "/api/delegations/confirm" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                String confirmNote = str(body.get("confirmNote"));
+                StationService svc = this.service;
+                svc.confirmDelegationReceipt(s.user, parcelId, confirmNote);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "已确认收到包裹，本次代取交接圆满完成。", s.user, snap, svc);
+            }
+            case "/api/delegations/dispute" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                String reason = str(body.get("reason"));
+                StationService svc = this.service;
+                svc.reportDelegationDispute(s.user, parcelId, reason);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "交接异常申诉已登记，已通知代取人并流转至驿站工作台核查处理。", s.user, snap, svc);
+            }
+            case "/api/delegations/remind" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                StationService svc = this.service;
+                String tip = svc.remindDelegationHandover(s.user, parcelId);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, tip, s.user, snap, svc);
+            }
+            case "/api/delegations/resolve" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                String resolutionNote = str(body.get("resolutionNote"));
+                StationService svc = this.service;
+                svc.resolveDelegationDispute(s.user, parcelId, resolutionNote);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "交接异常已核查结案，处理结论已双向通知收件人与代取人。", s.user, snap, svc);
+            }
+            case "/api/delegations/photo" -> {
+                if (!"GET".equals(method)) { sendJson(ex, 405, errorJson("仅支持 GET")); return; }
+                Session s = requireSession(ex);
+                String idParam = queryParam(ex.getRequestURI().getRawQuery(), "id");
+                long delegationId = longVal(idParam, "代取单编号");
+                StationService svc = this.service;
+                ProofPhoto photo = svc.loadDelegationPhoto(s.user, delegationId);
+                byte[] img = photo.bytes();
+                Headers h = ex.getResponseHeaders();
+                h.set("Content-Type", photo.mimeType());
+                h.set("Cache-Control", "private, no-store");
+                h.set("ETag", "\"" + photo.sha256() + "\"");
+                ex.sendResponseHeaders(200, img.length);
+                try (OutputStream out = ex.getResponseBody()) {
+                    out.write(img);
+                }
             }
             case "/api/parcels/lookup" -> {
                 if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
@@ -897,7 +1017,7 @@ public final class WebServer {
               .append(",\"studentId\":").append(q(p.studentId()))
               .append(",\"kindId\":").append(q(p.kindId()))
               .append(",\"slotId\":").append(q(p.slotId()))
-              .append(",\"code\":").append(isStudent && p.waiting() ? q(p.code()) : "null")
+              .append(",\"code\":").append(isStudent && p.waiting() && p.code() != null && !p.code().isEmpty() ? q(p.code()) : "null")
               .append(",\"arrived\":").append(q(FULL.format(p.arrived())))
               .append(",\"deadline\":").append(q(FULL.format(p.deadline())))
               .append(",\"freeHours\":").append(p.freeHours())
@@ -948,6 +1068,49 @@ public final class WebServer {
               .append(",\"statusLabel\":").append(q(r.statusLabel()))
               .append(",\"detail\":").append(q(r.detail()))
               .append(",\"sentAt\":").append(q(FULL.format(r.sentAt()))).append('}');
+        }
+        sb.append("],\"delegations\":[");
+        for (int i = 0; i < data.delegations().size(); i++) {
+            if (i > 0) sb.append(',');
+            Delegation d = data.delegations().get(i);
+            sb.append("{\"id\":").append(d.id())
+              .append(",\"parcelId\":").append(d.parcelId())
+              .append(",\"tracking\":").append(q(d.tracking()))
+              .append(",\"ownerId\":").append(q(d.ownerId()))
+              .append(",\"delegateId\":").append(q(d.delegateId()))
+              .append(",\"status\":").append(q(d.status()))
+              .append(",\"statusLabel\":").append(q(d.statusLabel()))
+              .append(",\"deliveryMode\":").append(q(d.deliveryMode()))
+              .append(",\"deliveryModeLabel\":").append(q(d.deliveryModeLabel()))
+              .append(",\"targetLocation\":").append(q(d.targetLocation()))
+              .append(",\"ownerNote\":").append(q(d.ownerNote()))
+              .append(",\"feeNote\":").append(q(d.feeNote()))
+              .append(",\"sharePhone\":").append(d.sharePhone())
+              .append(",\"ownerPhone\":").append(q(d.ownerPhone()))
+              .append(",\"delegatePhone\":").append(q(d.delegatePhone()))
+              .append(",\"delegateReply\":").append(q(d.delegateReply()))
+              .append(",\"handoverCode\":").append(d.handoverCode().isEmpty() ? "null" : q(d.handoverCode()))
+              .append(",\"actualLocation\":").append(q(d.actualLocation()))
+              .append(",\"deliveryNote\":").append(q(d.deliveryNote()))
+              .append(",\"hasPhoto\":").append(d.hasPhoto())
+              .append(",\"proofMime\":").append(q(d.proofMime()))
+              .append(",\"proofSha256\":").append(q(d.proofSha256()))
+              .append(",\"proofSize\":").append(d.proofSize())
+              .append(",\"createdAt\":").append(d.createdAt() == null ? "null" : q(FULL.format(d.createdAt())))
+              .append(",\"acceptedAt\":").append(d.acceptedAt() == null ? "null" : q(FULL.format(d.acceptedAt())))
+              .append(",\"pickedAt\":").append(d.pickedAt() == null ? "null" : q(FULL.format(d.pickedAt())))
+              .append(",\"deliveredAt\":").append(d.deliveredAt() == null ? "null" : q(FULL.format(d.deliveredAt())))
+              .append(",\"confirmedAt\":").append(d.confirmedAt() == null ? "null" : q(FULL.format(d.confirmedAt())))
+              .append(",\"confirmNote\":").append(q(d.confirmNote()))
+              .append(",\"disputeReason\":").append(q(d.disputeReason()))
+              .append(",\"disputedAt\":").append(d.disputedAt() == null ? "null" : q(FULL.format(d.disputedAt())))
+              .append(",\"resolvedBy\":").append(qNullable(d.resolvedBy()))
+              .append(",\"resolutionNote\":").append(q(d.resolutionNote()))
+              .append(",\"resolvedAt\":").append(d.resolvedAt() == null ? "null" : q(FULL.format(d.resolvedAt())))
+              .append(",\"active\":").append(d.isActive())
+              .append(",\"needsOwnerAction\":").append(d.needsOwnerAction())
+              .append(",\"needsDelegateAction\":").append(d.needsDelegateAction())
+              .append('}');
         }
         sb.append("],\"mailStatus\":");
         if (isStudent) {
@@ -1093,13 +1256,17 @@ public final class WebServer {
     }
 
     private static Map<String, Object> readJsonObject(HttpExchange ex) throws IOException {
+        return readJsonObject(ex, MAX_BODY_BYTES);
+    }
+
+    private static Map<String, Object> readJsonObject(HttpExchange ex, int maxBytes) throws IOException {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         try (InputStream in = ex.getRequestBody()) {
             byte[] chunk = new byte[4096];
             int n;
             while ((n = in.read(chunk)) >= 0) {
-                if (buf.size() + n > MAX_BODY_BYTES) {
-                    throw new IllegalArgumentException("请求体过大");
+                if (buf.size() + n > maxBytes) {
+                    throw new IllegalArgumentException("请求体过大，请压缩照片后重试");
                 }
                 buf.write(chunk, 0, n);
             }
@@ -1113,6 +1280,32 @@ public final class WebServer {
         @SuppressWarnings("unchecked")
         Map<String, Object> result = (Map<String, Object>) map;
         return result;
+    }
+
+    private static byte[] decodeBase64Photo(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String clean = raw.strip();
+        int comma = clean.indexOf(',');
+        if (clean.startsWith("data:") && comma >= 0) {
+            clean = clean.substring(comma + 1).strip();
+        }
+        if (clean.isEmpty()) return null;
+        try {
+            return Base64.getDecoder().decode(clean);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("照片数据编码格式无效，请重新选择图片");
+        }
+    }
+
+    private static String queryParam(String rawQuery, String key) {
+        if (rawQuery == null || rawQuery.isEmpty()) return "";
+        String prefix = key + "=";
+        for (String pair : rawQuery.split("&")) {
+            if (pair.startsWith(prefix)) {
+                return pair.substring(prefix.length());
+            }
+        }
+        return "";
     }
 
     private static String str(Object v) {
