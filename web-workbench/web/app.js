@@ -1,50 +1,23 @@
 (() => {
   'use strict';
 
-  const STORAGE_TOKEN_KEY = 'campus_station_token';
-
-  const PAGES = {
-    PARCEL: { key: 'PARCEL', label: '包裹台账', short: '台账', glyph: 'parcel' },
-    DELEGATED: { key: 'DELEGATED', label: '代取任务', short: '代取', glyph: 'delegation' },
-    POOL: { key: 'POOL', label: '代取广场', short: '广场', glyph: 'delegation' },
-    OUTBOUND: { key: 'OUTBOUND', label: '在线寄件', short: '寄件', glyph: 'parcel' },
-    WALLET: { key: 'WALLET', label: '钱包收银', short: '钱包', glyph: 'type' },
-    OVERDUE: { key: 'OVERDUE', label: '超时预警', short: '预警', glyph: 'warning' },
-    CHART: { key: 'CHART', label: '数据统计', short: '统计', glyph: 'chart' },
-    NOTICE: { key: 'NOTICE', label: '通知短信', short: '通知', glyph: 'notice' },
-    LOG: { key: 'LOG', label: '操作日志', short: '日志', glyph: 'log' },
-    STUDENT: { key: 'STUDENT', label: '学生管理', short: '学生', glyph: 'student' },
-    SLOT: { key: 'SLOT', label: '货架管理', short: '货架', glyph: 'shelf' },
-    TYPE: { key: 'TYPE', label: '类型费率', short: '费率', glyph: 'type' },
-  };
-
-  // SVG icon paths shared with desktop workbench (24x24 viewBox)
-  const ICONS = {
-    logo: '<rect x="3" y="3" width="18" height="18" rx="4"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="3" x2="9" y2="9"/><line x1="15" y1="3" x2="15" y2="9"/><polyline points="8 15 11 18 16 12"/>',
-    menu: '<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>',
-    log: '<rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="17" x2="13" y2="17"/>',
-    parcel: '<polyline points="2 7 12 2 22 7 22 17 12 22 2 17 2 7 12 12 22 7"/><line x1="12" y1="12" x2="12" y2="22"/><line x1="7" y1="4.5" x2="17" y2="9.5"/>',
-    delegation: '<polyline points="3 8 21 8 16 3"/><polyline points="21 16 3 16 8 21"/>',
-    notice: '<rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="2 6 12 13 22 6"/>',
-    chart: '<polyline points="3 3 3 21 22 21"/><line x1="8" y1="17" x2="8" y2="11"/><line x1="14" y1="17" x2="14" y2="5"/><line x1="20" y1="17" x2="20" y2="8"/>',
-    student: '<circle cx="12" cy="7" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/>',
-    shelf: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
-    type: '<polygon points="3 3 13 3 21 11 11 21 3 13 3 3"/><circle cx="8.5" cy="8.5" r="1.5"/>',
-    warning: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
-    plus: '<line x1="4" y1="12" x2="20" y2="12"/><line x1="12" y1="4" x2="12" y2="20"/>',
-    pickup: '<rect x="3" y="3" width="18" height="18" rx="2"/><polyline points="7 12 10.5 15.5 17 9"/>',
-    edit: '<polygon points="3 21 4 15 17 2 22 7 9 20 3 21"/><line x1="14" y1="5" x2="19" y2="10"/>',
-    search: '<circle cx="10.5" cy="10.5" r="6.5"/><line x1="15.5" y1="15.5" x2="21" y2="21"/>',
-    export: '<polyline points="4 15 4 20 20 20 20 15"/><line x1="12" y1="3" x2="12" y2="15"/><polyline points="7 10 12 15 17 10"/>',
-    refresh: '<path d="M20.5 12a8.5 8.5 0 1 1-2.5-6.05"/><polyline points="20 2 20 7 14 7"/>',
-    eye: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.8"/>',
-    clear: '<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>',
-    reset: '<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>',
-  };
+  const {
+    STORAGE_TOKEN_KEY,
+    PAGES,
+    icon,
+    el,
+    yuan,
+    yuanPlain,
+    shortDate,
+    fullDate,
+    detectCarrier,
+    loadAuthedImageInto,
+  } = window.StationCore;
 
   const state = {
     token: sessionStorage.getItem(STORAGE_TOKEN_KEY) || '',
     snapshot: null,
+    dataVersion: 0,
     page: 'PARCEL',
     busy: false,
     names: new Map(),
@@ -57,6 +30,7 @@
     openPoolByParcel: new Map(),
     creditByStudent: new Map(),
     tableUi: {}, // page -> { q, filterIdx, sortCol, sortDir, selectedKey }
+    checkedByPage: {}, // page -> Set<string>
     noticeTab: 'SMS', // 'SMS' | 'NOTICE'
     activeTableCtx: null,
     dbHealth: { status: 'checking', mode: '数据库连接', latencyMs: null, canResetDemo: false },
@@ -99,14 +73,45 @@
 
   let healthReqSeq = 0;
   let healthPollTimer = null;
+  let versionPollTimer = null;
+  let versionPollBusy = false;
 
   function ensureHealthPolling() {
-    if (healthPollTimer != null) return;
-    healthPollTimer = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        probeDbHealth(true);
-      }
-    }, 30000);
+    if (healthPollTimer == null) {
+      healthPollTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          probeDbHealth(true);
+        }
+      }, 30000);
+    }
+    if (versionPollTimer == null) {
+      versionPollTimer = setInterval(async () => {
+        if (versionPollBusy || !state.token || !state.snapshot || state.busy) return;
+        if (document.visibilityState !== 'visible') return;
+        if (modalDialog && modalDialog.open) return;
+        if (photoLightbox && photoLightbox.open) return;
+        versionPollBusy = true;
+        try {
+          const res = await fetch('api/version', {
+            headers: { Authorization: 'Bearer ' + state.token, 'X-Station-Token': state.token },
+            cache: 'no-store',
+          });
+          if (!res.ok) return;
+          const info = await res.json();
+          if (typeof info.version === 'number' && state.dataVersion > 0 && info.version > state.dataVersion) {
+            const snap = await api('api/snapshot');
+            if (snap && snap.actor && (!modalDialog || !modalDialog.open)) {
+              indexSnapshot(snap);
+              renderShell();
+            }
+          }
+        } catch {
+          // 忽略弱网瞬间抖动，下轮继续无感同步
+        } finally {
+          versionPollBusy = false;
+        }
+      }, 15000);
+    }
   }
 
   async function probeDbHealth(silent = false) {
@@ -196,71 +201,10 @@
     photoLightbox.addEventListener('click', (e) => { if (e.target === photoLightbox) photoLightbox.close(); });
   }
 
-  // ==================== DOM & Icon Helpers ====================
-  function icon(name, size = 16, color = 'currentColor') {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('class', 'svg-icon');
-    svg.setAttribute('width', String(size));
-    svg.setAttribute('height', String(size));
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('fill', 'none');
-    svg.setAttribute('stroke', color);
-    svg.setAttribute('stroke-width', '1.75');
-    svg.setAttribute('stroke-linecap', 'round');
-    svg.setAttribute('stroke-linejoin', 'round');
-    svg.setAttribute('aria-hidden', 'true');
-    svg.innerHTML = ICONS[name] || ICONS.parcel;
-    return svg;
-  }
-
-  function el(tag, attrs, ...children) {
-    const node = document.createElement(tag);
-    if (attrs) {
-      for (const [k, v] of Object.entries(attrs)) {
-        if (v == null || v === false) continue;
-        if (k === 'className') node.className = v;
-        else if (k === 'text') node.textContent = v;
-        else if (k === 'style' && typeof v === 'object') Object.assign(node.style, v);
-        else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2).toLowerCase(), v);
-        else if (v === true) node.setAttribute(k, '');
-        else node.setAttribute(k, String(v));
-      }
-    }
-    for (const child of children) {
-      if (child == null || child === false) continue;
-      if (typeof child === 'string' || typeof child === 'number') {
-        node.appendChild(document.createTextNode(String(child)));
-      } else if (Array.isArray(child)) {
-        child.forEach((c) => { if (c != null) node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
-      } else {
-        node.appendChild(child);
-      }
-    }
-    return node;
-  }
-
   function setBusy(flag, message = '正在处理…') {
     state.busy = flag;
     busyText.textContent = message;
     busyOverlay.hidden = !flag;
-  }
-
-  function yuan(cents) {
-    const num = Number(cents || 0);
-    return '¥' + (num / 100).toFixed(2);
-  }
-
-  function yuanPlain(cents) {
-    return (Number(cents || 0) / 100).toFixed(2);
-  }
-
-  function shortDate(ts) {
-    if (!ts) return '—';
-    return ts.length === 19 ? ts.slice(5, 16) : ts;
-  }
-
-  function fullDate(ts) {
-    return ts || '—';
   }
 
   function nameOf(id) {
@@ -333,6 +277,9 @@
 
   function indexSnapshot(snap) {
     state.snapshot = snap;
+    if (typeof snap.dataVersion === 'number') {
+      state.dataVersion = snap.dataVersion;
+    }
     state.names.clear();
     state.kinds.clear();
     state.occupied.clear();
@@ -1360,13 +1307,31 @@
 
     const recordButtons = [];
     const actionsEl = el('div', { className: 'toolbar-actions' });
+    const checkedButtons = [];
+    const checkedSet = cfg.selectable
+      ? (state.checkedByPage[cfg.pageKey] || (state.checkedByPage[cfg.pageKey] = new Set()))
+      : null;
+
+    function getCheckedItems() {
+      if (!checkedSet) return [];
+      return visibleRows.filter((r) => checkedSet.has(r.key)).map((r) => r.item);
+    }
+
     for (const act of cfg.actions) {
+      const labelSpan = el('span', { text: act.label });
       const btn = el('button', {
         type: 'button',
         className: 'btn' + (act.primary ? ' btn-primary' : ''),
-        disabled: !!act.requiresRecord,
+        disabled: !!(act.requiresRecord || act.requiresChecked),
         onClick: () => {
-          if (act.requiresRecord) {
+          if (act.requiresChecked) {
+            const items = getCheckedItems();
+            if (!items.length) {
+              showMessage('选择记录', '请先勾选至少一条记录。');
+              return;
+            }
+            act.run(items, () => { checkedSet.clear(); refreshTable(); });
+          } else if (act.requiresRecord) {
             const rec = getSelectedRecord();
             if (!rec) {
               showMessage('选择记录', '请先选择一条记录。');
@@ -1377,8 +1342,9 @@
             act.run(getVisibleRows);
           }
         },
-      }, act.glyph ? icon(act.glyph, 15, act.primary ? '#FFFFFF' : '#000000') : null, el('span', { text: act.label }));
+      }, act.glyph ? icon(act.glyph, 15, act.primary ? '#FFFFFF' : '#000000') : null, labelSpan);
       if (act.requiresRecord) recordButtons.push(btn);
+      if (act.requiresChecked) checkedButtons.push({ btn, labelSpan, baseLabel: act.label });
       actionsEl.appendChild(btn);
     }
 
@@ -1398,6 +1364,7 @@
     container.appendChild(frame);
 
     let visibleRows = [];
+    let selectAllBox = null;
 
     function getVisibleRows() {
       return visibleRows;
@@ -1411,11 +1378,40 @@
     function updateActionButtons() {
       const hasSel = visibleRows.some((r) => r.key === ui.selectedKey);
       recordButtons.forEach((b) => { b.disabled = !hasSel; });
+      if (checkedSet) {
+        const visChecked = visibleRows.filter((r) => checkedSet.has(r.key)).length;
+        checkedButtons.forEach(({ btn, labelSpan, baseLabel }) => {
+          btn.disabled = visChecked === 0;
+          labelSpan.textContent = visChecked > 0 ? `${baseLabel} (${visChecked})` : baseLabel;
+        });
+        if (selectAllBox) {
+          selectAllBox.checked = visibleRows.length > 0 && visChecked === visibleRows.length;
+          selectAllBox.indeterminate = visChecked > 0 && visChecked < visibleRows.length;
+        }
+      }
     }
 
     function renderHeader() {
       thead.innerHTML = '';
       const tr = el('tr');
+      if (checkedSet) {
+        selectAllBox = el('input', {
+          type: 'checkbox',
+          'aria-label': '全选当前列表',
+          onChange: () => {
+            if (selectAllBox.checked) {
+              visibleRows.forEach((r) => checkedSet.add(r.key));
+            } else {
+              visibleRows.forEach((r) => checkedSet.delete(r.key));
+            }
+            tbody.querySelectorAll('input.row-check-input').forEach((cb) => {
+              cb.checked = selectAllBox.checked;
+            });
+            updateActionButtons();
+          },
+        });
+        tr.appendChild(el('th', { className: 'col-check-head' }, selectAllBox));
+      }
       cfg.columns.forEach((colName, cIdx) => {
         const right = isRightAlignedCol(colName);
         const sorted = ui.sortCol === cIdx;
@@ -1508,6 +1504,25 @@
               if (cfg.onDetail) cfg.onDetail(r.item);
             },
           });
+
+          if (checkedSet) {
+            const rowCb = el('input', {
+              type: 'checkbox',
+              className: 'row-check-input',
+              checked: checkedSet.has(r.key),
+              'aria-label': `勾选 ${r.cells[0] || r.key}`,
+              onClick: (ev) => ev.stopPropagation(),
+              onChange: () => {
+                if (rowCb.checked) checkedSet.add(r.key);
+                else checkedSet.delete(r.key);
+                updateActionButtons();
+              },
+            });
+            tr.appendChild(el('td', {
+              className: 'col-check-cell',
+              onClick: (ev) => ev.stopPropagation(),
+            }, rowCb));
+          }
 
           r.cells.forEach((rawVal, cIdx) => {
             const colName = cfg.columns[cIdx];
@@ -1676,9 +1691,10 @@
         nameOf(delegatedPage ? p.studentId : p.delegateId),
         yuan(p.feeCents),
       ];
+      const carrier = p.carrier || detectCarrier(p.tracking);
       const delExtra = latest ? `${latest.statusLabel} ${latest.targetLocation || ''} ${latest.actualLocation || ''}` : '';
       const caseExtra = latestCase ? `${latestCase.caseTypeLabel} ${latestCase.statusLabel} ${latestCase.reason || ''}` : '';
-      const extra = `${whoOf(p.studentId)} ${whoOf(p.delegateId)} ${whoOf(p.pickerId)} ${p.kindId} ${fullDate(p.arrived)} ${fullDate(p.picked)} ${delExtra} ${caseExtra}`;
+      const extra = `${carrier} ${whoOf(p.studentId)} ${whoOf(p.delegateId)} ${whoOf(p.pickerId)} ${p.kindId} ${fullDate(p.arrived)} ${fullDate(p.picked)} ${delExtra} ${caseExtra}`;
       rows.push({
         key: String(p.id),
         item: p,
@@ -1690,7 +1706,42 @@
     const actions = [];
     if (!student) {
       if (warningPage) {
-        actions.push({ label: '一键邮箱提醒', glyph: 'notice', primary: true, requiresRecord: false, run: openBatchReminderDialog });
+        actions.push({
+          label: '批量发短信',
+          glyph: 'notice',
+          primary: true,
+          requiresChecked: true,
+          run: (items, clearChecked) => {
+            const ids = items.map((p) => p.id);
+            openConfirmDialog('批量发送催取手机短信',
+              `即将向已勾选的 ${ids.length} 件预警包裹的收件人预留手机号按标准模板发送超期催取短信。\n未登记手机号的记录会自动记录 SKIPPED 不阻断其余包裹。`,
+              () => {
+                clearChecked();
+                runMutation(`正在批量发送 ${ids.length} 条催取短信…`, () => api('api/sms/parcel-batch', {
+                  method: 'POST',
+                  body: { parcelIds: ids, scene: 'OVERDUE' },
+                }));
+              });
+          },
+        });
+        actions.push({
+          label: '批量发邮件',
+          glyph: 'notice',
+          requiresChecked: true,
+          run: (items, clearChecked) => {
+            const ids = items.map((p) => p.id);
+            openConfirmDialog('批量发送 QQ 邮箱催取提醒',
+              `即将向已勾选的 ${ids.length} 件预警包裹经由异步 QQ 邮箱队列投递到期/超期催取邮件。`,
+              () => {
+                clearChecked();
+                runMutation(`正在批量投递 ${ids.length} 封催取邮件…`, () => api('api/reminders/send-batch', {
+                  method: 'POST',
+                  body: { parcelIds: ids },
+                }));
+              });
+          },
+        });
+        actions.push({ label: '全量扫描发信', glyph: 'notice', requiresRecord: false, run: openBatchReminderDialog });
         if (isAdmin()) actions.push({ label: 'QQ邮箱配置', glyph: 'edit', requiresRecord: false, run: openMailConfigDialog });
         actions.push({ label: '邮件记录', requiresRecord: false, run: openEmailLogDialog });
         actions.push({ label: '导出 CSV', glyph: 'export', requiresRecord: false, run: (getVis) => exportTableCsv('超时预警', columns, getVis()) });
@@ -1714,9 +1765,22 @@
       actions.push({ label: '个人资料/邮箱', glyph: 'notice', requiresRecord: false, run: openProfileDialog });
     }
 
+    function renderParcelTrackingCell(p) {
+      const carrier = p.carrier || detectCarrier(p.tracking);
+      const pillCls = carrier === '顺丰速运' ? 'carrier-pill is-sf'
+        : carrier === '京东物流' ? 'carrier-pill is-jd'
+          : carrier === '邮政EMS' ? 'carrier-pill is-ems'
+            : 'carrier-pill';
+      return el('span', { className: 'tracking-cell-wrap' },
+        el('span', { text: p.tracking }),
+        carrier && carrier !== '其他快递' ? el('span', { className: pillCls, text: carrier }) : null
+      );
+    }
+
     buildDataTable(container, {
       pageKey: state.page,
-      hint: student ? '搜索运单号、取件码、地点或姓名' : '搜索运单号、姓名、学号或货位',
+      selectable: Boolean(warningPage && !student),
+      hint: student ? '搜索运单号、快递公司、取件码、地点或姓名' : '搜索运单号、快递公司、姓名、学号或货位',
       columns,
       statusCol: 5,
       options: warningPage
@@ -1742,7 +1806,11 @@
         if (!p.waiting) return '';
         return (p.overdue || p.statusLabel === '已超时') ? 'row-is-overdue' : p.statusLabel === '即将超时' ? 'row-is-warn' : '';
       },
-      renderCell: (cIdx, p) => (cIdx === 5 ? renderParcelRetentionCell(p, nowMs) : null),
+      renderCell: (cIdx, p) => {
+        if (cIdx === 0) return renderParcelTrackingCell(p);
+        if (cIdx === 5) return renderParcelRetentionCell(p, nowMs);
+        return null;
+      },
       rowActions: (p) => {
         const list = [];
         const del = activeDelegationOf(p.id);
@@ -1973,7 +2041,7 @@
       const detail = (u) => showInfoDialog('账号详情', [
         '账号/学号', u.id, '姓名', u.name, '角色', u.role === 'STAFF' ? '站员' : '学生',
         '手机', u.phone || '—', '提醒邮箱', u.email || '—',
-        '校园余额', u.role === 'STUDENT' ? yuan(u.walletCents || 0) : '—',
+        '校园余额', isAdmin() ? (u.role === 'STUDENT' ? yuan(u.walletCents || 0) : '—') : '财务隔离（仅管理员可见）',
         '状态', u.active ? '已启用' : '已停用',
       ]);
       const edit = (u) => (u.role === 'STAFF' ? openStaffDialog(u) : openStudentDialog(u));
@@ -2314,346 +2382,28 @@
     });
   }
 
-  // ==================== Analytics Page (3 Interactive Charts) ====================
-  function svgEl(tag, attrs, textContent) {
-    const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
-    if (attrs) {
-      for (const [k, v] of Object.entries(attrs)) {
-        if (v != null) n.setAttribute(k === 'className' ? 'class' : k, String(v));
-      }
-    }
-    if (textContent != null) n.textContent = String(textContent);
-    return n;
-  }
-
+  // ==================== Analytics Page (delegated to js/charts.js) ====================
   function formatDuration(ageMin) {
     if (ageMin < 60) return `${ageMin} 分钟`;
     if (ageMin < 1440) return `${Math.floor(ageMin / 60)} 小时 ${ageMin % 60} 分`;
     return `${Math.floor(ageMin / 1440)} 天 ${Math.floor((ageMin % 1440) / 60)} 小时`;
   }
 
-  function addDaysIso(isoDate, delta) {
-    const [y, m, d] = isoDate.split('-').map(Number);
-    const dt = new Date(Date.UTC(y, m - 1, d + delta));
-    const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
-    const dd = String(dt.getUTCDate()).padStart(2, '0');
-    return { full: `${dt.getUTCFullYear()}-${mm}-${dd}`, short: `${mm}/${dd}` };
-  }
-
-  // ==================== Analytics Page ====================
   function renderAnalyticsPage(container) {
-    const report = state.snapshot.analytics;
-    if (!report) return;
-
-    const counts = computeLiveCounts();
-    let totOcc = 0, totCap = 0;
-    for (const z of (report.zones || [])) {
-      totOcc += z.occupied;
-      totCap += z.capacity;
-    }
-    const weightedPct = totCap > 0 ? ((totOcc * 100) / totCap).toFixed(1) : '0.0';
-
-    const kpiBar = el('div', { className: 'analytics-kpi-bar' },
-      el('div', { className: 'analytics-kpi-title', text: '数据统计分析' }),
-      el('div', { className: 'analytics-kpi-metrics' },
-        el('span', null, '近 30 天入库 ', el('b', { text: String(report.total30Days) }), ' 件'),
-        el('span', null, '今日入库 ', el('b', { text: String(report.todayCount) }), ' 件'),
-        el('span', null, '在库待取 ', el('b', { text: String(report.waitingCount) }), ' 件'),
-        el('span', null, '已超时 ', el('b', { className: counts.late > 0 ? 'is-alert' : '', text: String(counts.late) }), ' 件'),
-        el('span', null, '加权总利用率 ', el('b', { text: `${weightedPct}%` }))
-      )
-    );
-
-    const wrap = el('div', { className: 'analytics-wrap' },
-      kpiBar,
-      buildTrendChart(report),
-      el('div', { className: 'stat2-grid-lower' },
-        buildRankingChart(report),
-        buildUsageChart(report, totCap > 0 ? totOcc / totCap : 0)
-      )
-    );
-    container.appendChild(wrap);
-  }
-
-  function buildTrendChart(report) {
-    const defaultSummary = `累计 ${report.total30Days} 件 · 今日 ${report.todayCount} 件`;
-    const summaryEl = el('span', { className: 'stat2-panel-sub', text: defaultSummary });
-
-    const W = 1080, H = 180, L = 58, R = W - 20, T = 12, B = H - 28;
-    const days = report.days;
-    const peak = Math.max(1, ...days);
-    // Guarantee clean headroom above max data point so upper-left boxed legend NEVER overlaps line/dots!
-    const step = peak <= 12 ? 3 : Math.ceil(peak / 4);
-    const maxY = Math.max(15, Math.ceil((peak * 1.25) / step) * step);
-    const tickCount = Math.round(maxY / step);
-    const stride = (R - L) / Math.max(1, days.length - 1);
-
-    const xs = [], ys = [];
-    for (let i = 0; i < days.length; i++) {
-      xs.push(L + stride * i);
-      ys.push(B - (days[i] * (B - T)) / maxY);
-    }
-
-    let selected = -1;
-    const svg = svgEl('svg', { className: 'chart-svg', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '近 30 天入库量趋势图' });
-
-    // Horizontal dotted grid + inward major ticks on left & right spines
-    for (let i = 0; i <= tickCount; i++) {
-      const val = i * step;
-      const y = B - ((B - T) * val) / maxY;
-      svg.appendChild(svgEl('line', { x1: L, y1: y, x2: R, y2: y, stroke: '#C8CDD3', 'stroke-width': 0.85, 'stroke-dasharray': '2.5 2.5' }));
-      svg.appendChild(svgEl('line', { x1: L, y1: y, x2: L + 6, y2: y, stroke: '#000000', 'stroke-width': 1.15 }));
-      svg.appendChild(svgEl('line', { x1: R - 6, y1: y, x2: R, y2: y, stroke: '#000000', 'stroke-width': 1.15 }));
-      svg.appendChild(svgEl('text', { x: L - 9, y: y + 4.2, 'text-anchor': 'end', fill: '#000000', 'font-family': 'Times New Roman, serif', 'font-size': 12.5, 'font-weight': 700 }, val));
-    }
-
-    // Vertical dotted grid + inward major ticks on bottom & top spines
-    for (let i = 0; i < days.length; i++) {
-      if (i % 5 === 0 || i === days.length - 1) {
-        const d = addDaysIso(report.firstDate, i);
-        svg.appendChild(svgEl('line', { x1: xs[i], y1: T, x2: xs[i], y2: B, stroke: '#C8CDD3', 'stroke-width': 0.85, 'stroke-dasharray': '2.5 2.5' }));
-        svg.appendChild(svgEl('line', { x1: xs[i], y1: B, x2: xs[i], y2: B - 6, stroke: '#000000', 'stroke-width': 1.15 }));
-        svg.appendChild(svgEl('line', { x1: xs[i], y1: T, x2: xs[i], y2: T + 6, stroke: '#000000', 'stroke-width': 1.15 }));
-        svg.appendChild(svgEl('text', { x: xs[i], y: B + 19, 'text-anchor': 'middle', fill: '#000000', 'font-family': 'Times New Roman, serif', 'font-size': 12.5, 'font-weight': 700 }, d.short));
-      }
-    }
-
-    // Pure-black MATLAB polyline + hollow white-fill black-stroke markers
-    const cursorLine = svgEl('line', { x1: xs[days.length - 1], y1: T, x2: xs[days.length - 1], y2: B, stroke: '#9B1C1C', 'stroke-width': 1.1, 'stroke-dasharray': '3 3', opacity: 0 });
-    svg.appendChild(cursorLine);
-    const linePts = xs.map((x, i) => `${x.toFixed(1)},${ys[i].toFixed(1)}`).join(' ');
-    svg.appendChild(svgEl('polyline', { points: linePts, fill: 'none', stroke: '#000000', 'stroke-width': 1.85, 'stroke-linejoin': 'miter' }));
-    for (let i = 0; i < days.length; i++) {
-      svg.appendChild(svgEl('circle', { cx: xs[i], cy: ys[i], r: 3.4, fill: '#FFFFFF', stroke: '#000000', 'stroke-width': 1.55 }));
-    }
-
-    // Active hover marker (hidden by default until hovered, clean static print look!)
-    const activeRing = svgEl('circle', { cx: xs[days.length - 1], cy: ys[days.length - 1], r: 5.8, fill: 'none', stroke: '#9B1C1C', 'stroke-width': 1.6, opacity: 0 });
-    const activeDot = svgEl('circle', { cx: xs[days.length - 1], cy: ys[days.length - 1], r: 2.8, fill: '#9B1C1C', opacity: 0 });
-    svg.appendChild(activeRing);
-    svg.appendChild(activeDot);
-
-    // 4-side pure-black MATLAB bounding box
-    svg.appendChild(svgEl('rect', { x: L, y: T, width: R - L, height: B - T, fill: 'none', stroke: '#000000', 'stroke-width': 1.35 }));
-
-    // Rotated Y-axis label in LXGW WenKai
-    const midY = (T + B) / 2;
-    svg.appendChild(svgEl('text', {
-      x: 17, y: midY, 'text-anchor': 'middle',
-      transform: `rotate(-90 17 ${midY})`,
-      fill: '#000000', 'font-family': 'LXGW WenKai, serif', 'font-size': 13, 'font-weight': 700,
-    }, '日入库量（件）'));
-
-    // Sharp white-fill black-bordered upper-left MATLAB legend (strictly above data points)
-    svg.appendChild(svgEl('rect', { x: L + 10, y: T + 7, width: 224, height: 24, fill: '#FFFFFF', stroke: '#000000', 'stroke-width': 1.0 }));
-    svg.appendChild(svgEl('line', { x1: L + 18, y1: T + 19, x2: L + 44, y2: T + 19, stroke: '#000000', 'stroke-width': 1.8 }));
-    svg.appendChild(svgEl('circle', { cx: L + 31, cy: T + 19, r: 3.2, fill: '#FFFFFF', stroke: '#000000', 'stroke-width': 1.5 }));
-    svg.appendChild(svgEl('text', { x: L + 52, y: T + 23.5, fill: '#000000', 'font-family': 'LXGW WenKai, serif', 'font-size': 12.5, 'font-weight': 700 }, `近 30 日入库（累计 ${report.total30Days} 件）`));
-
-    function updateCursor(idx) {
-      selected = idx;
-      if (idx >= 0) {
-        activeRing.setAttribute('cx', xs[idx]);
-        activeRing.setAttribute('cy', ys[idx]);
-        activeRing.setAttribute('opacity', 1);
-        activeDot.setAttribute('cx', xs[idx]);
-        activeDot.setAttribute('cy', ys[idx]);
-        activeDot.setAttribute('opacity', 1);
-        cursorLine.setAttribute('x1', xs[idx]);
-        cursorLine.setAttribute('x2', xs[idx]);
-        cursorLine.setAttribute('opacity', 1);
-        const d = addDaysIso(report.firstDate, idx);
-        summaryEl.textContent = `${d.full} 入库 ${days[idx]} 件`;
-        summaryEl.className = 'stat2-panel-sub is-active';
-      } else {
-        activeRing.setAttribute('opacity', 0);
-        activeDot.setAttribute('opacity', 0);
-        cursorLine.setAttribute('opacity', 0);
-        summaryEl.textContent = defaultSummary;
-        summaryEl.className = 'stat2-panel-sub';
-      }
-    }
-
-    for (let i = 0; i < days.length; i++) {
-      const hit = svgEl('rect', {
-        x: Math.max(L - 6, L + (i - 0.5) * stride), y: T, width: stride, height: B - T, fill: 'transparent', style: 'cursor:pointer',
-      });
-      const d = addDaysIso(report.firstDate, i);
-      hit.appendChild(svgEl('title', null, `${d.full} 入库 ${days[i]} 件`));
-      hit.addEventListener('mouseenter', () => updateCursor(i));
-      hit.addEventListener('click', () => updateCursor(i));
-      svg.appendChild(hit);
-    }
-    svg.addEventListener('mouseleave', () => updateCursor(-1));
-
-    const panel = el('div', { className: 'stat2-grid-top', tabindex: '0' },
-      el('div', { className: 'stat2-panel-head' },
-        el('span', { className: 'stat2-panel-title', text: '近 30 天包裹入库趋势' }),
-        summaryEl
-      ),
-      svg
-    );
-    panel.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowLeft') { e.preventDefault(); updateCursor(selected < 0 ? 28 : Math.max(0, selected - 1)); }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); updateCursor(selected < 0 ? 0 : Math.min(29, selected + 1)); }
-      else if (e.key === 'Escape') { updateCursor(-1); }
-    });
-    return panel;
-  }
-
-  function buildRankingChart(report) {
-    const defaultSummary = `共 ${report.waitingCount} 件待取`;
-    const summaryEl = el('span', { className: 'stat2-panel-sub', text: defaultSummary });
-    const panel = el('div', { className: 'stat2-panel' },
-      el('div', { className: 'stat2-panel-head' },
-        el('span', { className: 'stat2-panel-title', text: '在库滞留时长前十' }),
-        summaryEl
-      )
-    );
-
-    const items = (report.top || []).slice(0, 10);
-    if (items.length === 0) {
-      panel.appendChild(el('div', { className: 'table-empty' },
-        el('div', { className: 'table-empty-title', text: '暂无待取包裹' })
-      ));
-      return panel;
-    }
-
-    const rowH = 18.5;
-    const W = 540, L = 98, R = 444, T = 8, B = T + items.length * rowH + 6, H = B + 23;
-    const maxMin = Math.max(1, items[0].ageMinutes);
-    const svg = svgEl('svg', { className: 'chart-svg', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '在库滞留时长前十排行' });
-
-    for (const frac of [0.25, 0.5, 0.75]) {
-      const xx = L + (R - L) * frac;
-      svg.appendChild(svgEl('line', { x1: xx, y1: T, x2: xx, y2: B, stroke: '#CBD5E1', 'stroke-width': 0.85, 'stroke-dasharray': '2.5 2.5' }));
-    }
-
-    items.forEach((p, i) => {
-      const yy = T + 4 + i * rowH;
-      const bw = Math.max(4, ((R - L - 8) * p.ageMinutes) / maxMin);
-      const col = p.overdue ? '#9B1C1C' : '#1A1A1A';
-      const durTxt = p.ageMinutes >= 1440
-        ? `${Math.floor(p.ageMinutes / 1440)}天${String(Math.floor((p.ageMinutes % 1440) / 60)).padStart(2, '0')}时`
-        : `${Math.max(1, Math.floor(p.ageMinutes / 60))}小时`;
-
-      const g = svgEl('g', { style: 'cursor:pointer' });
-      g.appendChild(svgEl('title', null, `${p.tracking}（货位 ${p.slotId}）滞留 ${formatDuration(p.ageMinutes)}`));
-      g.appendChild(svgEl('text', { x: L - 8, y: yy + 10.2, 'text-anchor': 'end', fill: '#000000', 'font-family': 'Times New Roman, Georgia, serif', 'font-size': 12, 'font-weight': 700 }, p.tracking));
-      g.appendChild(svgEl('rect', { x: L, y: yy, width: bw, height: 12, fill: col, stroke: '#000000', 'stroke-width': 0.9 }));
-      g.appendChild(svgEl('text', { x: R + 8, y: yy + 10.2, fill: p.overdue ? '#9B1C1C' : '#000000', 'font-family': 'LXGW WenKai, serif', 'font-size': 11.5, 'font-weight': 700 }, durTxt));
-      g.addEventListener('mouseenter', () => {
-        summaryEl.textContent = `货位 ${p.slotId} · ${p.overdue ? '已超时' : '免费期内'} · 点击查详情`;
-        summaryEl.className = 'stat2-panel-sub is-active';
-      });
-      g.addEventListener('mouseleave', () => {
-        summaryEl.textContent = defaultSummary;
-        summaryEl.className = 'stat2-panel-sub';
-      });
-      g.addEventListener('click', () => {
-        const full = (state.snapshot.parcels || []).find((x) => x.tracking === p.tracking);
+    window.StationCharts.renderAnalyticsPage(container, state.snapshot.analytics, computeLiveCounts(), {
+      formatDuration,
+      onSelectTracking: (tracking) => {
+        const full = (state.snapshot.parcels || []).find((x) => x.tracking === tracking);
         if (full) openParcelDetail(full);
-      });
-      svg.appendChild(g);
-    });
-
-    svg.appendChild(svgEl('rect', { x: L, y: T, width: R - L, height: B - T, fill: 'none', stroke: '#000000', 'stroke-width': 1.3 }));
-    svg.appendChild(svgEl('text', { x: (L + R) / 2, y: B + 17.5, 'text-anchor': 'middle', fill: '#000000', 'font-family': 'LXGW WenKai, serif', 'font-size': 12, 'font-weight': 700 }, '滞留时长（深红=已超时，纯黑=免费期内）'));
-    panel.appendChild(svg);
-    return panel;
-  }
-
-  function buildUsageChart(report, weightedRatio) {
-    const defaultSummary = `全站加权利用率 ${(weightedRatio * 100).toFixed(1)}%`;
-    const summaryEl = el('span', { className: 'stat2-panel-sub', text: defaultSummary });
-    const panel = el('div', { className: 'stat2-panel' },
-      el('div', { className: 'stat2-panel-head' },
-        el('span', { className: 'stat2-panel-title', text: '各货区货架利用率（已占 / 启用）' }),
-        summaryEl
-      )
-    );
-
-    const zones = report.zones || [];
-    if (zones.length === 0) {
-      panel.appendChild(el('div', { className: 'table-empty' },
-        el('div', { className: 'table-empty-title', text: '暂无已启用货位' })
-      ));
-      return panel;
-    }
-
-    const W = 490, H = 224, L = 54, R = W - 18, T = 10, B = H - 32;
-    const svg = svgEl('svg', { className: 'chart-svg', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '各区货架利用率柱状图' });
-
-    for (let i = 0; i <= 4; i++) {
-      const y = B - ((B - T) * i) / 4;
-      svg.appendChild(svgEl('line', { x1: L, y1: y, x2: R, y2: y, stroke: '#CBD5E1', 'stroke-width': 0.85, 'stroke-dasharray': '2.5 2.5' }));
-      svg.appendChild(svgEl('line', { x1: L, y1: y, x2: L + 5, y2: y, stroke: '#000000', 'stroke-width': 1.15 }));
-      svg.appendChild(svgEl('line', { x1: R - 5, y1: y, x2: R, y2: y, stroke: '#000000', 'stroke-width': 1.15 }));
-      svg.appendChild(svgEl('text', { x: L - 8, y: y + 4.2, 'text-anchor': 'end', fill: '#000000', 'font-family': 'Times New Roman, serif', 'font-size': 12.5, 'font-weight': 700 }, `${i * 25}%`));
-    }
-
-    // Weighted-average red dashed reference line drawn BEFORE bars or behind white inside-bar labels — ZERO text collision!
-    const avgY = B - (B - T) * Math.min(1, Math.max(0, weightedRatio));
-    svg.appendChild(svgEl('line', { x1: L, y1: avgY, x2: R, y2: avgY, stroke: '#9B1C1C', 'stroke-width': 1.45, 'stroke-dasharray': '5 3' }));
-
-    const stride = (R - L) / zones.length;
-    const barW = Math.min(54, Math.round(stride * 0.52));
-
-    zones.forEach((z, idx) => {
-      const cx = L + (idx + 0.5) * stride;
-      const barH = Math.round((B - T) * z.ratio);
-      const pctText = (z.ratio * 100).toFixed(1) + '%';
-      const g = svgEl('g', { style: 'cursor:pointer' });
-      g.appendChild(svgEl('title', null, `${z.name}：占用 ${z.occupied} / 启用 ${z.capacity}（${pctText}）`));
-
-      let barRect = null;
-      if (z.occupied > 0) {
-        const drawH = Math.max(6, barH);
-        barRect = svgEl('rect', { x: cx - barW / 2, y: B - drawH, width: barW, height: drawH, fill: '#1A1A1A', stroke: '#000000', 'stroke-width': 1.15 });
-        g.appendChild(barRect);
-      }
-
-      // Put bold white percentage cleanly centered INSIDE the dark bar (avoiding 50% dashed line completely!)
-      if (barH >= 30) {
-        const insideY = B - barH / 2 + 4.5;
-        g.appendChild(svgEl('text', { x: cx, y: insideY, 'text-anchor': 'middle', fill: '#FFFFFF', 'font-family': 'Times New Roman, serif', 'font-size': 13, 'font-weight': 700 }, pctText));
-      } else {
-        const aboveY = Math.min(B - barH - 8, avgY - 8);
-        g.appendChild(svgEl('rect', { x: cx - 22, y: aboveY - 12, width: 44, height: 15, fill: '#FFFFFF' }));
-        g.appendChild(svgEl('text', { x: cx, y: aboveY, 'text-anchor': 'middle', fill: '#000000', 'font-family': 'Times New Roman, serif', 'font-size': 12.5, 'font-weight': 700 }, pctText));
-      }
-
-      g.appendChild(svgEl('text', { x: cx, y: B + 20, 'text-anchor': 'middle', fill: '#000000', 'font-family': 'LXGW WenKai, serif', 'font-size': 12.5, 'font-weight': 700 }, `${z.name} ${z.occupied}/${z.capacity}`));
-
-      g.addEventListener('mouseenter', () => {
-        if (barRect) barRect.setAttribute('fill', '#880000');
-        summaryEl.textContent = `${z.name}  ${z.occupied}/${z.capacity}（${pctText}）· 点击查货架`;
-        summaryEl.className = 'stat2-panel-sub is-active';
-      });
-      g.addEventListener('mouseleave', () => {
-        if (barRect) barRect.setAttribute('fill', '#1A1A1A');
-        summaryEl.textContent = defaultSummary;
-        summaryEl.className = 'stat2-panel-sub';
-      });
-      g.addEventListener('click', () => {
+      },
+      onSelectZone: (zoneName) => {
         if (!isStudent()) {
-          getUiState('SLOT').q = z.name;
+          getUiState('SLOT').q = zoneName;
           state.page = 'SLOT';
           renderShell();
         }
-      });
-      svg.appendChild(g);
+      },
     });
-
-    // Crisp upper-right white-fill black-bordered MATLAB legend
-    const legW = 166;
-    svg.appendChild(svgEl('rect', { x: R - legW - 8, y: T + 7, width: legW, height: 24, fill: '#FFFFFF', stroke: '#000000', 'stroke-width': 1.0 }));
-    svg.appendChild(svgEl('line', { x1: R - legW, y1: T + 19, x2: R - legW + 24, y2: T + 19, stroke: '#9B1C1C', 'stroke-width': 1.5, 'stroke-dasharray': '4 2.5' }));
-    svg.appendChild(svgEl('text', { x: R - legW + 30, y: T + 23.5, fill: '#000000', 'font-family': 'LXGW WenKai, serif', 'font-size': 12, 'font-weight': 700 }, `加权总利用 ${(weightedRatio * 100).toFixed(1)}%`));
-
-    svg.appendChild(svgEl('rect', { x: L, y: T, width: R - L, height: B - T, fill: 'none', stroke: '#000000', 'stroke-width': 1.35 }));
-    panel.appendChild(svg);
-    return panel;
   }
 
   // ==================== All Action Dialogs ====================
@@ -3041,7 +2791,7 @@
       id: 'quickChkQuery',
       type: 'text',
       className: 'text-input',
-      placeholder: '扫描电子取件二维码，或输入 6 位取件码 / 运单号 / 学号',
+      placeholder: '扫电子取件二维码，或输入 6 位取件码 / 手机尾号 4 位 / 运单号 / 学号',
       autocomplete: 'off',
     });
     const camStatus = el('div', { className: 'otp-status is-info', hidden: true });
@@ -3106,19 +2856,19 @@
       cancelText: '取消',
       primaryAccent: true,
       bodyNodes: [
-        formField({ label: '电子取件二维码 / 取件码 / 运单号 / 学号', input: queryIn, required: true }),
+        formField({ label: '二维码 / 取件码 / 手机尾号 4 位 / 运单号 / 学号', input: queryIn, required: true }),
         el('div', { className: 'photo-upload-bar' }, camBtn),
         camStatus,
         camBox,
         el('div', {
           className: 'form-tip',
-          text: '支持 USB 扫码枪扫学生电子取件二维码（ZZUEXP|V1|...），或输 6 位取件码、运单号、学号一次聚合该取件人名下全部本人件与已接单代取件进行单事务打包出库。',
+          text: '支持 USB 扫码枪扫学生电子取件二维码（ZZUEXP|V1|...），或输 6 位取件码、手机尾号 4 位（如 0001）、运单号、学号一次聚合该取件人名下全部本人件与已接单代取件进行单事务打包出库。',
         }),
       ],
       onSubmit({ setError, close }) {
         if (busyLookup) return false;
         const query = queryIn.value.trim();
-        if (!query) { setError('请扫描二维码或输入取件码、运单号、学号', queryIn); return false; }
+        if (!query) { setError('请扫描二维码或输入取件码、手机尾号 4 位、运单号、学号', queryIn); return false; }
         busyLookup = true;
         stopCam();
         setBusy(true, '正在核验扫码并聚合待领包裹…');
@@ -3149,7 +2899,7 @@
     const countSpan = el('span');
     const amtSpan = el('span', { className: 'batch-summary-amt' });
     const checkboxes = [];
-    const chSel = buildCounterChannelSelect('batchPayChannel', 'CASH', true, bundle.picker.walletCents || 0);
+    const chSel = buildCounterChannelSelect('batchPayChannel', 'CASH', true, isAdmin() ? (bundle.picker.walletCents || 0) : null);
     const waiveIn = el('input', { id: 'batchWaiveYuan', type: 'text', className: 'text-input', value: '', placeholder: '减免金额（元，如 1.00，留空为不减免）' });
     const waiveReasonIn = el('input', { id: 'batchWaiveReason', type: 'text', className: 'text-input', placeholder: '减免原因（填写减免金额时必填 4 字以上）' });
 
@@ -3186,7 +2936,7 @@
         cb,
         el('div', { className: 'batch-row-main' },
           el('div', { className: 'batch-row-top' },
-            el('span', null, `${item.tracking} · 货位 ${item.slotId} · ${item.kindName} `, roleTag),
+            el('span', null, `${item.tracking}（${item.carrier || detectCarrier(item.tracking)}） · 货位 ${item.slotId} · ${item.kindName} `, roleTag),
             el('span', { className: 'cell-num', text: yuan(item.feeCents) })
           ),
           el('div', { className: 'batch-row-sub', text: `免费截止 ${fullDate(item.deadline)}${item.overdue ? '（已超时）' : ''}` }),
@@ -3204,7 +2954,9 @@
 
     const bodyNodes = [
       detailRow('核验来源', bundle.matchSource),
-      detailRow('实际领件学生', `${bundle.picker.name}（${bundle.picker.id}） · 余额 ${yuan(bundle.picker.walletCents || 0)}`),
+      detailRow('实际领件学生', isAdmin()
+        ? `${bundle.picker.name}（${bundle.picker.id}） · 余额 ${yuan(bundle.picker.walletCents || 0)}`
+        : `${bundle.picker.name}（${bundle.picker.id}）`),
       detailRow('核算基准时刻', fullDate(bundle.asOf)),
       listWrap,
     ];
@@ -3285,7 +3037,7 @@
     const pickerIn = el('input', { id: 'chkPicker', type: 'text', className: 'text-input', placeholder: '核验学生证上的学号' });
     const codeIn = el('input', { id: 'chkCode', type: 'text', className: 'text-input', value: prefillCode || '', placeholder: '输入 6 位数字取件码', inputmode: 'numeric', maxlength: '6' });
     const amount = p.feeCents;
-    const ownerBal = walletCentsOf(p.studentId);
+    const ownerBal = isAdmin() ? walletCentsOf(p.studentId) : null;
     const chSel = buildCounterChannelSelect('chkPayChannel', 'CASH', true, ownerBal);
     const waiveIn = el('input', { id: 'chkWaiveYuan', type: 'text', className: 'text-input', placeholder: '减免金额（元，如 1.00，选填）' });
     const waiveReasonIn = el('input', { id: 'chkWaiveReason', type: 'text', className: 'text-input', placeholder: '减免原因（填写减免金额时必填 4 字以上）' });
@@ -5829,10 +5581,11 @@
   }
 
   function openPayOutboundDialog(o) {
-    const bal = walletCentsOf(o.studentId);
+    const showBal = isAdmin() || isStudent();
+    const bal = showBal ? walletCentsOf(o.studentId) : null;
     const alipayLive = Boolean(state.snapshot.alipayStatus?.configured);
     const opts = [
-      { value: 'WALLET', text: `校园余额实时扣款（当前余额 ${yuan(bal)}）` },
+      { value: 'WALLET', text: showBal ? `校园余额实时扣款（当前余额 ${yuan(bal)}）` : '校园余额实时扣款' },
       { value: 'ALIPAY_SANDBOX', text: alipayLive ? '支付宝官方沙箱扫码支付（实时验签出单）' : '支付宝沙箱/扫码支付单（未配密钥自动降级柜台审核）' },
     ];
     if (!isStudent()) {
@@ -5853,7 +5606,7 @@
       cancelText: '取消',
       primaryAccent: true,
       bodyNodes: [
-        detailRow('寄件人 / 校园余额', `${whoOf(o.studentId)} · ${yuan(bal)}`),
+        detailRow(showBal ? '寄件人 / 校园余额' : '寄件学生', showBal ? `${whoOf(o.studentId)} · ${yuan(bal)}` : whoOf(o.studentId)),
         detailRow('承运快递 / 目的省', `${o.carrier} · ${o.destProvince}（实称 ${o.actualWeightGrams}g）`),
         highlightRow('核定应付运费', yuan(o.feeCents)),
         formField({ label: '支付方式', input: chSel }),
@@ -6118,12 +5871,13 @@
     const qrBox = el('div', { className: 'pay-qr-box' });
     if (isPersonal && hasUploadedPersonalQr) {
       const sha = po.channel === 'ALIPAY_COUNTER' ? (pp.alipaySha || '') : (pp.wechatSha || '');
-      const imgUrl = `api/pay/personal/qr?channel=${encodeURIComponent(po.channel)}&token=${encodeURIComponent(state.token)}&v=${encodeURIComponent(sha.slice(0, 10))}`;
-      qrBox.appendChild(el('img', {
-        className: 'cashier-qr-img',
-        src: imgUrl,
+      const imgUrl = `api/pay/personal/qr?channel=${encodeURIComponent(po.channel)}&v=${encodeURIComponent(sha.slice(0, 10))}`;
+      loadAuthedImageInto(qrBox, imgUrl, state.token, {
         alt: `${po.channelLabel}个人收款码`,
-      }));
+        className: 'cashier-qr-img',
+        activeUrls: activePhotoUrls,
+        fallbackText: `${po.channelLabel}收款码加载失败，请刷新重试`,
+      });
     } else if (po.qrSvg) {
       qrBox.innerHTML = po.qrSvg;
     } else {
@@ -6332,10 +6086,12 @@
       const renderThumb = (present, curSha) => {
         thumbBox.innerHTML = '';
         if (present) {
-          thumbBox.appendChild(el('img', {
-            src: `api/pay/personal/qr?channel=${encodeURIComponent(channel)}&token=${encodeURIComponent(state.token)}&v=${encodeURIComponent((curSha || String(Date.now())).slice(0, 12))}`,
+          const url = `api/pay/personal/qr?channel=${encodeURIComponent(channel)}&v=${encodeURIComponent((curSha || String(Date.now())).slice(0, 12))}`;
+          loadAuthedImageInto(thumbBox, url, state.token, {
             alt: `${label}预览`,
-          }));
+            activeUrls: activePhotoUrls,
+            fallbackText: `${label}加载失败`,
+          });
         } else {
           thumbBox.appendChild(el('span', { style: { fontSize: '12px', textAlign: 'center' }, text: `尚未上传${label}\n支持 PNG / JPG / WebP（≤1MB）` }));
         }

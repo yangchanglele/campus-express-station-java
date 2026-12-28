@@ -7,12 +7,18 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.sql.*;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import station.Models.*;
 import static station.Sql.*;
+import static station.StationMappers.*;
 
 /**
  * 窗口、Web 端和测试共用的业务入口。权限校验、规则判断、写库事务与异步 QQ 邮箱提醒在此收口，
@@ -62,9 +68,14 @@ public final class StationService implements AutoCloseable {
     private final SmsTransport smsTransport;
     private volatile SmsConfig smsConfig;
     private volatile PersonalPayConfig personalPayConfig;
+    /** 高频历史日志单次快照上限，避免数据增长至数万条时全量拖垮内存与网络带宽。 */
+    private static final int SNAPSHOT_LOG_LIMIT = 1000;
     private final java.util.concurrent.ConcurrentHashMap<String, Long> ownerNotifyCooldowns = new java.util.concurrent.ConcurrentHashMap<>();
     private final ExpiryReminderEngine reminderEngine;
     private final EmailVerificationService verification;
+    private volatile LoginGuard loginGuard = new LoginGuard(Clock.systemDefaultZone());
+    private final AtomicLong dataVersion = new AtomicLong(1L);
+    private final ScheduledExecutorService maintenanceScheduler;
     private final SecureRandom random = new SecureRandom();
     private final List<WeakReference<User>> sessions = new ArrayList<>();
 
@@ -128,6 +139,18 @@ public final class StationService implements AutoCloseable {
         if (this.mailConfig.autoEnabled() && this.mailConfig.isConfigured()) {
             this.reminderEngine.start();
         }
+        this.maintenanceScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "station-maintenance");
+            t.setDaemon(true);
+            return t;
+        });
+        this.maintenanceScheduler.scheduleWithFixedDelay(() -> {
+            try {
+                sweepExpiredPersonalOrders();
+            } catch (RuntimeException ignored) {
+                // 演示库重置或短暂断开时静默跳过，下个周期自动恢复
+            }
+        }, 30L, 30L, TimeUnit.SECONDS);
     }
 
     /** 界面预估与柜台结算共用同一策略实例，替换 FeePolicy 时无需改动界面代码。 */
@@ -158,12 +181,35 @@ public final class StationService implements AutoCloseable {
     public SmsConfig getSmsConfig() { return smsConfig; }
     public PersonalPayConfig getPersonalPayConfig() { return personalPayConfig; }
     public ExpiryReminderEngine.EngineStatus reminderEngineStatus() { return reminderEngine.status(); }
+    /** 全局单调递增数据版本号：每次写事务提交成功即自增，供多端轻量轮询无感刷新。 */
+    public long dataVersion() { return dataVersion.get(); }
+    /** 纯 JDK 数据库连接池运行时指标（复用次数、空闲连接数与总借用次数）。 */
+    public Db.PoolStats dbPoolStats() { return db.poolStats(); }
+
+    /** 后台与测试通用：主动清理超过有效期的个人收款码待付单并释放精确金额槽位 live_payable_key。 */
+    public int sweepExpiredPersonalOrders() {
+        return transaction(true, c -> {
+            LocalDateTime ts = now();
+            return update(c, """
+                UPDATE payment_orders
+                SET status='CANCELLED', live_payable_key=NULL
+                WHERE status='PENDING' AND expires_at IS NOT NULL AND expires_at <= ?
+                """, Timestamp.valueOf(ts));
+        });
+    }
+
+    /** 供自动化测试注入可控时钟以确定性验证账号防爆破锁定与自动解锁。 */
+    void setLoginClockForTest(Clock clock) {
+        this.loginGuard = new LoginGuard(clock);
+    }
 
     public void startReminderDaemon() { reminderEngine.start(); }
 
     @Override
     public void close() {
+        maintenanceScheduler.shutdownNow();
         reminderEngine.close();
+        db.drainIdle();
     }
 
     /** 检测数据库连通性并返回实测往返耗时（毫秒）；不可达时返回 -1，保持界面层零 java.sql 导入。 */
@@ -177,17 +223,27 @@ public final class StationService implements AutoCloseable {
         }
     }
 
-    /** User 是值对象。必须用引用相等区分登录凭证和通讯录中内容相同的普通记录。 */
+    /** User 是值对象。必须用引用相等区分登录凭证和通讯录中内容相同的普通记录；内置账号级连续输错临时锁定防爆破。 */
     public User login(String id, String password) {
         String loginId = text(id, "账号", 32);
         require(password != null && !password.isBlank(), "请输入密码");
+        LoginGuard guard = this.loginGuard;
+        guard.checkAllowed(loginId);
         User user = transaction(false, c -> {
             User found = first(c, "SELECT id,name,role,phone,email,active,pwd,wallet_cents FROM users WHERE LOWER(id)=LOWER(?)",
                 r -> Passwords.verify(password, r.getString("pwd")) ? readUser(r) : null, loginId);
-            require(found != null, "账号或密码不正确");
+            if (found == null) {
+                guard.recordFailure(loginId);
+                long rem = guard.lockedRemainingSeconds(loginId);
+                if (rem > 0L) {
+                    throw new IllegalArgumentException("连续密码错误次数过多，该账号已临时锁定 " + ((rem + 59L) / 60L) + " 分钟");
+                }
+                throw new IllegalArgumentException("账号或密码不正确");
+            }
             require(found.active(), "账号已停用，请联系管理员");
             return found;
         });
+        guard.recordSuccess(loginId);
         synchronized (sessions) {
             sessions.removeIf(ref -> ref.get() == null);
             sessions.add(new WeakReference<>(user));
@@ -354,6 +410,7 @@ public final class StationService implements AutoCloseable {
     public Snapshot load(User actor) {
         return as(actor, false, c -> {
             boolean student = actor.isStudent();
+            boolean admin = actor.isAdmin();
             List<User> users = student
                 ? list(c, """
                     SELECT id,name,role,
@@ -362,28 +419,32 @@ public final class StationService implements AutoCloseable {
                            active,
                            CASE WHEN id=? THEN wallet_cents ELSE 0 END AS wallet_cents
                     FROM users WHERE active=TRUE AND role='STUDENT' ORDER BY id
-                    """, StationService::readUser, actor.id(), actor.id(), actor.id())
-                : list(c, "SELECT id,name,role,phone,email,active,wallet_cents FROM users ORDER BY id", StationService::readUser);
-            List<Kind> kinds = list(c, "SELECT * FROM kinds ORDER BY id", StationService::readKind);
+                    """, StationMappers::readUser, actor.id(), actor.id(), actor.id())
+                : admin
+                    ? list(c, "SELECT id,name,role,phone,email,active,wallet_cents FROM users ORDER BY id", StationMappers::readUser)
+                    // 站员（STAFF）最小权限：学生目录彻底脱敏余额字段（恒归零），严防旁路窥探全校学生资金余额
+                    : list(c, "SELECT id,name,role,phone,email,active,0 AS wallet_cents FROM users ORDER BY id", StationMappers::readUser);
+            List<Kind> kinds = list(c, "SELECT * FROM kinds ORDER BY id", StationMappers::readKind);
             List<Slot> slots = student ? List.of() :
-                list(c, "SELECT * FROM slots ORDER BY zone,id", StationService::readSlot);
+                list(c, "SELECT * FROM slots ORDER BY zone,id", StationMappers::readSlot);
             List<Parcel> rawParcels = student
                 ? list(c, "SELECT * FROM parcels WHERE student_id=? OR delegate_id=? ORDER BY arrived DESC,id DESC",
-                       StationService::readParcel, actor.id(), actor.id())
-                : list(c, "SELECT * FROM parcels ORDER BY arrived DESC,id DESC", StationService::readParcel);
+                       StationMappers::readParcel, actor.id(), actor.id())
+                : list(c, "SELECT * FROM parcels ORDER BY arrived DESC,id DESC", StationMappers::readParcel);
             List<Notice> notices = student
-                ? list(c, "SELECT * FROM notices WHERE student_id=? ORDER BY created DESC,id DESC",
-                       StationService::readNotice, actor.id())
-                : list(c, "SELECT * FROM notices ORDER BY created DESC,id DESC", StationService::readNotice);
-            List<Event> events = student ? List.of() :
-                list(c, "SELECT * FROM events ORDER BY created DESC,id DESC", r ->
+                ? list(c, "SELECT * FROM notices WHERE student_id=? ORDER BY created DESC,id DESC LIMIT " + SNAPSHOT_LOG_LIMIT,
+                       StationMappers::readNotice, actor.id())
+                : list(c, "SELECT * FROM notices ORDER BY created DESC,id DESC LIMIT " + SNAPSHOT_LOG_LIMIT, StationMappers::readNotice);
+            List<Event> rawEvents = student ? List.of() :
+                list(c, "SELECT * FROM events ORDER BY created DESC,id DESC LIMIT " + SNAPSHOT_LOG_LIMIT, r ->
                     new Event(r.getLong("id"), r.getString("actor_id"), r.getString("action"),
                               r.getString("detail"), time(r, "created")));
+            List<Event> events = admin ? rawEvents : (student ? List.of() : StationEventFilter.filterForStaff(rawEvents));
             List<EmailReminder> reminders = student
-                ? list(c, "SELECT * FROM email_reminders WHERE student_id=? ORDER BY sent_at DESC,id DESC",
-                       StationService::readEmailReminder, actor.id())
-                : list(c, "SELECT * FROM email_reminders ORDER BY sent_at DESC,id DESC",
-                       StationService::readEmailReminder);
+                ? list(c, "SELECT * FROM email_reminders WHERE student_id=? ORDER BY sent_at DESC,id DESC LIMIT " + SNAPSHOT_LOG_LIMIT,
+                       StationMappers::readEmailReminder, actor.id())
+                : list(c, "SELECT * FROM email_reminders ORDER BY sent_at DESC,id DESC LIMIT " + SNAPSHOT_LOG_LIMIT,
+                       StationMappers::readEmailReminder);
             List<Delegation> delegations = student
                 ? list(c, """
                     SELECT d.*, p.tracking, uo.phone AS owner_phone, ud.phone AS delegate_phone
@@ -410,13 +471,13 @@ public final class StationService implements AutoCloseable {
                     JOIN parcels p ON p.id = pc.parcel_id
                     WHERE p.student_id=? OR p.delegate_id=?
                     ORDER BY pc.id DESC
-                    """, StationService::readParcelCase, actor.id(), actor.id())
+                    """, StationMappers::readParcelCase, actor.id(), actor.id())
                 : list(c, """
                     SELECT pc.*, p.tracking, p.student_id
                     FROM parcel_cases pc
                     JOIN parcels p ON p.id = pc.parcel_id
                     ORDER BY pc.id DESC
-                    """, StationService::readParcelCase);
+                    """, StationMappers::readParcelCase);
 
             // 信用分汇总与流水（一次性聚合，避免 N+1 查询）
             Map<String, int[]> creditStats = loadCreditStatsMap(c);
@@ -431,9 +492,9 @@ public final class StationService implements AutoCloseable {
 
             List<CreditRecord> creditLogs = student
                 ? list(c, "SELECT * FROM credit_ledger WHERE student_id=? ORDER BY id DESC",
-                       StationService::readCreditRecord, actor.id())
+                       StationMappers::readCreditRecord, actor.id())
                 : list(c, "SELECT * FROM credit_ledger ORDER BY id DESC",
-                       StationService::readCreditRecord);
+                       StationMappers::readCreditRecord);
 
             // 公开代取广场挂单（学生端对非本人待抢单严格隐藏学号、姓名、运单号与精确门牌）
             List<PoolOrder> poolOrders = student
@@ -484,31 +545,30 @@ public final class StationService implements AutoCloseable {
             }
             List<OutboundOrder> outbounds = student
                 ? list(c, "SELECT * FROM outbound_orders WHERE student_id=? ORDER BY id DESC",
-                       StationService::readOutboundOrder, actor.id())
+                       StationMappers::readOutboundOrder, actor.id())
                 : list(c, "SELECT * FROM outbound_orders ORDER BY CASE WHEN status IN ('CREATED','WEIGHED','PAID') THEN 0 ELSE 1 END, id DESC",
-                       StationService::readOutboundOrder);
+                       StationMappers::readOutboundOrder);
 
-            boolean admin = actor.isAdmin();
             List<PaymentOrder> payments = admin
-                ? list(c, "SELECT * FROM payment_orders ORDER BY CASE WHEN status='PENDING' THEN 0 ELSE 1 END, id DESC",
-                       StationService::readPaymentOrder)
+                ? list(c, "SELECT * FROM payment_orders ORDER BY CASE WHEN status='PENDING' THEN 0 ELSE 1 END, id DESC LIMIT " + SNAPSHOT_LOG_LIMIT,
+                       StationMappers::readPaymentOrder)
                 : student
-                    ? list(c, "SELECT * FROM payment_orders WHERE student_id=? ORDER BY id DESC",
-                           StationService::readPaymentOrder, actor.id())
+                    ? list(c, "SELECT * FROM payment_orders WHERE student_id=? ORDER BY id DESC LIMIT " + SNAPSHOT_LOG_LIMIT,
+                           StationMappers::readPaymentOrder, actor.id())
                     : List.of();
 
             List<WalletRecord> walletLogs = admin
-                ? list(c, "SELECT * FROM wallet_ledger ORDER BY id DESC", StationService::readWalletRecord)
+                ? list(c, "SELECT * FROM wallet_ledger ORDER BY id DESC LIMIT " + SNAPSHOT_LOG_LIMIT, StationMappers::readWalletRecord)
                 : student
-                    ? list(c, "SELECT * FROM wallet_ledger WHERE student_id=? ORDER BY id DESC",
-                           StationService::readWalletRecord, actor.id())
+                    ? list(c, "SELECT * FROM wallet_ledger WHERE student_id=? ORDER BY id DESC LIMIT " + SNAPSHOT_LOG_LIMIT,
+                           StationMappers::readWalletRecord, actor.id())
                     : List.of();
 
             List<SmsRecord> smsLogs = student
-                ? list(c, "SELECT * FROM sms_logs WHERE student_id=? ORDER BY sent_at DESC,id DESC",
-                       StationService::readSmsRecord, actor.id())
-                : list(c, "SELECT * FROM sms_logs ORDER BY sent_at DESC,id DESC",
-                       StationService::readSmsRecord);
+                ? list(c, "SELECT * FROM sms_logs WHERE student_id=? ORDER BY sent_at DESC,id DESC LIMIT " + SNAPSHOT_LOG_LIMIT,
+                       StationMappers::readSmsRecord, actor.id())
+                : list(c, "SELECT * FROM sms_logs ORDER BY sent_at DESC,id DESC LIMIT " + SNAPSHOT_LOG_LIMIT,
+                       StationMappers::readSmsRecord);
 
             return new Snapshot(users, kinds, slots, parcels, notices, events, reminders,
                     delegations, cases, poolOrders, credits, creditLogs,
@@ -652,15 +712,15 @@ public final class StationService implements AutoCloseable {
         return transaction(false, c -> {
             LocalDateTime current = now();
             List<Parcel> waiting = list(c, "SELECT * FROM parcels WHERE picked IS NULL ORDER BY arrived ASC,id ASC",
-                    StationService::readParcel);
+                    StationMappers::readParcel);
             if (waiting.isEmpty()) return List.of();
 
             Map<String, User> userMap = new HashMap<>();
-            for (User u : list(c, "SELECT id,name,role,phone,email,active FROM users", StationService::readUser)) {
+            for (User u : list(c, "SELECT id,name,role,phone,email,active FROM users", StationMappers::readUser)) {
                 userMap.put(u.id(), u);
             }
             Map<String, Kind> kindMap = new HashMap<>();
-            for (Kind k : list(c, "SELECT * FROM kinds", StationService::readKind)) {
+            for (Kind k : list(c, "SELECT * FROM kinds", StationMappers::readKind)) {
                 kindMap.put(k.id(), k);
             }
             Set<String> sentKeys = new HashSet<>(list(c,
@@ -688,7 +748,7 @@ public final class StationService implements AutoCloseable {
     private ReminderCandidate loadSingleCandidate(long parcelId, String stage) {
         return transaction(false, c -> {
             LocalDateTime current = now();
-            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcelId);
+            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationMappers::readParcel, parcelId);
             require(p != null, "未找到对应包裹记录");
             require(p.waiting(), "该包裹已出库，无需发送到期提醒");
             User student = findUser(c, p.studentId());
@@ -722,7 +782,7 @@ public final class StationService implements AutoCloseable {
                         validActor, "邮箱提醒", tracking + " · " + recipientEmail + " · " + stageText, Timestamp.valueOf(ts));
             }
             return first(c, "SELECT * FROM email_reminders WHERE parcel_id=? ORDER BY id DESC LIMIT 1",
-                    StationService::readEmailReminder, parcelId);
+                    StationMappers::readEmailReminder, parcelId);
         });
     }
 
@@ -816,11 +876,11 @@ public final class StationService implements AutoCloseable {
             }
             String q = text(scan.raw(), "取件码或运单号", 40);
             if (q.matches("[0-9]{6}")) {
-                found = first(c, "SELECT * FROM parcels WHERE live_code=?", StationService::readParcel, q);
+                found = first(c, "SELECT * FROM parcels WHERE live_code=?", StationMappers::readParcel, q);
             }
             if (found == null) {
                 found = first(c, "SELECT * FROM parcels WHERE UPPER(tracking)=? AND picked IS NULL",
-                        StationService::readParcel, q.toUpperCase(Locale.ROOT));
+                        StationMappers::readParcel, q.toUpperCase(Locale.ROOT));
             }
             require(found != null && found.waiting(), "未找到匹配的在库包裹，请核对二维码、6 位取件码或运单号");
             return found;
@@ -835,11 +895,11 @@ public final class StationService implements AutoCloseable {
         require(reason.length() <= 80 && reason.codePoints().noneMatch(Character::isISOControl), "移库原因最多 80 字");
         final String finalReason = reason;
         return as(actor, true, c -> {
-            Parcel parcel = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcelId);
+            Parcel parcel = first(c, "SELECT * FROM parcels WHERE id=?", StationMappers::readParcel, parcelId);
             require(parcel != null, "未找到对应包裹记录");
             require(parcel.waiting(), "该包裹已出库，无法移库换位");
             require(!parcel.slotId().equalsIgnoreCase(targetId), "包裹已在该货位上，无需重复移库");
-            Slot target = first(c, "SELECT * FROM slots WHERE id=?", StationService::readSlot, targetId);
+            Slot target = first(c, "SELECT * FROM slots WHERE id=?", StationMappers::readSlot, targetId);
             require(target != null && target.active(), "目标货位不存在或已停用");
             Kind parcelKind = findKind(c, parcel.kindId());
             require(target.kindId().equals(parcel.kindId()),
@@ -865,7 +925,7 @@ public final class StationService implements AutoCloseable {
                 }
             }
             log(c, actor, "移库换位", parcel.tracking() + " · " + parcel.slotId() + " → " + target.id() + " · " + finalReason);
-            return first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcel.id());
+            return first(c, "SELECT * FROM parcels WHERE id=?", StationMappers::readParcel, parcel.id());
         }, "ADMIN", "STAFF");
     }
 
@@ -904,7 +964,7 @@ public final class StationService implements AutoCloseable {
             Kind kind = findKind(c, type);
             require(kind != null && kind.active(), "快递类型不存在或已停用");
 
-            List<Slot> slots = list(c, "SELECT * FROM slots WHERE kind_id=? AND active=TRUE", StationService::readSlot, type);
+            List<Slot> slots = list(c, "SELECT * FROM slots WHERE kind_id=? AND active=TRUE", StationMappers::readSlot, type);
             Set<String> occupied = new HashSet<>(list(c,
                 "SELECT live_slot FROM parcels WHERE live_slot IS NOT NULL AND kind_id=?", r -> r.getString(1), type));
             Slot slot = allocation.choose(type, List.copyOf(slots), Set.copyOf(occupied))
@@ -953,7 +1013,7 @@ public final class StationService implements AutoCloseable {
 
         as(actor, true, c -> {
             Parcel parcel = first(c, "SELECT * FROM parcels WHERE id=? AND student_id=?",
-                                  StationService::readParcel, parcelId, actor.id());
+                                  StationMappers::readParcel, parcelId, actor.id());
             require(parcel != null, "只能管理本人收件的包裹");
             require(parcel.waiting(), "该包裹已出库，不能变更委托");
             String oldId = parcel.delegateId();
@@ -1008,7 +1068,7 @@ public final class StationService implements AutoCloseable {
         String replyNote = optionalText(rawReplyNote, "接单留言", 160);
         as(actor, true, c -> {
             Parcel parcel = first(c, "SELECT * FROM parcels WHERE id=? AND delegate_id=?",
-                                  StationService::readParcel, parcelId, actor.id());
+                                  StationMappers::readParcel, parcelId, actor.id());
             require(parcel != null, "只能处理委托给本人的包裹");
             require(parcel.waiting(), "该包裹已出库，无法接单");
             Delegation active = findActiveDelegation(c, parcelId, actor);
@@ -1041,7 +1101,7 @@ public final class StationService implements AutoCloseable {
         String reason = optionalText(rawReason, "退回原因", 160);
         as(actor, true, c -> {
             Parcel parcel = first(c, "SELECT * FROM parcels WHERE id=? AND delegate_id=?",
-                                  StationService::readParcel, parcelId, actor.id());
+                                  StationMappers::readParcel, parcelId, actor.id());
             require(parcel != null, "只能退回委托给本人的待取包裹");
             require(parcel.waiting(), "该包裹已出库，无法退回委托");
             String nextCode = newCode(c);
@@ -1445,7 +1505,7 @@ public final class StationService implements AutoCloseable {
      */
     public String pickupQrPayload(User actor, long parcelId) {
         return as(actor, false, c -> {
-            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcelId);
+            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationMappers::readParcel, parcelId);
             require(p != null, "未找到该包裹记录");
             require(p.waiting(), "该包裹已出库或已退回，电子取件二维码已失效");
             if (actor.isStudent()) {
@@ -1494,25 +1554,45 @@ public final class StationService implements AutoCloseable {
             } else {
                 String q = scan.raw();
                 if (q.matches("[0-9]{6}")) {
-                    trigger = first(c, "SELECT * FROM parcels WHERE live_code=?", StationService::readParcel, q);
+                    trigger = first(c, "SELECT * FROM parcels WHERE live_code=?", StationMappers::readParcel, q);
                 }
                 if (trigger == null) {
                     trigger = first(c, "SELECT * FROM parcels WHERE UPPER(tracking)=? AND picked IS NULL",
-                            StationService::readParcel, q.toUpperCase(Locale.ROOT));
+                            StationMappers::readParcel, q.toUpperCase(Locale.ROOT));
                 }
                 if (trigger != null) {
                     matchSource = "运单/取件码反查命中：" + trigger.tracking();
                 } else {
                     picker = first(c, "SELECT id,name,role,phone,email,active FROM users WHERE id=? AND role='STUDENT' AND active=TRUE",
-                            StationService::readUser, q);
+                            StationMappers::readUser, q);
+                    boolean matchedByPhoneTail = false;
+                    if (picker == null && q.matches("[0-9]{4}")) {
+                        List<User> byPhoneTail = list(c,
+                                "SELECT id,name,role,phone,email,active FROM users WHERE role='STUDENT' AND active=TRUE AND LENGTH(phone)=11 AND phone LIKE ? ORDER BY id",
+                                StationMappers::readUser, "%" + q);
+                        if (byPhoneTail.size() > 1) {
+                            String names = byPhoneTail.stream()
+                                    .limit(4)
+                                    .map(u -> u.name() + " " + u.id())
+                                    .reduce((a, b) -> a + "、" + b).orElse("");
+                            throw new IllegalArgumentException("手机尾号 " + q + " 匹配到 " + byPhoneTail.size()
+                                    + " 位同学（" + names + "），请改输具体学号或 6 位取件码");
+                        }
+                        if (byPhoneTail.size() == 1) {
+                            picker = byPhoneTail.get(0);
+                            matchedByPhoneTail = true;
+                        }
+                    }
                     if (picker == null) {
                         List<User> byName = list(c, "SELECT id,name,role,phone,email,active FROM users WHERE name=? AND role='STUDENT' AND active=TRUE ORDER BY id",
-                                StationService::readUser, q);
+                                StationMappers::readUser, q);
                         require(byName.size() <= 1, "存在多位同名学生，请输入具体学号或扫描取件二维码");
                         if (byName.size() == 1) picker = byName.get(0);
                     }
-                    require(picker != null, "未匹配到在库包裹或活跃学生，请核对二维码、取件码、运单号或学号");
-                    matchSource = "按取件学生学号聚合：" + picker.name() + "（" + picker.id() + "）";
+                    require(picker != null, "未匹配到在库包裹或活跃学生，请核对二维码、取件码、手机尾号 4 位、运单号或学号");
+                    matchSource = matchedByPhoneTail
+                            ? ("按手机尾号 " + q + " 聚合：" + picker.name() + "（" + picker.id() + "）")
+                            : ("按取件学生学号聚合：" + picker.name() + "（" + picker.id() + "）");
                 }
             }
 
@@ -1532,14 +1612,14 @@ public final class StationService implements AutoCloseable {
                 SELECT * FROM parcels
                 WHERE picked IS NULL AND (student_id=? OR delegate_id=?)
                 ORDER BY arrived ASC, id ASC
-                """, StationService::readParcel, finalPicker.id(), finalPicker.id());
+                """, StationMappers::readParcel, finalPicker.id(), finalPicker.id());
 
             Map<String, String> userNames = new HashMap<>();
-            for (User u : list(c, "SELECT id,name,role,phone,email,active FROM users WHERE role='STUDENT'", StationService::readUser)) {
+            for (User u : list(c, "SELECT id,name,role,phone,email,active FROM users WHERE role='STUDENT'", StationMappers::readUser)) {
                 userNames.put(u.id(), u.name());
             }
             Map<String, String> kindNames = new HashMap<>();
-            for (Kind k : list(c, "SELECT * FROM kinds", StationService::readKind)) {
+            for (Kind k : list(c, "SELECT * FROM kinds", StationMappers::readKind)) {
                 kindNames.put(k.id(), k.name());
             }
 
@@ -1615,7 +1695,7 @@ public final class StationService implements AutoCloseable {
             int actualTotal = 0;
 
             for (long pid : uniqueIds) {
-                Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, pid);
+                Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationMappers::readParcel, pid);
                 require(p != null, "包裹编号 " + pid + " 不存在，请刷新清单");
                 require(p.waiting(), "包裹 " + p.tracking() + " 已出库或已退回，整批核销已取消，请刷新后重试");
                 require(p.canPickup(actual), "取件人 " + actual + " 无权领取包裹 " + p.tracking());
@@ -1719,7 +1799,7 @@ public final class StationService implements AutoCloseable {
         require(reason.length() >= 4, "请至少填写 4 个字的拒收原因，方便站员核验退回快递员");
         return as(actor, true, c -> {
             Parcel p = first(c, "SELECT * FROM parcels WHERE id=? AND student_id=?",
-                    StationService::readParcel, parcelId, actor.id());
+                    StationMappers::readParcel, parcelId, actor.id());
             require(p != null, "只能对本人收件的包裹申请拒收退回");
             require(p.waiting(), "该包裹已出库或已退回，无法申请拒收");
             ParcelCase open = findOpenCase(c, parcelId);
@@ -1750,7 +1830,7 @@ public final class StationService implements AutoCloseable {
     public void cancelParcelReturn(User actor, long parcelId) {
         as(actor, true, c -> {
             Parcel p = first(c, "SELECT * FROM parcels WHERE id=? AND student_id=?",
-                    StationService::readParcel, parcelId, actor.id());
+                    StationMappers::readParcel, parcelId, actor.id());
             require(p != null && p.waiting(), "只能撤回本人待取包裹的拒收申请");
             ParcelCase open = findOpenCase(c, parcelId);
             require(open != null && open.isReturnRequest(), "该包裹当前没有可撤回的拒收申请");
@@ -1769,7 +1849,7 @@ public final class StationService implements AutoCloseable {
         String note = text(rawHandleNote, "退回交接备注", 180);
         require(note.length() >= 4, "请至少填写 4 个字的退回交接说明（如快递员姓名或原单退回回执）");
         as(actor, true, c -> {
-            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcelId);
+            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationMappers::readParcel, parcelId);
             require(p != null && p.waiting(), "未找到待处理的在库包裹");
             ParcelCase open = findOpenCase(c, parcelId);
             require(open != null && open.isReturnRequest(), "该包裹尚未提交拒收退件申请");
@@ -1803,7 +1883,7 @@ public final class StationService implements AutoCloseable {
         String sha = sha256Hex(cleanPhoto);
 
         return as(actor, true, c -> {
-            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcelId);
+            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationMappers::readParcel, parcelId);
             require(p != null && p.waiting(), "只能对在库包裹登记破损/异常挂起");
             ParcelCase existing = findOpenCase(c, parcelId);
             require(existing == null || !existing.isDamageHold(), "该包裹已处于破损/异常挂起状态，请前往异常处置");
@@ -1839,7 +1919,7 @@ public final class StationService implements AutoCloseable {
         String note = text(rawHandleNote, "异常处置结论", 180);
         require(note.length() >= 4, "请至少填写 4 个字的异常处置结论");
         as(actor, true, c -> {
-            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcelId);
+            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationMappers::readParcel, parcelId);
             require(p != null && p.waiting(), "未找到处于在库状态的异常包裹");
             ParcelCase open = findOpenCase(c, parcelId);
             require(open != null && open.isDamageHold(), "该包裹当前不处于破损/异常挂起状态");
@@ -1871,7 +1951,7 @@ public final class StationService implements AutoCloseable {
         String note = text(rawHandleNote, "清架归档说明", 180);
         require(note.length() >= 4, "请至少填写 4 个字的清架归档说明（如退回网点批次或暂存仓库编号）");
         as(actor, true, c -> {
-            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcelId);
+            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationMappers::readParcel, parcelId);
             require(p != null && p.waiting(), "只能对仍在库滞留的包裹执行清架归档");
             LocalDateTime ts = now();
             long overdueHours = p.overdue(ts) ? Duration.between(p.deadline(), ts).toHours() : -1;
@@ -1909,7 +1989,7 @@ public final class StationService implements AutoCloseable {
             ParcelCase pc = findCaseById(c, caseId);
             require(pc != null, "未找到对应的异常件工单");
             if (actor.isStudent()) {
-                Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, pc.parcelId());
+                Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationMappers::readParcel, pc.parcelId());
                 boolean allowed = p != null && (actor.id().equals(p.studentId()) || actor.id().equals(p.delegateId()));
                 require(allowed, "当前账号无权查看他人包裹的异常现场照片");
             }
@@ -2009,11 +2089,11 @@ public final class StationService implements AutoCloseable {
 
         BatchReceiveResult result = as(actor, true, c -> {
             Map<String, Kind> kindMap = new HashMap<>();
-            for (Kind k : list(c, "SELECT * FROM kinds", StationService::readKind)) {
+            for (Kind k : list(c, "SELECT * FROM kinds", StationMappers::readKind)) {
                 kindMap.put(k.id(), k);
             }
             Map<String, List<Slot>> slotsByKind = new HashMap<>();
-            for (Slot s : list(c, "SELECT * FROM slots WHERE active=TRUE ORDER BY zone,id", StationService::readSlot)) {
+            for (Slot s : list(c, "SELECT * FROM slots WHERE active=TRUE ORDER BY zone,id", StationMappers::readSlot)) {
                 slotsByKind.computeIfAbsent(s.kindId(), k -> new ArrayList<>()).add(s);
             }
             Map<String, Set<String>> occupiedByKind = new HashMap<>();
@@ -2099,16 +2179,16 @@ public final class StationService implements AutoCloseable {
         return as(actor, false, c -> {
             List<Parcel> targets = new ArrayList<>(uniqueIds.size());
             for (long pid : uniqueIds) {
-                Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, pid);
+                Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationMappers::readParcel, pid);
                 require(p != null && p.waiting(), "包裹编号 " + pid + " 已出库或不存在，仅支持为在库件打印货架贴纸");
                 targets.add(p);
             }
             Map<String, String> stuNames = new HashMap<>();
-            for (User u : list(c, "SELECT id,name,role,phone,email,active FROM users WHERE role='STUDENT'", StationService::readUser)) {
+            for (User u : list(c, "SELECT id,name,role,phone,email,active FROM users WHERE role='STUDENT'", StationMappers::readUser)) {
                 stuNames.put(u.id(), u.name());
             }
             Map<String, String> kindNames = new HashMap<>();
-            for (Kind k : list(c, "SELECT * FROM kinds", StationService::readKind)) {
+            for (Kind k : list(c, "SELECT * FROM kinds", StationMappers::readKind)) {
                 kindNames.put(k.id(), k.name());
             }
             return QrCode.buildShelfLabelSheetHtml(targets, stuNames, kindNames, title);
@@ -2139,7 +2219,7 @@ public final class StationService implements AutoCloseable {
 
         return as(actor, true, c -> {
             Parcel parcel = first(c, "SELECT * FROM parcels WHERE id=? AND student_id=?",
-                    StationService::readParcel, parcelId, actor.id());
+                    StationMappers::readParcel, parcelId, actor.id());
             require(parcel != null, "只能将本人收件的在库包裹发布到公开代取广场");
             require(parcel.waiting(), "该包裹已出库或已退回，无法发布代取单");
             require(parcel.delegateId() == null && !exists(c, "SELECT 1 FROM delegations WHERE live_parcel_id=?", parcelId),
@@ -2149,7 +2229,7 @@ public final class StationService implements AutoCloseable {
             ParcelCase openCase = findOpenCase(c, parcelId);
             require(openCase == null, "该包裹当前存在破损挂起或拒收申请，暂不能发布公开代取");
 
-            Slot slot = first(c, "SELECT * FROM slots WHERE id=?", StationService::readSlot, parcel.slotId());
+            Slot slot = first(c, "SELECT * FROM slots WHERE id=?", StationMappers::readSlot, parcel.slotId());
             String zoneHint = slot == null ? "" : slot.zone();
             LocalDateTime ts = now();
             update(c, """
@@ -2234,7 +2314,7 @@ public final class StationService implements AutoCloseable {
             String dormArea = (String) row[9];
 
             require(!actor.id().equals(ownerId), "不能抢取自己发布的公开代取单");
-            Parcel parcel = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcelId);
+            Parcel parcel = first(c, "SELECT * FROM parcels WHERE id=?", StationMappers::readParcel, parcelId);
             require(parcel != null && parcel.waiting() && parcel.delegateId() == null,
                     "该包裹状态已变化（已领走或已改派），无法抢单");
             ParcelCase openCase = findOpenCase(c, parcelId);
@@ -2340,52 +2420,6 @@ public final class StationService implements AutoCloseable {
                 : "受限（禁广场抢单）";
         return new CreditSummary(studentId, studentName, score, completed, cancelled, penalties,
                 tier, score >= MIN_CLAIM_CREDIT_SCORE);
-    }
-
-    private static CreditRecord readCreditRecord(ResultSet r) throws SQLException {
-        return new CreditRecord(
-                r.getLong("id"), r.getString("student_id"), r.getInt("delta"), r.getInt("score_after"),
-                r.getString("reason"), r.getString("ref_tracking"), time(r, "created_at"));
-    }
-
-    private static PoolOrder readPoolOrderFor(ResultSet r, User viewer, Map<String, int[]> creditStats) throws SQLException {
-        long id = r.getLong("id");
-        long parcelId = r.getLong("parcel_id");
-        String tracking = r.getString("tracking");
-        String ownerId = r.getString("owner_id");
-        String ownerName = r.getString("owner_name");
-        String kindId = r.getString("kind_id");
-        String kindName = r.getString("kind_name");
-        String zoneHint = r.getString("zone_hint");
-        String dormArea = r.getString("dorm_area");
-        String deliveryMode = r.getString("delivery_mode");
-        String targetLocation = r.getString("target_location");
-        String ownerNote = r.getString("owner_note");
-        String rewardNote = r.getString("reward_note");
-        boolean sharePhone = r.getBoolean("share_phone");
-        String status = r.getString("status");
-        String claimedBy = trim(r.getString("claimed_by"));
-        int[] ownerSt = creditStats.get(ownerId);
-        int ownerScore = Math.max(0, Math.min(MAX_CREDIT_SCORE, BASE_CREDIT_SCORE + (ownerSt == null ? 0 : ownerSt[0])));
-
-        boolean isStudent = viewer != null && viewer.isStudent();
-        boolean mine = viewer != null && viewer.id().equals(ownerId);
-        boolean isClaimer = viewer != null && !claimedBy.isEmpty() && viewer.id().equals(claimedBy);
-        boolean masked = isStudent && !mine && !isClaimer;
-
-        return new PoolOrder(
-                id,
-                masked ? 0L : parcelId,
-                masked ? "" : tracking,
-                masked ? "" : ownerId,
-                masked ? "校内同学（匿名）" : ownerName,
-                ownerScore,
-                kindId, kindName, zoneHint, dormArea, deliveryMode,
-                masked ? "" : targetLocation,
-                ownerNote, rewardNote, sharePhone, status,
-                masked ? "" : claimedBy,
-                time(r, "created_at"), time(r, "claimed_at"), time(r, "closed_at"),
-                mine);
     }
 
     // ==================== 校园钱包充值、支付宝官方沙箱直连与学生在线寄件（v6） ====================
@@ -2765,7 +2799,7 @@ public final class StationService implements AutoCloseable {
             if (!parsed.channel().isEmpty()) {
                 String key = parsed.channel() + ":" + parsed.cents();
                 matched = first(c, "SELECT * FROM payment_orders WHERE live_payable_key=? AND status='PENDING'",
-                        StationService::readPaymentOrder, key);
+                        StationMappers::readPaymentOrder, key);
                 require(matched != null, "未找到 " + Models.channelLabel(parsed.channel())
                         + " 精确应付金额为 ¥" + yuan(parsed.cents()) + " 的有效待支付单（可能已过期或金额不符）");
             } else {
@@ -2773,7 +2807,7 @@ public final class StationService implements AutoCloseable {
                     SELECT * FROM payment_orders
                     WHERE status='PENDING' AND live_payable_key IS NOT NULL AND payable_cents=?
                     ORDER BY created_at DESC
-                    """, StationService::readPaymentOrder, parsed.cents());
+                    """, StationMappers::readPaymentOrder, parsed.cents());
                 require(!candidates.isEmpty(), "未找到精确应付金额为 ¥" + yuan(parsed.cents()) + " 的有效待支付单");
                 require(candidates.size() == 1, "同时存在多渠道同金额待支付单，请在回调中注明支付宝或微信");
                 matched = candidates.get(0);
@@ -3199,7 +3233,7 @@ public final class StationService implements AutoCloseable {
         String scene = normalizeSmsScene(rawScene);
         record ParcelSmsCtx(Parcel parcel, User student, LocalDateTime now, int feeCents) {}
         ParcelSmsCtx ctx = as(actor, false, c -> {
-            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcelId);
+            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationMappers::readParcel, parcelId);
             require(p != null && p.waiting(), "仅支持为仍在库待取的包裹发送取件或催取短信");
             User stu = findUser(c, p.studentId());
             require(stu != null, "未找到收件学生资料");
@@ -3233,6 +3267,120 @@ public final class StationService implements AutoCloseable {
                 ctx.parcel().code(), content, tplParams);
         return dispatchSmsOutsideLock(actor.id(), ctx.parcel().id(), ctx.parcel().tracking(),
                 ctx.student().id(), req, true);
+    }
+
+    /**
+     * 站员/管理员：在超时预警页批量勾选多件在库包裹，一键按收件人预留手机号发送模板催取短信（单次最多 50 件，严格在写锁外执行）。
+     */
+    public BatchNotifyReport sendParcelSmsBatch(User actor, List<Long> rawParcelIds, String rawScene) {
+        verifySessionAndRole(actor, "ADMIN", "STAFF");
+        require(rawParcelIds != null && !rawParcelIds.isEmpty(), "请先勾选至少 1 件需要催取的在库包裹");
+        List<Long> uniqueIds = rawParcelIds.stream().filter(Objects::nonNull).distinct().toList();
+        require(!uniqueIds.isEmpty() && uniqueIds.size() <= MAX_BATCH_RECEIVE,
+                "单次批量催取最多支持 " + MAX_BATCH_RECEIVE + " 件包裹");
+        String scene = normalizeSmsScene(rawScene == null || rawScene.isBlank() ? "OVERDUE" : rawScene);
+
+        record BatchTarget(Parcel parcel, User student, int feeCents) {}
+        List<BatchTarget> targets = as(actor, false, c -> {
+            LocalDateTime current = now();
+            List<BatchTarget> list = new ArrayList<>();
+            for (Long pid : uniqueIds) {
+                Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationMappers::readParcel, pid);
+                if (p == null || !p.waiting()) continue;
+                User stu = findUser(c, p.studentId());
+                if (stu == null) continue;
+                list.add(new BatchTarget(p, stu, fees.calculate(p.deadline(), current, p.dailyCents())));
+            }
+            return list;
+        }, "ADMIN", "STAFF");
+
+        int sent = 0, simulated = 0, skipped = 0, failed = 0;
+        SmsConfig cfg = this.smsConfig;
+        for (BatchTarget t : targets) {
+            String phone = trim(t.student().phone());
+            if (!phone.matches("1[3-9][0-9]{9}")) {
+                recordSmsLogInTx(actor.id(), t.parcel().id(), t.parcel().tracking(), t.student().id(),
+                        phone.isEmpty() ? "未登记" : phone, scene, cfg.effectiveProvider(), "SKIPPED", t.parcel().code(),
+                        "", "", "批量催取跳过：收件学生未登记有效 11 位手机号", false);
+                skipped++;
+                continue;
+            }
+            String feePart = t.feeCents() > 0 ? ("当前预估保管费 ¥" + yuan(t.feeCents())) : "即将超出免费保管期";
+            String content = "OVERDUE".equals(scene)
+                    ? ("【" + cfg.signName() + "】取件提醒：您的" + t.parcel().carrierName() + "包裹 " + t.parcel().tracking()
+                        + "（货位 " + t.parcel().slotId() + "，取件码 " + t.parcel().code() + "）"
+                        + feePart + "，请尽快凭取件码或二维码到站领取。")
+                    : ("【" + cfg.signName() + "】您的" + t.parcel().carrierName() + "包裹 " + t.parcel().tracking()
+                        + " 已到站上架，货位 " + t.parcel().slotId() + "，取件码 " + t.parcel().code()
+                        + "。免费保管 " + t.parcel().freeHours() + " 小时，请凭取件码或扫码领取。");
+            Map<String, String> tplParams = Map.of(
+                    "code", t.parcel().code(),
+                    "tracking", t.parcel().tracking(),
+                    "slot", t.parcel().slotId());
+            SmsRecord rec = dispatchSmsOutsideLock(actor.id(), t.parcel().id(), t.parcel().tracking(),
+                    t.student().id(),
+                    new SmsTransport.SmsRequest(phone, scene, t.parcel().tracking(), t.parcel().slotId(),
+                            t.parcel().code(), content, tplParams),
+                    false);
+            switch (rec.status()) {
+                case "SENT" -> sent++;
+                case "SIMULATED" -> simulated++;
+                case "SKIPPED" -> skipped++;
+                default -> failed++;
+            }
+        }
+        int ignoredNonWaiting = uniqueIds.size() - targets.size();
+        skipped += Math.max(0, ignoredNonWaiting);
+
+        final int fSent = sent, fSim = simulated, fSkip = skipped, fFail = failed;
+        String summary = "批量短信催取完成（共 " + uniqueIds.size() + " 件）：真发送达 " + fSent
+                + "，仿真收件箱 " + fSim + "，跳过 " + fSkip + "，失败 " + fFail;
+        as(actor, true, c -> {
+            log(c, actor, "批量短信催取", summary);
+            return null;
+        }, "ADMIN", "STAFF");
+        return new BatchNotifyReport(uniqueIds.size(), fSent, fSim, fSkip, fFail, summary);
+    }
+
+    /**
+     * 站员/管理员：在超时预警页批量勾选多件在库包裹，一键经由异步 QQ 邮箱队列投递催取邮件（单次最多 50 件）。
+     */
+    public BatchNotifyReport sendOverdueEmailBatch(User actor, List<Long> rawParcelIds) {
+        verifySessionAndRole(actor, "ADMIN", "STAFF");
+        require(rawParcelIds != null && !rawParcelIds.isEmpty(), "请先勾选至少 1 件需要催取的在库包裹");
+        List<Long> uniqueIds = rawParcelIds.stream().filter(Objects::nonNull).distinct().toList();
+        require(!uniqueIds.isEmpty() && uniqueIds.size() <= MAX_BATCH_RECEIVE,
+                "单次批量邮件催取最多支持 " + MAX_BATCH_RECEIVE + " 件包裹");
+
+        List<ReminderCandidate> candidates = as(actor, false, c -> {
+            LocalDateTime current = now();
+            Map<String, Kind> kindMap = new HashMap<>();
+            for (Kind k : list(c, "SELECT * FROM kinds", StationMappers::readKind)) {
+                kindMap.put(k.id(), k);
+            }
+            List<ReminderCandidate> list = new ArrayList<>();
+            for (Long pid : uniqueIds) {
+                Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationMappers::readParcel, pid);
+                if (p == null || !p.waiting()) continue;
+                User stu = findUser(c, p.studentId());
+                if (stu == null) continue;
+                User del = p.delegateId() == null ? null : findUser(c, p.delegateId());
+                String stage = p.overdue(current) ? "OVERDUE" : "DUE_SOON";
+                list.add(new ReminderCandidate(p, stu, del, kindMap.get(p.kindId()),
+                        stage, fees.calculate(p.deadline(), current, p.dailyCents()), current));
+            }
+            return list;
+        }, "ADMIN", "STAFF");
+
+        ReminderBatchReport rep = reminderEngine.dispatchCandidatesAndWait(actor.id(), candidates, false, 45);
+        int skipped = rep.skippedNoEmail() + rep.skippedNoSmtp() + Math.max(0, uniqueIds.size() - candidates.size());
+        String summary = "批量邮件催取完成（共 " + uniqueIds.size() + " 件）：送达 " + rep.sent()
+                + "，跳过（无邮箱/未配通道） " + skipped + "，失败 " + rep.failed();
+        as(actor, true, c -> {
+            log(c, actor, "批量邮件催取", summary);
+            return null;
+        }, "ADMIN", "STAFF");
+        return new BatchNotifyReport(uniqueIds.size(), rep.sent(), 0, skipped, rep.failed(), summary);
     }
 
     /** 管理员专属：向指定收件学生或任意 11 位手机号发送自定义通知短信（同步落库 sms_logs 并记录操作日志，防止站员消耗外部短信额度或误发）。 */
@@ -3321,7 +3469,7 @@ public final class StationService implements AutoCloseable {
                 update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES(?,?,?,?)",
                         actorId, action, safeClip(evDetail, 255), Timestamp.valueOf(ts));
             }
-            return first(c, "SELECT * FROM sms_logs ORDER BY id DESC LIMIT 1", StationService::readSmsRecord);
+            return first(c, "SELECT * FROM sms_logs ORDER BY id DESC LIMIT 1", StationMappers::readSmsRecord);
         });
     }
 
@@ -3336,17 +3484,6 @@ public final class StationService implements AutoCloseable {
         String v = trim(raw);
         require(v.matches("1[3-9][0-9]{9}"), field + "应为有效的 11 位中国大陆手机号（以 1 开头）");
         return v;
-    }
-
-    private static SmsRecord readSmsRecord(ResultSet r) throws SQLException {
-        long pidRaw = r.getLong("parcel_id");
-        Long pid = r.wasNull() ? null : pidRaw;
-        return new SmsRecord(
-                r.getLong("id"), pid, r.getString("tracking"), r.getString("student_id"),
-                r.getString("phone"), r.getString("scene"), r.getString("channel"),
-                r.getString("status"), r.getString("pickup_code"), r.getString("content"),
-                r.getString("provider_msg_id"), r.getString("detail"), r.getString("actor_id"),
-                time(r, "sent_at"));
     }
 
     private PaymentOrder settlePendingPaymentInTx(Connection c, PaymentOrder po, String finalChannel,
@@ -3405,7 +3542,7 @@ public final class StationService implements AutoCloseable {
             """, studentId, amountCents, after, bizType, channel, safeClip(refNo, 64),
                 actorId, safeClip(note, 180), Timestamp.valueOf(ts));
         return first(c, "SELECT * FROM wallet_ledger WHERE student_id=? ORDER BY id DESC LIMIT 1",
-                StationService::readWalletRecord, studentId);
+                StationMappers::readWalletRecord, studentId);
     }
 
     private WalletRecord debitWallet(Connection c, String studentId, int amountCents, String bizType,
@@ -3425,7 +3562,7 @@ public final class StationService implements AutoCloseable {
             """, studentId, -amountCents, after, bizType, safeClip(refNo, 64),
                 actorId, safeClip(note, 180), Timestamp.valueOf(ts));
         return first(c, "SELECT * FROM wallet_ledger WHERE student_id=? ORDER BY id DESC LIMIT 1",
-                StationService::readWalletRecord, studentId);
+                StationMappers::readWalletRecord, studentId);
     }
 
     private void recordPaidCounterOrder(Connection c, String studentId, String bizType, Long bizRefId,
@@ -3505,50 +3642,15 @@ public final class StationService implements AutoCloseable {
     }
 
     private static PaymentOrder findPaymentByTradeNo(Connection c, String outTradeNo) throws SQLException {
-        return first(c, "SELECT * FROM payment_orders WHERE out_trade_no=?", StationService::readPaymentOrder, outTradeNo);
+        return first(c, "SELECT * FROM payment_orders WHERE out_trade_no=?", StationMappers::readPaymentOrder, outTradeNo);
     }
 
     private static OutboundOrder findOutboundById(Connection c, long id) throws SQLException {
-        return first(c, "SELECT * FROM outbound_orders WHERE id=?", StationService::readOutboundOrder, id);
+        return first(c, "SELECT * FROM outbound_orders WHERE id=?", StationMappers::readOutboundOrder, id);
     }
 
     private static OutboundOrder findOutboundByNo(Connection c, String orderNo) throws SQLException {
-        return first(c, "SELECT * FROM outbound_orders WHERE order_no=?", StationService::readOutboundOrder, orderNo);
-    }
-
-    private static WalletRecord readWalletRecord(ResultSet r) throws SQLException {
-        return new WalletRecord(
-                r.getLong("id"), r.getString("student_id"), r.getInt("delta_cents"), r.getLong("balance_after"),
-                r.getString("biz_type"), r.getString("channel"), r.getString("ref_no"),
-                r.getString("actor_id"), r.getString("note"), time(r, "created_at"));
-    }
-
-    private static PaymentOrder readPaymentOrder(ResultSet r) throws SQLException {
-        long refVal = r.getLong("biz_ref_id");
-        Long bizRefId = r.wasNull() ? null : refVal;
-        int amountCents = r.getInt("amount_cents");
-        int payableCents = r.getInt("payable_cents");
-        if (payableCents <= 0) payableCents = amountCents;
-        return new PaymentOrder(
-                r.getLong("id"), r.getString("out_trade_no"), r.getString("student_id"),
-                r.getString("biz_type"), bizRefId, amountCents, payableCents,
-                r.getString("channel"), r.getString("status"), r.getString("qr_code"),
-                r.getString("gateway_trade_no"), r.getString("subject"), r.getString("note"),
-                r.getString("created_by"), r.getString("confirmed_by"),
-                time(r, "created_at"), time(r, "paid_at"), time(r, "expires_at"));
-    }
-
-    private static OutboundOrder readOutboundOrder(ResultSet r) throws SQLException {
-        return new OutboundOrder(
-                r.getLong("id"), r.getString("order_no"), r.getString("tracking_no"), r.getString("student_id"),
-                r.getString("recipient_name"), r.getString("recipient_phone"),
-                r.getString("dest_province"), r.getString("dest_address"),
-                r.getString("item_category"), r.getString("carrier"), r.getBoolean("insured"),
-                r.getInt("est_weight_g"), r.getInt("actual_weight_g"), r.getBoolean("inspected"),
-                r.getInt("fee_cents"), r.getString("pay_channel"), r.getString("status"),
-                r.getString("student_note"), r.getString("staff_id"), r.getString("courier_note"),
-                time(r, "created_at"), time(r, "weighed_at"), time(r, "paid_at"),
-                time(r, "shipped_at"), time(r, "cancelled_at"));
+        return first(c, "SELECT * FROM outbound_orders WHERE order_no=?", StationMappers::readOutboundOrder, orderNo);
     }
 
     private static ParcelCase findOpenCase(Connection c, long parcelId) throws SQLException {
@@ -3557,7 +3659,7 @@ public final class StationService implements AutoCloseable {
             FROM parcel_cases pc
             JOIN parcels p ON p.id = pc.parcel_id
             WHERE pc.live_parcel_id=?
-            """, StationService::readParcelCase, parcelId);
+            """, StationMappers::readParcelCase, parcelId);
     }
 
     private static ParcelCase findCaseById(Connection c, long caseId) throws SQLException {
@@ -3566,15 +3668,7 @@ public final class StationService implements AutoCloseable {
             FROM parcel_cases pc
             JOIN parcels p ON p.id = pc.parcel_id
             WHERE pc.id=?
-            """, StationService::readParcelCase, caseId);
-    }
-
-    private static ParcelCase readParcelCase(ResultSet r) throws SQLException {
-        return new ParcelCase(
-                r.getLong("id"), r.getLong("parcel_id"), r.getString("tracking"), r.getString("student_id"),
-                r.getString("case_type"), r.getString("status"), r.getString("opened_by"), r.getString("reason"),
-                r.getBoolean("has_photo"), r.getString("proof_mime"), r.getString("proof_sha256"), r.getInt("proof_size"),
-                time(r, "opened_at"), r.getString("handled_by"), r.getString("handle_note"), time(r, "handled_at"));
+            """, StationMappers::readParcelCase, caseId);
     }
 
     private String newCode(Connection c) throws SQLException {
@@ -3636,6 +3730,7 @@ public final class StationService implements AutoCloseable {
                     throw new IllegalStateException("驿站未初始化，请检查数据库");
                 T result = work.perform(c);
                 c.commit();
+                if (write) dataVersion.incrementAndGet();
                 return result;
             } catch (SQLException | RuntimeException e) {
                 try { c.rollback(); } catch (SQLException failure) { e.addSuppressed(failure); }
@@ -3654,7 +3749,7 @@ public final class StationService implements AutoCloseable {
 
     private static User findUser(Connection c, String id) throws SQLException {
         return first(c, "SELECT id,name,role,phone,email,active,wallet_cents FROM users WHERE LOWER(id)=LOWER(?)",
-                     StationService::readUser, id);
+                     StationMappers::readUser, id);
     }
 
     private static User activeStudent(Connection c, String id) throws SQLException {
@@ -3664,11 +3759,11 @@ public final class StationService implements AutoCloseable {
     }
 
     private static Kind findKind(Connection c, String type) throws SQLException {
-        return first(c, "SELECT * FROM kinds WHERE id=?", StationService::readKind, type);
+        return first(c, "SELECT * FROM kinds WHERE id=?", StationMappers::readKind, type);
     }
 
     private static Parcel byTracking(Connection c, String tracking) throws SQLException {
-        return first(c, "SELECT * FROM parcels WHERE tracking=?", StationService::readParcel, tracking);
+        return first(c, "SELECT * FROM parcels WHERE tracking=?", StationMappers::readParcel, tracking);
     }
 
     private static Delegation findActiveDelegation(Connection c, long parcelId, User viewer) throws SQLException {
@@ -3707,107 +3802,6 @@ public final class StationService implements AutoCloseable {
 
     private static boolean exists(Connection c, String sql, Object... args) throws SQLException {
         return first(c, sql, r -> true, args) != null;
-    }
-
-    private static User readUser(ResultSet r) throws SQLException {
-        long wallet = 0L;
-        try { wallet = r.getLong("wallet_cents"); } catch (SQLException ignored) {}
-        return new User(r.getString("id"), r.getString("name"), r.getString("role"),
-                        r.getString("phone"), r.getString("email"), r.getBoolean("active"), wallet);
-    }
-
-    private static Slot readSlot(ResultSet r) throws SQLException {
-        return new Slot(r.getString("id"), r.getString("zone"), r.getString("kind_id"), r.getBoolean("active"));
-    }
-
-    private static Kind readKind(ResultSet r) throws SQLException {
-        return new Kind(r.getString("id"), r.getString("name"), r.getInt("free_hours"),
-                        r.getInt("daily_cents"), r.getBoolean("active"));
-    }
-
-    private static Parcel readParcel(ResultSet r) throws SQLException {
-        String disposal = "NONE";
-        String payChannel = "CASH";
-        int waivedCents = 0;
-        String waiveReason = "";
-        try { disposal = r.getString("disposal"); } catch (SQLException ignored) {}
-        try { payChannel = r.getString("pay_channel"); } catch (SQLException ignored) {}
-        try { waivedCents = r.getInt("waived_cents"); } catch (SQLException ignored) {}
-        try { waiveReason = r.getString("waive_reason"); } catch (SQLException ignored) {}
-        return new Parcel(r.getLong("id"), r.getString("tracking"), r.getString("student_id"),
-                          r.getString("kind_id"), r.getString("slot_id"), r.getString("code"), time(r, "arrived"),
-                          r.getInt("free_hours"), r.getInt("daily_cents"), r.getString("delegate_id"), time(r, "picked"),
-                          r.getString("picker_id"), r.getInt("paid_cents"), disposal, payChannel, waivedCents, waiveReason);
-    }
-
-    private static Notice readNotice(ResultSet r) throws SQLException {
-        return new Notice(r.getLong("id"), r.getString("student_id"), r.getString("body"), time(r, "created"));
-    }
-
-    private static EmailReminder readEmailReminder(ResultSet r) throws SQLException {
-        return new EmailReminder(r.getLong("id"), r.getLong("parcel_id"), r.getString("tracking"),
-                                 r.getString("student_id"), r.getString("recipient_email"),
-                                 r.getString("stage"), r.getString("status"),
-                                 r.getString("detail"), time(r, "sent_at"));
-    }
-
-    private static Delegation readDelegationFor(ResultSet r, User viewer) throws SQLException {
-        String ownerId = r.getString("owner_id");
-        String delegateId = r.getString("delegate_id");
-        String status = r.getString("status");
-        boolean sharePhone = r.getBoolean("share_phone");
-        String rawOwnerPhone = trim(r.getString("owner_phone"));
-        String rawDelegatePhone = trim(r.getString("delegate_phone"));
-        String rawTargetLoc = trim(r.getString("target_location"));
-        String rawOwnerNote = trim(r.getString("owner_note"));
-        String rawFeeNote = trim(r.getString("fee_note"));
-        String rawHandover = trim(r.getString("handover_code"));
-        int proofSize = r.getInt("proof_size");
-
-        boolean active = switch (status) {
-            case "PENDING_ACCEPT", "ACCEPTED", "PICKED", "DELIVERED", "DISPUTED" -> true;
-            default -> false;
-        };
-
-        String visibleOwnerPhone = rawOwnerPhone;
-        String visibleDelegatePhone = rawDelegatePhone;
-        String visibleTargetLoc = rawTargetLoc;
-        String visibleOwnerNote = rawOwnerNote;
-        String visibleFeeNote = rawFeeNote;
-        String visibleHandover = rawHandover;
-
-        if (viewer != null && viewer.isStudent()) {
-            boolean isOwner = viewer.id().equals(ownerId);
-            boolean isDelegate = viewer.id().equals(delegateId);
-            // 1. 4 位当面交接码仅收件人本人可见，严禁暴露给代取人防冒充签收
-            if (!isOwner) visibleHandover = "";
-            // 2. 手机号按需最小暴露：仅活跃期间且符合授权策略时对另一方可见
-            if (!isOwner) {
-                visibleOwnerPhone = (isDelegate && active && sharePhone) ? rawOwnerPhone : "";
-            }
-            if (!isDelegate) {
-                visibleDelegatePhone = (isOwner && active && !"PENDING_ACCEPT".equals(status)) ? rawDelegatePhone : "";
-            }
-            // 3. 已撤销/已退回单对原受托人隐藏收件人宿舍位置与备注
-            if (isDelegate && ("CANCELLED".equals(status) || "DECLINED".equals(status))) {
-                visibleTargetLoc = "";
-                visibleOwnerNote = "";
-                visibleFeeNote = "";
-            }
-        }
-
-        return new Delegation(
-                r.getLong("id"), r.getLong("parcel_id"), r.getString("tracking"),
-                ownerId, delegateId, status, r.getString("delivery_mode"),
-                visibleTargetLoc, visibleOwnerNote, visibleFeeNote,
-                sharePhone, visibleOwnerPhone, visibleDelegatePhone,
-                r.getString("delegate_reply"), visibleHandover,
-                r.getString("actual_location"), r.getString("delivery_note"),
-                proofSize > 0, r.getString("proof_mime"), r.getString("proof_sha256"), proofSize,
-                time(r, "created_at"), time(r, "accepted_at"), time(r, "picked_at"),
-                time(r, "delivered_at"), time(r, "confirmed_at"), r.getString("confirm_note"),
-                r.getString("dispute_reason"), time(r, "disputed_at"),
-                r.getString("resolved_by"), r.getString("resolution_note"), time(r, "resolved_at"));
     }
 
     /** 通过二进制文件魔数校验真实图片类型（JPG / PNG / WebP），杜绝伪造后缀注入脚本。 */
@@ -3851,11 +3845,6 @@ public final class StationService implements AutoCloseable {
         require(value.length() <= max, field + "不能超过 " + max + " 个字符");
         require(value.codePoints().noneMatch(Character::isISOControl), field + "不能包含控制字符");
         return value;
-    }
-
-    private static LocalDateTime time(ResultSet r, String column) throws SQLException {
-        Timestamp value = r.getTimestamp(column);
-        return value == null ? null : value.toLocalDateTime();
     }
 
     // 与表中 DATETIME 的秒精度对齐，同一秒内入库、确认和结算按同一标准判断边界。

@@ -2646,3 +2646,42 @@ button, input, select, textarea {
     grid-template-columns: 1fr;
   }
 }
+
+/* === Carrier Pill & Overdue Batch Selection Checkboxes === */
+.tracking-cell-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.carrier-pill {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  padding: 1px 5px;
+  border: 1px solid #000000;
+  background: #F4F7FA;
+  color: #000000;
+  white-space: nowrap;
+}
+.carrier-pill.is-sf { background: #FFF7D6; }
+.carrier-pill.is-jd { background: #FDE8E8; }
+.carrier-pill.is-ems { background: #E4F2E8; }
+.col-check-head,
+.col-check-cell {
+  width: 34px;
+  min-width: 34px;
+  max-width: 34px;
+  text-align: center !important;
+  padding-left: 6px !important;
+  padding-right: 4px !important;
+}
+.col-check-head input[type="checkbox"],
+.col-check-cell input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: #0E2F56;
+  cursor: pointer;
+  vertical-align: middle;
+}

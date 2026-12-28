@@ -8,9 +8,9 @@
 
 系统按“表现层 → 应用服务层 → 领域策略层 → 数据持久层”组织单向依赖：
 
-- `StationService`、`Bootstrap`、领域模型与策略类不导入任何 `javax.swing.*` 类型；
+- `StationService`、`Bootstrap`、领域模型、策略类、模块化协作器（`CarrierDetector`、`LoginGuard`、`StationEventFilter`、`StationMappers`）与纯 JDK 连接池（`Db`）不导入任何 `javax.swing.*` 类型；
 - Swing 客户端（`StationFrame`、`StationDialogs`、`StationTable`、`AnalyticsPanel`）不导入任何 `java.sql.*` 类型；
-- Web 端通过 JDK 内置 `HttpServer`（`web-workbench/src/station/WebServer.java`）直接调用同一套 `StationService`，与桌面端共享全部业务校验与事务逻辑。
+- Web 端通过 JDK 内置 `HttpServer`（`web-workbench/src/station/` 拆分 `WebServer.java`、`WebJson.java`、`WebHttp.java`，前端原生拆分 `js/core.js`、`js/charts.js` 与 `app.js`）直接调用同一套 `StationService`，与桌面端共享全部业务校验与事务逻辑。
 
 | 系统整体分层与双引擎架构 | Swing 与 Web 双端共享核心及回调解耦 |
 | :---: | :---: |
@@ -22,7 +22,7 @@
 
 ### 2.1 不可变领域模型（`src/station/Models.java`）
 
-核心领域实体使用 25 个 Java 17 `record` 表示：基础 7 类（`User`、`Kind`、`Slot`、`Parcel`、`Notice`、`Event`、`Snapshot`）、邮箱与代取扩展 3 类（`EmailReminder`、`Delegation`、`ProofPhoto`）、扫码合单与逆向异常件扩展 5 类（`ParcelCase`、`CasePhoto`、`BundleItem`、`PickupBundle`、`BatchCheckoutResult`）、批量入库与公开代取广场信用体系扩展 5 类（`BatchReceiveRequest`、`BatchReceiveResult`、`PoolOrder`、`CreditSummary`、`CreditRecord`），以及在线寄件、校园钱包、支付网关、多通道手机短信与个人收款码资产扩展 5 类（`WalletRecord`、`PaymentOrder`、`OutboundOrder`、`SmsRecord`、`StationQrAsset`）。
+核心领域实体使用 26 个 Java 17 `record` 表示：基础 7 类（`User`、`Kind`、`Slot`、`Parcel`、`Notice`、`Event`、`Snapshot`）、邮箱与代取扩展 3 类（`EmailReminder`、`Delegation`、`ProofPhoto`）、扫码合单与逆向异常件扩展 5 类（`ParcelCase`、`CasePhoto`、`BundleItem`、`PickupBundle`、`BatchCheckoutResult`）、批量入库与公开代取广场信用体系扩展 5 类（`BatchReceiveRequest`、`BatchReceiveResult`、`PoolOrder`、`CreditSummary`、`CreditRecord`），以及在线寄件、校园钱包、支付网关、多通道手机短信、个人收款码资产与超期批量催取回执扩展 6 类（`WalletRecord`、`PaymentOrder`、`OutboundOrder`、`SmsRecord`、`StationQrAsset`、`BatchNotifyReport`）。
 
 - `Snapshot` 在紧凑构造器中对全部集合执行 `List.copyOf()` 冻结，`ProofPhoto` 与 `CasePhoto` 对原始图片字节执行防御性拷贝，避免表现层意外修改共享数据；
 - `Parcel` 通过收件人、代取人与实取人三个学号字段关联 `User`，并新增 `disposal` 枚举列区分正常出库（`PICKED`）、拒收退回（`RETURNED`）与滞留清架（`CLEARED`）；`Delegation` 与 `ParcelCase` 分别独立承载代取交接与逆向/异常件处置生命周期；
@@ -51,7 +51,7 @@
 
 ## 3. 数据库不变量与并发控制
 
-底层在 `revision=8` 下共包含 18 张业务表（`users`、`kinds`、`slots`、`parcels`、`notices`、`events`、`email_reminders`、`delegations`、`delegation_photos`、`parcel_cases`、`parcel_case_photos`、`delegation_pool`、`credit_ledger`、`wallet_ledger`、`payment_orders`、`outbound_orders`、`sms_logs`、`station_qr_assets`）与 1 张单行协调锁表（`station_lock`），H2（MySQL 兼容模式，初始化与迁移自动执行 `CHECKPOINT SYNC` 落盘）与 MySQL 8.0 共用同一套建表、平滑迁移（`v1 → v2 → v3 → v4 → v5 → v6 → v7 → v8`）与查询 SQL。
+底层在 `revision=9` 下共包含 18 张业务表（`users`、`kinds`、`slots`、`parcels`、`notices`、`events`、`email_reminders`、`delegations`、`delegation_photos`、`parcel_cases`、`parcel_case_photos`、`delegation_pool`、`credit_ledger`、`wallet_ledger`、`payment_orders`、`outbound_orders`、`sms_logs`、`station_qr_assets`）、9 组跨库高频复合索引与 1 张单行协调锁表（`station_lock`），H2（MySQL 兼容模式，初始化与迁移自动执行 `CHECKPOINT SYNC` 落盘）与 MySQL 8.0 共用同一套建表、平滑迁移（`v1 → v2 → v3 → v4 → v5 → v6 → v7 → v8 → v9`）与查询 SQL，并由纯 JDK 轻量数据库连接池（`Db.java`，基于 `ArrayBlockingQueue` + 动态代理归还复用与 15 秒空闲探活）复用长连接。
 
 ### 3.1 可空唯一列与双向 `CHECK` 约束
 
@@ -75,6 +75,11 @@
 - **学生在线寄件、校园余额钱包与纯 JDK 支付宝官方沙箱直连（`v6`）**：`outbound_orders` 建立 `CREATED → WEIGHED → PAID → SHIPPED / CANCELLED` 单向状态机，强制开箱违禁品验视后按 `ShippingFeePolicy` 核价，收款即签发 `ZZUS...` 出站单号与离线 100×150mm 热敏二维码面单（`ZZUOUT|V1|...`），未揽收取消自动原路退回校园余额；`users.wallet_cents` 与 `wallet_ledger` / `payment_orders` 支撑全整型分精度钱包充值、超期费余额扣款与管理员超期费减免（严格拦截站员越权）；`AlipaySandboxGateway` 在数据库写锁外调用官方沙箱 `precreate`/`query`，`handleAlipayNotify` 通过 RSA2 验签与 `WHERE status='PENDING'` 实现回调重放严格幂等，未配置密钥时自动降级为柜台核验二维码；
 - **纯 JDK 多通道收件人手机短信网关与仿真手机收件箱（`v7`）**：`sms_logs` 持久化全站手机短信审计回执（`SENT`/`SIMULATED`/`FAILED`/`SKIPPED`）；单件与批量入库提交后在写锁外自动触发取件码短信，收件人无手机号或网关超时严格故障隔离不回滚入库；`MultiChannelSmsGateway` 纯 JDK 实现阿里云 `HMAC-SHA1` 签名直连、Spug/HTTP JSON Webhook 推送与未配置自动降级仿真收件箱；学生端按 `student_id` 严格隔离收件箱，凭据仅存于环境变量或本机私有文件，严禁落库；
 - **站员（`STAFF`）最小权限与财务内控隔离（`v8 · RBAC`）**：围绕“业务履约与财务收银职责分离”原则收紧服务端与双端边界——`StationService.load()` 对站员严格裁剪全站 `payment_orders` 与 `wallet_ledger`，Swing/Web 侧栏彻底隐藏「收银」页与待审收银 KPI；将柜台余额充值（`counterTopUp`）、待支付单手动核验（`confirmPaymentOrder`）、支付单查询/取消/催审、全站三方网关配置读取（邮箱/短信/支付宝/个人收款码）、自定义自由短信、覆盖陌生手机号、全站群发公告（`ALL`）、代取纠纷最终仲裁与已支付寄件单取消退款全部收归管理员（及下单学生本人）；站员保留完整一线履约闭环（入出库核销、移库换位、寄件开箱验视称重与未付拒收、快递揽收、破损挂起/退件确认、一对一定向站内通知及向预留手机号按模板重发短信），全链路经 `StationTest` `#272–#281` 与 `GuiTest` 回归锁死；
+- **安全内控收口、柜台高频提效、性能基建与模块化重构（`v9`）**：
+  - **安全内控收口**：`StationService.load()` 对站员返回的 `users` 快照统一清零 `wallet_cents`、经 `StationEventFilter` 过滤全部财务/配置/仲裁/广播类审计日志；Web 端彻底消灭 `/api/pay/personal/qr?token=...` URL 令牌，统一改为 `X-Station-Token` 请求头配合 `fetch` → Blob URL 渲染；`WebHttp` 全局下发严格 `Content-Security-Policy` 与 `Referrer-Policy: no-referrer`；新增线程安全 `LoginGuard` 实现单账号 5 分钟内连续 5 次错密自动锁定 5 分钟（登录成功自动清零）；
+  - **柜台高频提效**：新增 `CarrierDetector` 从运单号前缀自动识别顺丰/京东/圆通/中通/申通/韵达/极兔/EMS/德邦/校内驿站；`Ctrl+K`（`lookupPickupBundle`）新增 4 位手机尾号直查聚合（撞尾号时给出脱敏候选姓名引导，零误领）；超期预警页（`OVERDUE`）在 Swing 与 Web 同步支持多选勾选批量发短信（`sendParcelSmsBatch`）与批量发邮件（`sendOverdueEmailBatch`）；
+  - **性能与多端同步基建**：`Db.java` 升级为纯 JDK `ArrayBlockingQueue` + 动态代理连接池（`MAX_IDLE=16`，支持 `PoolStats` 监控）；`Bootstrap.migrateV8ToV9()` 无损新建 9 组高频复合索引（跨 H2 与 MySQL 8.0 自动幂等建索引），并对 6 张日志/流水表加 `LIMIT 1000` 上限；`StationService` 内置 30 秒后台守护清道夫 `sweepExpiredPersonalOrders()` 主动释放超时个人收款单金额槽位；`WebHttp` 支持纯 JDK `GZIPOutputStream` 透明压缩；新增 `GET /api/version`（与单调递增 `dataVersion`），Web 前端每 15 秒轻量比对实现多终端自动刷新；
+  - **模块化拆分**：后端拆出 `StationMappers`、`CarrierDetector`、`LoginGuard`、`StationEventFilter` 与 `WebJson`/`WebHttp`，Web 前端零构建拆出 `js/core.js`（`StationCore`）与 `js/charts.js`（`StationCharts`），全套回归扩充至 `StationTest` `#282–#296`（总计 **296/296** 项断言全绿）；
 - **读写分离隔离**：所有修改状态的写事务在 `READ COMMITTED` 下锁定 `station_lock(id=1) FOR UPDATE` 串行化选位、换码、单件/合单核销及逆向状态迁移，提交后立即可见最新状态；快照查询在 `REPEATABLE READ` 下免协调锁并发执行，不阻塞柜台读写。
 
 | 委托代取与动态换码跨角色泳道图 | 并发入库与排他行锁串行化时序图 |

@@ -4,6 +4,10 @@ cd "$(dirname "$0")/.."
 
 mkdir -p classes-web
 javac --release 17 -encoding UTF-8 -cp "lib/*" -d classes-web \
+  src/station/CarrierDetector.java \
+  src/station/LoginGuard.java \
+  src/station/StationEventFilter.java \
+  src/station/StationMappers.java \
   src/station/Models.java \
   src/station/QrCode.java \
   src/station/Db.java \
@@ -17,6 +21,7 @@ javac --release 17 -encoding UTF-8 -cp "lib/*" -d classes-web \
   src/station/ShippingFeePolicy.java \
   src/station/TieredWeightShippingFee.java \
   src/station/AlipayConfig.java \
+  src/station/PersonalPayConfig.java \
   src/station/PaymentGateway.java \
   src/station/AlipaySandboxGateway.java \
   src/station/SmsConfig.java \
@@ -29,6 +34,8 @@ javac --release 17 -encoding UTF-8 -cp "lib/*" -d classes-web \
   src/station/EmailVerificationService.java \
   src/station/Bootstrap.java \
   src/station/StationService.java \
+  web-workbench/src/station/WebJson.java \
+  web-workbench/src/station/WebHttp.java \
   web-workbench/src/station/WebServer.java
 
 export STATION_WEB_ROOT="web-workbench/web"

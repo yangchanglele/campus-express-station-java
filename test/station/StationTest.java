@@ -48,6 +48,7 @@ public final class StationTest {
         test.multiChannelSmsAndV7Migration();
         test.personalQrAutoVerifyAndV8Migration();
         test.staffLeastPrivilegeRbac();
+        test.securityProductivityPoolAndV9Indexes();
         System.out.println("PASS  全部通过，共 " + test.checks + " 项断言（H2 内存数据库）");
     }
 
@@ -1666,9 +1667,9 @@ public final class StationTest {
             try (Connection c = v5Db.open(); Statement st = c.createStatement(); var rs = st.executeQuery("SELECT revision FROM station_lock WHERE id=1")) {
                 rev = rs.next() ? rs.getInt(1) : -1;
             }
-            check(rev == 8 && ms.parcels().size() == 1 && ms.outbounds().isEmpty()
+            check(rev == 9 && ms.parcels().size() == 1 && ms.outbounds().isEmpty()
                     && ms.payments().isEmpty() && ms.walletLogs().isEmpty() && ms.smsLogs().isEmpty(),
-                    "revision=5 库启动时自动无损升级至最新 revision=8，扩展钱包/寄件/支付/短信与收款码表且原数据零丢失");
+                    "revision=5 库启动时自动无损升级至最新 revision=9，扩展钱包/寄件/支付/短信/收款码表与复合索引且原数据零丢失");
         }
     }
 
@@ -1884,8 +1885,8 @@ public final class StationTest {
                 rev = rs.next() ? rs.getInt(1) : -1;
             }
             User keptStu = ms.users().stream().filter(u -> "s1".equals(u.id())).findFirst().orElse(null);
-            check(rev == 8 && ms.parcels().size() == 1 && keptStu != null && keptStu.walletCents() == 2500L && ms.smsLogs().isEmpty(),
-                    "revision=6 库启动时自动无损升级至最新 revision=8，新增 sms_logs 与收款码表且原余额与包裹零丢失");
+            check(rev == 9 && ms.parcels().size() == 1 && keptStu != null && keptStu.walletCents() == 2500L && ms.smsLogs().isEmpty(),
+                    "revision=6 库启动时自动无损升级至最新 revision=9，新增 sms_logs/收款码表与复合索引且原余额与包裹零丢失");
         }
 
         // #261: 全新教学演示初始化预置学生仿真手机短信收件箱记录（含入库取件码与超期提醒短信）
@@ -2005,6 +2006,7 @@ public final class StationTest {
         Bootstrap.initialize(v7Db, false);
         try (Connection c = v7Db.open(); Statement st = c.createStatement()) {
             st.execute("DROP TABLE station_qr_assets");
+            st.execute("DROP INDEX IF EXISTS idx_payment_status_expires");
             st.execute("ALTER TABLE payment_orders DROP COLUMN live_payable_key");
             st.execute("ALTER TABLE payment_orders DROP COLUMN expires_at");
             st.execute("ALTER TABLE payment_orders DROP COLUMN payable_cents");
@@ -2022,8 +2024,8 @@ public final class StationTest {
                 rev = rs.next() ? rs.getInt(1) : -1;
             }
             PaymentOrder kept = ms.payments().stream().filter(x -> "PAY-V7-KEEP".equals(x.outTradeNo())).findFirst().orElse(null);
-            check(rev == 8 && kept != null && kept.payableCents() == 1800 && v8Svc.listPersonalQrMeta().isEmpty(),
-                    "revision=7 旧库无损升级至 revision=8，补齐 station_qr_assets 与精确金额列且存量支付单自动回填 payable_cents");
+            check(rev == 9 && kept != null && kept.payableCents() == 1800 && v8Svc.listPersonalQrMeta().isEmpty(),
+                    "revision=7 旧库无损升级至 revision=9，补齐 station_qr_assets、精确金额列与复合索引且存量支付单自动回填 payable_cents");
         }
     }
 
@@ -2117,6 +2119,176 @@ public final class StationTest {
             svc.checkout(stf, rbacP.tracking(), rbacP.code(), "20250001", 0);
             check(shipped.isShipped() && !svc.load(stf).parcels().stream().filter(p -> p.id() == rbacP.id()).findFirst().orElseThrow().waiting(),
                     "站员一线履约不受阻：入库上架、取件核销、验视核价与快递揽收出站全链路畅通");
+        }
+    }
+
+    /** #282-#296: 安全收口（站员余额/财务日志脱敏 + 账号防爆破锁定）、柜台提效（快递识别/手机尾号4位/批量催取）、纯JDK连接池与v9复合索引。 */
+    private void securityProductivityPoolAndV9Indexes() throws Exception {
+        Db v9Db = new Db("jdbc:h2:mem:v9_suite;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+        Bootstrap.initialize(v9Db, true);
+        final long[] fakeNowMs = {1_767_000_000_000L};
+        java.time.Clock movableClock = new java.time.Clock() {
+            @Override public java.time.ZoneId getZone() { return java.time.ZoneId.systemDefault(); }
+            @Override public java.time.Clock withZone(java.time.ZoneId zone) { return this; }
+            @Override public java.time.Instant instant() { return java.time.Instant.ofEpochMilli(fakeNowMs[0]); }
+        };
+
+        try (StationService svc = new StationService(v9Db)) {
+            svc.setLoginClockForTest(movableClock);
+            User adm = svc.login("admin", "Admin123");
+            svc.updateSmsConfig(adm, SmsConfig.defaults(), false);
+            User stf = svc.login("staff", "Staff123");
+            User stu1 = svc.login("20250001", "Student123");
+
+            // #282: 站员加载 users 快照时所有学生 wallet_cents 恒归零脱敏（管理员与学生本人仍可见真实余额）
+            svc.counterTopUp(adm, "20250001", 8800, "CASH", "测试余额脱敏");
+            Snapshot stfSnap = svc.load(stf);
+            Snapshot admSnap = svc.load(adm);
+            Snapshot stuSnap = svc.load(stu1);
+            boolean staffAllZero = stfSnap.users().stream().allMatch(u -> u.walletCents() == 0L);
+            long admSawBal = admSnap.users().stream().filter(u -> "20250001".equals(u.id())).findFirst().orElseThrow().walletCents();
+            long stuSawBal = stuSnap.users().stream().filter(u -> "20250001".equals(u.id())).findFirst().orElseThrow().walletCents();
+            check(staffAllZero && admSawBal >= 8800L && stuSawBal == admSawBal,
+                    "站员余额脱敏：STAFF 快照将全校学生 wallet_cents 恒归零，管理员与学生本人按域可见真实余额");
+
+            // #283: 站员加载 events 快照时自动过滤财务收银、网关配置与全站公告等管理员敏感审计日志
+            svc.publishNotice(adm, "ALL", "期末营业时间通知");
+            Parcel opP = svc.receive(stf, "SF202612290001", "20250001", "NORMAL");
+            Snapshot stfSnap2 = svc.load(stf);
+            boolean noFinanceEvents = stfSnap2.events().stream().noneMatch(e ->
+                    "柜台余额充值".equals(e.action()) || "全站公告".equals(e.action())
+                            || "短信网关配置".equals(e.action()) || "仲裁代取异常".equals(e.action()));
+            boolean hasOpsEvent = stfSnap2.events().stream().anyMatch(e -> "入库上架".equals(e.action()));
+            check(noFinanceEvents && hasOpsEvent,
+                    "审计日志分级过滤：站员快照自动屏蔽财务充值、全站公告与网关配置日志，保留一线业务流转日志");
+
+            // #284: 账号维度防爆破锁定：连续 5 次密码错误触发 5 分钟临时锁定且不影响其他账号
+            for (int k = 0; k < 5; k++) {
+                try { svc.login("20250003", "WrongPass" + k); } catch (IllegalArgumentException ignored) {}
+            }
+            boolean lockedEvenRightPass = false;
+            try { svc.login("20250003", "Student123"); } catch (IllegalArgumentException e) {
+                lockedEvenRightPass = e.getMessage() != null && e.getMessage().contains("锁定");
+            }
+            User otherOk = svc.login("20250004", "Student123");
+            check(lockedEvenRightPass && otherOk != null,
+                    "账号级防爆破锁定：同一账号连续 5 次输错触发临时锁定（拒绝正确密码尝试），且不波及其他正常账号");
+
+            // #285: 锁定到期后自动解锁，且成功登录清零失败计数
+            fakeNowMs[0] += LoginGuard.LOCK_MS + 1000L;
+            User unlockedStu = svc.login("20250003", "Student123");
+            check(unlockedStu != null && "20250003".equals(unlockedStu.id()),
+                    "账号锁定时钟过期后自动解锁，恢复正常登录并重置失败计数");
+
+            // #286: 快递公司自动识别器（SF/JD/YT/ZTO/STO/YD/JT/EMS/DB/ZZU 与纯数字号段）
+            check("顺丰速运".equals(CarrierDetector.detect("SF1029384756"))
+                            && "京东物流".equals(CarrierDetector.detect("JDVA99887766"))
+                            && "圆通速递".equals(CarrierDetector.detect("YT8877665544"))
+                            && "中通快递".equals(CarrierDetector.detect("75301234567890"))
+                            && "申通快递".equals(CarrierDetector.detect("77309876543210"))
+                            && "韵达快递".equals(CarrierDetector.detect("31204567890123"))
+                            && "极兔速递".equals(CarrierDetector.detect("JT520012345678"))
+                            && "邮政EMS".equals(CarrierDetector.detect("EA123456789CN"))
+                            && "德邦快递".equals(CarrierDetector.detect("DPK301928374"))
+                            && "顺丰速运".equals(opP.carrierName()),
+                    "快递公司自动识别：准确识别顺丰/京东/圆通/中通/申通/韵达/极兔/EMS/德邦单号前缀及数字号段");
+
+            // #287: Ctrl+K 手机尾号 4 位唯一匹配自动聚合本人待取件与已接单代取件
+            PickupBundle tailBundle = svc.lookupPickupBundle(stf, "0001");
+            check("20250001".equals(tailBundle.picker().id())
+                            && tailBundle.matchSource().contains("手机尾号 0001")
+                            && tailBundle.items().stream().anyMatch(i -> "SF202612290001".equals(i.parcel().tracking())),
+                    "Ctrl+K 手机尾号 4 位反查：输入 0001 精准聚合林一帆名下全部在库待领包裹");
+
+            // #288: 手机尾号 4 位撞号时清晰提示歧义候选学生并要求补输学号或取件码
+            svc.saveStudent(adm, new User("20259901", "尾号测试甲", "STUDENT", "13912345678", "", true), "Student123", true);
+            svc.saveStudent(adm, new User("20259902", "尾号测试乙", "STUDENT", "13787655678", "", true), "Student123", true);
+            boolean ambiguousBlocked = false;
+            try { svc.lookupPickupBundle(stf, "5678"); } catch (IllegalArgumentException e) {
+                ambiguousBlocked = e.getMessage() != null && e.getMessage().contains("尾号测试甲") && e.getMessage().contains("尾号测试乙");
+            }
+            check(ambiguousBlocked,
+                    "手机尾号 4 位歧义保护：多位同学同尾号时安全拦截并回显候选名单引导改输学号或 6 位码");
+
+            // #289: 超时预警多选批量短信催取（无手机号学生记 SKIPPED 不中断批次，尊重站员预留号安全边界）
+            svc.saveStudent(adm, new User("20259903", "无手机同学", "STUDENT", "", "", true), "Student123", true);
+            Parcel noPhoneP = svc.receive(stf, "JD202612290002", "20259903", "NORMAL");
+            BatchNotifyReport smsBatch = svc.sendParcelSmsBatch(stf, List.of(opP.id(), noPhoneP.id()), "OVERDUE");
+            check(smsBatch.total() == 2 && smsBatch.simulated() == 1 && smsBatch.skipped() == 1 && smsBatch.failed() == 0,
+                    "预警页多选批量短信催取：按预留手机号批量下发并自动跳过无手机号记录记 SKIPPED");
+
+            // #290: 超时预警多选批量 QQ 邮箱催取（走异步有界管程队列并返回精准汇总）
+            BatchNotifyReport mailBatch = svc.sendOverdueEmailBatch(stf, List.of(opP.id(), noPhoneP.id()));
+            check(mailBatch.total() == 2 && mailBatch.skipped() >= 1 && mailBatch.summary().contains("批量邮件催取完成"),
+                    "预警页多选批量邮件催取：经由异步管程队列批量处理并返回精准汇总报告");
+
+            // #291: 纯 JDK 数据库连接池真实复用验证（reusedTotal > 0 且 drainIdle 后仍可无缝重建）
+            Db.PoolStats statsBefore = svc.dbPoolStats();
+            v9Db.drainIdle();
+            long pingAfterDrain = svc.pingMs();
+            Db.PoolStats statsAfter = svc.dbPoolStats();
+            check(statsBefore.reusedTotal() > 0 && statsBefore.borrowedTotal() > statsBefore.createdTotal()
+                            && pingAfterDrain >= 1L && statsAfter.idleCount() >= 1,
+                    "纯 JDK 轻量数据库连接池：真实复用物理连接（reused=" + statsBefore.reusedTotal() + "）且清空空闲池后可无缝按需重建");
+
+            // #292: v8 -> v9 无损平滑迁移并验证全部 9 组高频查询复合索引就位
+            Db v8Db = new Db("jdbc:h2:mem:legacy_v8_to_v9;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+            Bootstrap.initialize(v8Db, false);
+            try (Connection c = v8Db.open(); Statement st = c.createStatement()) {
+                st.execute("UPDATE station_lock SET revision=8 WHERE id=1");
+                st.execute("DROP INDEX IF EXISTS idx_parcels_student_arrived");
+                st.execute("DROP INDEX IF EXISTS idx_events_created");
+            }
+            Bootstrap.initialize(v8Db, false);
+            int rev9 = 0;
+            int idxHits = 0;
+            try (Connection c = v8Db.open(); Statement st = c.createStatement()) {
+                var rs = st.executeQuery("SELECT revision FROM station_lock WHERE id=1");
+                if (rs.next()) rev9 = rs.getInt(1);
+                var rsIdx = st.executeQuery(
+                        "SELECT COUNT(DISTINCT LOWER(index_name)) FROM information_schema.indexes "
+                        + "WHERE LOWER(index_name) IN ('idx_parcels_student_arrived','idx_parcels_delegate_picked',"
+                        + "'idx_parcels_picked_arrived','idx_notices_student_created','idx_events_created',"
+                        + "'idx_sms_student_sent','idx_wallet_student_id','idx_payment_status_expires','idx_outbound_student_status')");
+                if (rsIdx.next()) idxHits = rsIdx.getInt(1);
+            }
+            v8Db.close();
+            check(rev9 == 9 && idxHits == 9,
+                    "revision=8 库无损升级至 revision=9，全部 9 组高频查询复合索引自动补齐就位");
+
+            // #293: 全局 dataVersion 单调递增机制（读快照不递增，写事务提交递增）
+            long v0 = svc.dataVersion();
+            svc.load(adm);
+            long vAfterRead = svc.dataVersion();
+            svc.publishNotice(stf, "20250001", "版本号增量测试");
+            long vAfterWrite = svc.dataVersion();
+            check(vAfterRead == v0 && vAfterWrite > v0,
+                    "多端无感同步版本号：只读快照保持 dataVersion 不变，写事务提交严格单调递增");
+
+            // #294: 过期个人收款单主动后台清理释放 live_payable_key 精确金额槽位
+            PaymentOrder expPo = svc.createRechargeOrder(stu1, 500, "ALIPAY_COUNTER", "过期槽位回收测试");
+            try (Connection c = v9Db.open(); Statement st = c.createStatement()) {
+                st.execute("UPDATE payment_orders SET expires_at=TIMESTAMPADD('MINUTE', -10, CURRENT_TIMESTAMP) WHERE out_trade_no='" + expPo.outTradeNo() + "'");
+            }
+            int swept = svc.sweepExpiredPersonalOrders();
+            PaymentOrder reusedAmtPo = svc.createRechargeOrder(stu1, 500, "ALIPAY_COUNTER", "释放后立即复用原金额");
+            check(swept >= 1 && reusedAmtPo.payableCents() == 500,
+                    "过期收款单定时清理：sweepExpiredPersonalOrders 主动取消过期单并释放精确金额槽位");
+
+            // #295: 批量短信超限（>50 件）与空清单严格拦截
+            List<Long> tooMany = new ArrayList<>();
+            for (long i = 1; i <= 51; i++) tooMany.add(i);
+            boolean emptyBlocked = false, overCapBlocked = false;
+            try { svc.sendParcelSmsBatch(stf, List.of(), "OVERDUE"); } catch (IllegalArgumentException e) { emptyBlocked = true; }
+            try { svc.sendParcelSmsBatch(stf, tooMany, "OVERDUE"); } catch (IllegalArgumentException e) { overCapBlocked = true; }
+            check(emptyBlocked && overCapBlocked,
+                    "批量催取边界防护：拒绝空清单与超过 50 件的超限批量催取请求");
+
+            // #296: 站员在批量入库与普通核销中均保留完整一线能力，且单号自动识别承运商贯通出库
+            svc.checkout(stf, opP.tracking(), opP.code(), "20250001", 0);
+            Parcel pickedOp = svc.load(adm).parcels().stream().filter(p -> p.id() == opP.id()).findFirst().orElseThrow();
+            check(!pickedOp.waiting() && "顺丰速运".equals(pickedOp.carrierName()),
+                    "全链路回归闭环：承运商自动识别贯通入库、手机尾号反查、批量催取与核销出库");
         }
     }
 

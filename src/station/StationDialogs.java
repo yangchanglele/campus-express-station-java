@@ -716,13 +716,13 @@ final class StationDialogs {
         }, cont ? () -> receive(true) : null);
     }
 
-    /** 柜台扫码/合单极速核销入口（Ctrl+K）：支持扫码枪扫描电子取件二维码、6 位取件码、运单号或学号聚合出库。 */
+    /** 柜台扫码/合单极速核销入口（Ctrl+K）：支持扫码枪扫描电子取件二维码、6 位取件码、手机尾号 4 位、运单号或学号聚合出库。 */
     void quickCheckout() {
-        Form f = new Form(480);
-        JTextField query = field("", "扫描电子取件二维码，或输入 6 位取件码 / 运单号 / 学生学号");
+        Form f = new Form(500);
+        JTextField query = field("", "扫描电子取件二维码，或输入 6 位取件码 / 手机尾号 4 位 / 运单号 / 学号");
         f.addRow("扫码 / 检索", query);
-        f.rule(query, () -> query.getText().strip().isEmpty() ? "请扫描二维码或输入取件码、运单号、学号" : null);
-        f.tip("支持 USB 扫码枪直接录入标准电子取件二维码（ZZUEXP|V1|...），或按学号一键聚合该学生名下全部本人件与已接单代取件进行单事务打包核销。");
+        f.rule(query, () -> query.getText().strip().isEmpty() ? "请扫描二维码或输入取件码、手机尾号 4 位、运单号、学号" : null);
+        f.tip("支持 USB 扫码枪直接录入标准电子取件二维码（ZZUEXP|V1|...），或输 6 位取件码、手机尾号 4 位（如 0001）、运单号、学号一键聚合该学生名下全部本人件与已接单代取件。");
         if (!f.confirm("扫码/合单核销", "查找并核验")) return;
         String q = query.getText().strip();
         frame.job("正在核验扫码并聚合待领包裹…",
@@ -781,8 +781,8 @@ final class StationDialogs {
         for (BundleItem it : bundle.items()) {
             Parcel p = it.parcel();
             String roleTag = it.delegated() ? "[代取·原收件:" + it.ownerName() + "]" : "[本人件]";
-            String line = p.tracking() + "  ·  " + p.slotId() + "  ·  " + it.kindName()
-                    + "  " + roleTag + "  ·  " + yuan(it.feeCents())
+            String line = p.tracking() + "（" + p.carrierName() + "） · " + p.slotId() + " · " + it.kindName()
+                    + "  " + roleTag + " · " + yuan(it.feeCents())
                     + (it.pickable() ? "" : "  【阻断：" + it.blockReason() + "】");
             JCheckBox cb = new JCheckBox(line, it.pickable());
             cb.setEnabled(it.pickable());
@@ -803,7 +803,9 @@ final class StationDialogs {
         f.line(sp, 8, 6);
 
         if (bundle.totalPickableCents() > 0) {
-            f.label("领件学生校园余额", yuan(bundle.picker().walletCents()));
+            if (frame.admin()) {
+                f.label("领件学生校园余额", yuan(bundle.picker().walletCents()));
+            }
             f.addRow("收款渠道", chBox);
             if (frame.admin()) {
                 f.addRow("管理员减免金额（元，选填）", waiveYuan);
@@ -2798,9 +2800,10 @@ final class StationDialogs {
     /** 支付寄件运费（支持校园余额实时扣款、支付宝沙箱扫码或柜台多渠道收款）。 */
     void payOutbound(OutboundOrder o) {
         Form f = new Form(480);
-        long bal = frame.walletCentsOf(o.studentId());
+        boolean showBal = frame.admin() || frame.student();
+        long bal = showBal ? frame.walletCentsOf(o.studentId()) : 0L;
         f.label("寄件单号 / 快递", o.orderNo() + " · " + o.carrier());
-        f.label("寄件人 / 校园余额", frame.who(o.studentId()) + " · " + yuan(bal));
+        f.label(showBal ? "寄件人 / 校园余额" : "寄件学生", showBal ? frame.who(o.studentId()) + " · " + yuan(bal) : frame.who(o.studentId()));
         f.label("实称重量 / 目的省", o.actualWeightGrams() + "g · " + o.destProvince());
         f.number("核定应付运费", yuan(o.feeCents()));
 
@@ -2808,7 +2811,7 @@ final class StationDialogs {
         chBox.setFont(font(13.5f, true));
         chBox.setForeground(INK);
         chBox.setBackground(WHITE);
-        chBox.addItem(new Choice("WALLET", "校园余额实时扣款（当前余额 " + yuan(bal) + "）"));
+        chBox.addItem(new Choice("WALLET", showBal ? "校园余额实时扣款（当前余额 " + yuan(bal) + "）" : "校园余额实时扣款"));
         chBox.addItem(new Choice("ALIPAY_SANDBOX", frame.service.getAlipayConfig().isConfigured()
                 ? "支付宝官方沙箱扫码支付（实时验签出单）"
                 : "支付宝沙箱/扫码待审单（柜台核验确认）"));
@@ -3316,6 +3319,49 @@ final class StationDialogs {
             return "手机短信已处理：" + rec.statusLabel() + "（" + rec.channelLabel() + "）\n收件手机号："
                     + rec.phone() + "\n短信内容：" + rec.content();
         });
+    }
+
+    /** 站员/管理员：超时预警页多选批量发送催取手机短信（严格按预留手机号发模板短信，写锁外执行）。 */
+    void batchSendOverdueSms(List<Parcel> candidates) {
+        if (candidates == null || candidates.isEmpty()) {
+            frame.warn("当前预警列表中没有可发送催取短信的在库包裹。");
+            return;
+        }
+        List<Parcel> capped = candidates.size() > StationService.MAX_BATCH_RECEIVE
+                ? candidates.subList(0, StationService.MAX_BATCH_RECEIVE) : candidates;
+        Form f = new Form(540);
+        JPanel listBox = new JPanel();
+        listBox.setLayout(new BoxLayout(listBox, BoxLayout.Y_AXIS));
+        listBox.setBackground(WHITE);
+        listBox.setBorder(BorderFactory.createLineBorder(Color.BLACK, 1));
+        List<JCheckBox> checks = new java.util.ArrayList<>();
+        for (Parcel p : capped) {
+            String row = p.tracking() + "（" + p.carrierName() + "） · " + frame.name(p.studentId())
+                    + " · 货位 " + p.slotId() + " · " + p.statusLabel(frame.data.now());
+            JCheckBox cb = new JCheckBox(row, true);
+            cb.setOpaque(true);
+            cb.setBackground(WHITE);
+            cb.setForeground(INK);
+            cb.setFont(font(12.2f, false));
+            cb.setBorder(gap(5, 8, 5, 8));
+            listBox.add(cb);
+            checks.add(cb);
+        }
+        JScrollPane sp = new JScrollPane(listBox);
+        sp.setPreferredSize(new Dimension(500, Math.min(260, Math.max(96, capped.size() * 32 + 10))));
+        sp.setBorder(BorderFactory.createEmptyBorder());
+        f.line(sp, 6, 6);
+        f.tip("将按收件人预留 11 位手机号逐件发送超期催取模板短信；未登记手机号自动跳过记 SKIPPED，不阻断其余包裹。");
+        if (!f.confirm("批量勾选催取短信（共 " + capped.size() + " 件候选）", "立即批量发送")) return;
+        List<Long> chosenIds = new java.util.ArrayList<>();
+        for (int i = 0; i < checks.size(); i++) {
+            if (checks.get(i).isSelected()) chosenIds.add(capped.get(i).id());
+        }
+        if (chosenIds.isEmpty()) {
+            frame.warn("请至少勾选 1 件包裹。");
+            return;
+        }
+        frame.write(() -> frame.service.sendParcelSmsBatch(frame.actor, chosenIds, "OVERDUE").summary());
     }
 
     /** 站员/管理员：向指定学生或任意 11 位收件人手机号发送自定义手机短信。 */

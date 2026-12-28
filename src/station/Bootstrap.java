@@ -18,7 +18,20 @@ import static station.Sql.*;
  */
 final class Bootstrap {
     private Bootstrap() {}
-    private static final int CURRENT_REVISION = 8;
+    private static final int CURRENT_REVISION = 9;
+
+    /** 高频查询复合索引清单（兼容 H2 与 MySQL 8.0，由 v9 无损迁移与新库初始化共同保障）。 */
+    private static final String[][] PERFORMANCE_INDEXES = {
+        {"idx_parcels_student_arrived", "parcels", "student_id, arrived"},
+        {"idx_parcels_delegate_picked", "parcels", "delegate_id, picked"},
+        {"idx_parcels_picked_arrived", "parcels", "picked, arrived"},
+        {"idx_notices_student_created", "notices", "student_id, created"},
+        {"idx_events_created", "events", "created"},
+        {"idx_sms_student_sent", "sms_logs", "student_id, sent_at"},
+        {"idx_wallet_student_id", "wallet_ledger", "student_id, id"},
+        {"idx_payment_status_expires", "payment_orders", "status, expires_at"},
+        {"idx_outbound_student_status", "outbound_orders", "student_id, status"}
+    };
 
     private static final String EMAIL_REMINDERS_DDL = """
         CREATE TABLE IF NOT EXISTS email_reminders(
@@ -374,65 +387,22 @@ final class Bootstrap {
             if (hasMarker != null && hasMarker > 0) {
                 Integer version = first(c, "SELECT revision FROM station_lock WHERE id=1", r -> r.getInt(1));
                 if (version != null && version == CURRENT_REVISION) return;
-                if (version != null && version == 1) {
-                    migrateV1ToV2(c, st, scope);
-                    migrateV2ToV3(c, st);
-                    migrateV3ToV4(c, st, scope);
-                    migrateV4ToV5(c, st);
-                    migrateV5ToV6(c, st, scope);
-                    migrateV6ToV7(c, st);
-                    migrateV7ToV8(c, st, scope);
-                    checkpointIfH2(isH2, st);
-                    return;
-                }
-                if (version != null && version == 2) {
-                    migrateV2ToV3(c, st);
-                    migrateV3ToV4(c, st, scope);
-                    migrateV4ToV5(c, st);
-                    migrateV5ToV6(c, st, scope);
-                    migrateV6ToV7(c, st);
-                    migrateV7ToV8(c, st, scope);
-                    checkpointIfH2(isH2, st);
-                    return;
-                }
-                if (version != null && version == 3) {
-                    migrateV3ToV4(c, st, scope);
-                    migrateV4ToV5(c, st);
-                    migrateV5ToV6(c, st, scope);
-                    migrateV6ToV7(c, st);
-                    migrateV7ToV8(c, st, scope);
-                    checkpointIfH2(isH2, st);
-                    return;
-                }
-                if (version != null && version == 4) {
-                    migrateV4ToV5(c, st);
-                    migrateV5ToV6(c, st, scope);
-                    migrateV6ToV7(c, st);
-                    migrateV7ToV8(c, st, scope);
-                    checkpointIfH2(isH2, st);
-                    return;
-                }
-                if (version != null && version == 5) {
-                    migrateV5ToV6(c, st, scope);
-                    migrateV6ToV7(c, st);
-                    migrateV7ToV8(c, st, scope);
-                    checkpointIfH2(isH2, st);
-                    return;
-                }
-                if (version != null && version == 6) {
-                    migrateV6ToV7(c, st);
-                    migrateV7ToV8(c, st, scope);
-                    checkpointIfH2(isH2, st);
-                    return;
-                }
-                if (version != null && version == 7) {
-                    migrateV7ToV8(c, st, scope);
+                if (version != null && version >= 1 && version < CURRENT_REVISION) {
+                    if (version <= 1) migrateV1ToV2(c, st, scope);
+                    if (version <= 2) migrateV2ToV3(c, st);
+                    if (version <= 3) migrateV3ToV4(c, st, scope);
+                    if (version <= 4) migrateV4ToV5(c, st);
+                    if (version <= 5) migrateV5ToV6(c, st, scope);
+                    if (version <= 6) migrateV6ToV7(c, st);
+                    if (version <= 7) migrateV7ToV8(c, st, scope);
+                    if (version <= 8) migrateV8ToV9(c, st, isH2);
                     checkpointIfH2(isH2, st);
                     return;
                 }
                 if (version != null) throw new SQLException("不支持的驿站库版本：" + version);
             }
             for (String ddl : SCHEMA) st.execute(ddl);
+            ensurePerformanceIndexes(c, st, isH2);
             c.setAutoCommit(false);
             try {
                 // 版本行与示例一起提交，示例写入失败不会留下半套数据。
@@ -607,6 +577,21 @@ final class Bootstrap {
         c.setAutoCommit(false);
         try {
             update(c, "UPDATE payment_orders SET payable_cents=amount_cents WHERE payable_cents=0");
+            update(c, "UPDATE station_lock SET revision=8 WHERE id=1");
+            c.commit();
+        } catch (SQLException | RuntimeException e) {
+            c.rollback();
+            throw e;
+        } finally {
+            c.setAutoCommit(true);
+        }
+    }
+
+    /** 兼容已有 revision=8 库：无损补齐 9 组高频查询复合索引，覆盖学生查件、在库筛选、日志与短信排序及支付过期回收。 */
+    private static void migrateV8ToV9(Connection c, Statement st, boolean isH2) throws SQLException {
+        ensurePerformanceIndexes(c, st, isH2);
+        c.setAutoCommit(false);
+        try {
             update(c, "UPDATE station_lock SET revision=? WHERE id=1", CURRENT_REVISION);
             c.commit();
         } catch (SQLException | RuntimeException e) {
@@ -614,6 +599,22 @@ final class Bootstrap {
             throw e;
         } finally {
             c.setAutoCommit(true);
+        }
+    }
+
+    private static void ensurePerformanceIndexes(Connection c, Statement st, boolean isH2) throws SQLException {
+        for (String[] spec : PERFORMANCE_INDEXES) {
+            String idxName = spec[0], table = spec[1], cols = spec[2];
+            if (isH2) {
+                st.execute("CREATE INDEX IF NOT EXISTS " + idxName + " ON " + table + "(" + cols + ")");
+            } else {
+                Integer exists = first(c,
+                        "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=DATABASE() AND LOWER(table_name)=? AND LOWER(index_name)=?",
+                        r -> r.getInt(1), table, idxName);
+                if (exists == null || exists == 0) {
+                    st.execute("CREATE INDEX " + idxName + " ON " + table + "(" + cols + ")");
+                }
+            }
         }
     }
 

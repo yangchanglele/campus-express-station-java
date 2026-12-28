@@ -23,7 +23,7 @@ FONT_BOLD = REPO / "src" / "station" / "assets" / "LXGWWenKai-Bold.ttf"
 OUT_PDF = REPO / "docs" / "feature-map.pdf"
 WEB_PDF = REPO / "web-workbench" / "web" / "feature-map.pdf"
 
-# 5 Level-1 Domain Pillars (v1 -> v8+ RBAC least-privilege complete functional inventory)
+# 5 Level-1 Domain Pillars (v1 -> v9 complete functional inventory, balanced semantic line breaks)
 PILLARS = [
     {
         "title": "站务入出库与逆向处置",
@@ -31,18 +31,18 @@ PILLARS = [
         "modules": [
             {
                 "name": "入库上架与智能选位",
-                "tag": "v1 / v5",
+                "tag": "v1 / v5 / v9",
                 "items": [
-                    "单件入库：LeastLoadedZone\n最小负载动态选位",
+                    "单件入库：LeastLoadedZone\n最小负载选位与快递公司识别",
                     "早高峰批量入库：单事务 ≤50 件\n多行 CSV/TSV 原子校验",
                     "离线二维码货架贴纸\n支持 A4 / 热敏原生打印",
                 ],
             },
             {
                 "name": "核验出库与扫码合单",
-                "tag": "v1 / v4",
+                "tag": "v1 / v4 / v9",
                 "items": [
-                    "双栏核验出库与 Ctrl+K\n取件码极速反查核销",
+                    "Ctrl+K 极速聚合：支持扫码、\n6 位码、手机尾号 4 位与学号",
                     "扫码合单：一次聚合核销\n本人件与已接单代取件",
                     "同类型原子移库换位\n总额跨天复核防错账",
                 ],
@@ -136,24 +136,24 @@ PILLARS = [
                     "单件与批量入库提交后\n锁外自动触发取件码短信",
                     "阿里云号码认证 SendSmsVerifyCode\n免执照纯 JDK 真发任意 11 位手机",
                     "HTTP / Spug Webhook 推送\n与离线仿真手机收件箱降级",
-                    "学生按学号严格隔离收件箱\n站员锁定预留号按模板重发",
+                    "学生按学号严格隔离收件箱\n预警页支持多选批量短信催取",
                 ],
             },
             {
                 "name": "QQ 邮箱异步提醒",
-                "tag": "v2",
+                "tag": "v2 / v9",
                 "items": [
                     "纯 JDK SSLSocket 直连\nsmtp.qq.com:465 发双视图信",
                     "64 容量 wait()/notifyAll()\n有界管程异步发送队列",
-                    "临期与超期定时扫描\ndedupe_key 幂等防骚扰",
+                    "定时扫描与勾选批量催取\ndedupe_key 幂等防骚扰",
                 ],
             },
             {
                 "name": "身份认证与权限隔离",
-                "tag": "v1–v8",
+                "tag": "v1–v9",
                 "items": [
-                    "三端 RBAC 最小权限与财务隔离\n收银/仲裁/公告/退款分级控权",
-                    "PBKDF2-HMAC-SHA256\n60 万轮迭代口令哈希存储",
+                    "站员最小权限与余额/日志脱敏\n收银/仲裁/公告/退款分级控权",
+                    "PBKDF2 60 万轮 + 账号 5 错锁定\nCSP / Referrer / 零 URL Token",
                     "QQ 邮箱 6 位验证码自助注册\n与找回密码（重置踢旧会话）",
                 ],
             },
@@ -173,21 +173,21 @@ PILLARS = [
                 ],
             },
             {
-                "name": "双端界面与离线工具",
-                "tag": "v1–v8",
+                "name": "双端界面与模块化前端",
+                "tag": "v1–v9",
                 "items": [
                     "Swing 桌面端（FlatLaf）\nSwingWorker 异步零卡顿 EDT",
-                    "Web 工作台（JDK HttpServer）\n自适应桌面与 390px 手机端",
+                    "Web 三模块前端 + 纯 JDK GZIP\n15s 轻量版本号无感自动同步",
                     "纯 JDK ISO/IEC 18004 矢量\n二维码生成与扫码枪接入",
                 ],
             },
             {
-                "name": "双引擎持久化与并发",
-                "tag": "v1–v8",
+                "name": "双引擎连接池与复合索引",
+                "tag": "v1–v9",
                 "items": [
-                    "本地 H2（CHECKPOINT SYNC）\n与远程 MySQL 8.0 双引擎",
-                    "v1→v8 无损平滑迁移\n18 张业务表、6 处可空唯一列",
-                    "station_lock 排他行锁串行写\n与可重复读免锁并发快照",
+                    "纯 JDK 轻量数据库连接池\nH2（CHECKPOINT）与 MySQL 8.0",
+                    "v1→v9 无损迁移（18 表、6 处\n可空唯一列、9 组复合索引）",
+                    "station_lock 排他行锁串行写\n与 30s 过期收款单后台回收",
                 ],
             },
         ],
@@ -223,7 +223,7 @@ def build_svg() -> str:
     )
     parts.append(
         f'<text x="{W - margin_x}" y="13.8" text-anchor="end" font-family="WenKai" font-weight="400" font-size="2.85" fill="#000000">'
-        f'基线 v8（Schema v8 · 18 张表 · 25 record · 站员最小权限）  |  Java 17 零框架双端  |  281 项断言全绿</text>'
+        f'基线 v9（18 张表 · 9 组索引 · 26 record · 纯 JDK 连接池）  |  Java 17 模块化双端  |  296 项断言全绿</text>'
     )
     parts.append(f'<line x1="{margin_x}" y1="16.8" x2="{W - margin_x}" y2="16.8" stroke="#000000" stroke-width="0.32"/>')
 

@@ -22,6 +22,9 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.*;
 
+import static station.WebHttp.*;
+import static station.WebJson.*;
+
 /**
  * 轻量级 HTTP 服务：直接复用 StationService、Bootstrap、策略接口与数据库表结构，
  * 基于 JDK 内置 HttpServer 提供 REST JSON 接口与静态前端，不引入第三方 Web 框架。
@@ -195,7 +198,7 @@ public final class WebServer {
 
     private void dispatch(HttpExchange ex) throws IOException {
         try {
-            addSecurityHeaders(ex.getResponseHeaders());
+            addApiSecurityHeaders(ex.getResponseHeaders());
             String method = ex.getRequestMethod().toUpperCase(Locale.ROOT);
             String path = ex.getRequestURI().getPath();
             if (path == null || path.isEmpty()) path = "/";
@@ -234,12 +237,19 @@ public final class WebServer {
                      var rs = st.executeQuery("SELECT COUNT(*) FROM parcels")) {
                     int count = rs.next() ? rs.getInt(1) : 0;
                     long ms = Math.max(1L, (System.nanoTime() - t0) / 1_000_000L);
+                    StationService svc = this.service;
+                    Db.PoolStats ps = svc.dbPoolStats();
                     StringBuilder sb = new StringBuilder();
                     sb.append("{\"ok\":true,\"mode\":").append(q(modeLabel))
                       .append(",\"engine\":").append(q(dbEngine))
                       .append(",\"canResetDemo\":").append(canResetDemo)
                       .append(",\"parcels\":").append(count)
                       .append(",\"latencyMs\":").append(ms)
+                      .append(",\"dataVersion\":").append(svc.dataVersion())
+                      .append(",\"pool\":{\"idle\":").append(ps.idleCount())
+                      .append(",\"borrowed\":").append(ps.borrowedTotal())
+                      .append(",\"reused\":").append(ps.reusedTotal())
+                      .append(",\"created\":").append(ps.createdTotal()).append('}')
                       .append(",\"bootId\":").append(q(bootId)).append('}');
                     sendJson(ex, 200, sb.toString());
                 } catch (Exception dbErr) {
@@ -250,6 +260,17 @@ public final class WebServer {
                       .append(",\"error\":").append(q("数据库连接不可达")).append('}');
                     sendJson(ex, 503, sb.toString());
                 }
+            }
+            case "/api/version" -> {
+                if (!"GET".equals(method)) { sendJson(ex, 405, errorJson("仅支持 GET")); return; }
+                requireSession(ex);
+                StationService svc = this.service;
+                StringBuilder sb = new StringBuilder();
+                sb.append("{\"version\":").append(svc.dataVersion())
+                  .append(",\"bootId\":").append(q(bootId))
+                  .append(",\"serverTime\":").append(q(FULL.format(LocalDateTime.now())))
+                  .append('}');
+                sendJson(ex, 200, sb.toString());
             }
             case "/api/meta" -> {
                 if (!"GET".equals(method)) { sendJson(ex, 405, errorJson("仅支持 GET")); return; }
@@ -646,6 +667,7 @@ public final class WebServer {
                     Parcel p = it.parcel();
                     sb.append("{\"parcelId\":").append(p.id())
                       .append(",\"tracking\":").append(q(p.tracking()))
+                      .append(",\"carrier\":").append(q(p.carrierName()))
                       .append(",\"slotId\":").append(q(p.slotId()))
                       .append(",\"studentId\":").append(q(p.studentId()))
                       .append(",\"ownerName\":").append(q(it.ownerName()))
@@ -1114,18 +1136,9 @@ public final class WebServer {
             }
             case "/api/pay/personal/qr" -> {
                 if (!"GET".equals(method)) { sendPlain(ex, 405, "Method Not Allowed"); return; }
+                // 严格使用 Header（Authorization / X-Station-Token）鉴权，禁止 URL Query 透传 token 防日志泄露
+                requireSession(ex);
                 Map<String, String> qm = parseFormUrlEncoded(ex.getRequestURI().getRawQuery());
-                String qTok = str(qm.get("token"));
-                if (!qTok.isEmpty()) {
-                    Session qs = sessions.get(qTok);
-                    if (qs == null || System.currentTimeMillis() - qs.lastSeen > SESSION_TTL_MS) {
-                        sendPlain(ex, 401, "Unauthorized");
-                        return;
-                    }
-                    qs.lastSeen = System.currentTimeMillis();
-                } else {
-                    requireSession(ex);
-                }
                 String ch = str(qm.get("channel"));
                 StationQrAsset asset = this.service.loadPersonalQrAsset(ch);
                 if (asset == null || asset.data().length == 0) {
@@ -1134,7 +1147,7 @@ public final class WebServer {
                 }
                 byte[] img = asset.dataCopy();
                 ex.getResponseHeaders().set("Content-Type", asset.mime());
-                ex.getResponseHeaders().set("Cache-Control", "no-cache, no-store");
+                ex.getResponseHeaders().set("Cache-Control", "private, no-store");
                 ex.getResponseHeaders().set("ETag", "\"" + asset.sha256().substring(0, Math.min(16, asset.sha256().length())) + "\"");
                 ex.sendResponseHeaders(200, img.length);
                 try (OutputStream out = ex.getResponseBody()) {
@@ -1198,7 +1211,7 @@ public final class WebServer {
                 if (ct.contains("application/x-www-form-urlencoded")) {
                     body = new LinkedHashMap<>(parseFormUrlEncoded(rawBody));
                 } else if (rawBody.strip().startsWith("{")) {
-                    Object parsed = new MiniJsonParser(rawBody.strip()).parseValue();
+                    Object parsed = WebJson.parse(rawBody.strip());
                     if (!(parsed instanceof Map<?, ?> m)) throw new IllegalArgumentException("回调 JSON 必须是对象");
                     @SuppressWarnings("unchecked")
                     Map<String, Object> casted = (Map<String, Object>) m;
@@ -1478,6 +1491,16 @@ public final class WebServer {
                         + "\n收件邮箱：" + res.recipientEmail() + "\n" + res.detail();
                 sendMutationOk(ex, msg, s.user, snap, svc);
             }
+            case "/api/reminders/send-batch" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                List<Long> parcelIds = longListVal(body.get("parcelIds"), "包裹清单");
+                StationService svc = this.service;
+                BatchNotifyReport rep = svc.sendOverdueEmailBatch(s.user, parcelIds);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, rep.summary(), s.user, snap, svc);
+            }
             case "/api/sms/parcel" -> {
                 if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
                 Session s = requireSession(ex);
@@ -1492,6 +1515,17 @@ public final class WebServer {
                         + "（" + rec.channelLabel() + "）\n收件手机号：" + rec.phone()
                         + "\n短信正文：" + rec.content();
                 sendMutationOk(ex, msg, s.user, snap, svc);
+            }
+            case "/api/sms/parcel-batch" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                List<Long> parcelIds = longListVal(body.get("parcelIds"), "包裹清单");
+                String scene = str(body.get("scene")).strip();
+                StationService svc = this.service;
+                BatchNotifyReport rep = svc.sendParcelSmsBatch(s.user, parcelIds, scene);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, rep.summary(), s.user, snap, svc);
             }
             case "/api/sms/custom" -> {
                 if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
@@ -1625,12 +1659,12 @@ public final class WebServer {
         Headers h = ex.getResponseHeaders();
         h.set("Content-Type", mime);
         h.set("ETag", etag);
-        h.set("X-Content-Type-Options", "nosniff");
-        h.set("Referrer-Policy", "same-origin");
-        h.set("X-Frame-Options", "SAMEORIGIN");
+        addStaticSecurityHeaders(h);
         boolean versioned = hasNonEmptyQueryParam(ex.getRequestURI().getRawQuery(), "v");
-        boolean cacheableAsset = versioned && (".woff".equals(ext) || ".woff2".equals(ext) || ".png".equals(ext) || ".svg".equals(ext) || ".webp".equals(ext) || ".ico".equals(ext));
-        h.set("Cache-Control", cacheableAsset ? "public, max-age=604800" : "no-cache");
+        boolean cacheableAsset = versioned && (".js".equals(ext) || ".css".equals(ext)
+                || ".woff".equals(ext) || ".woff2".equals(ext) || ".png".equals(ext)
+                || ".svg".equals(ext) || ".webp".equals(ext) || ".ico".equals(ext));
+        h.set("Cache-Control", cacheableAsset ? "public, max-age=604800, immutable" : "no-cache");
 
         if (etag.equals(inm)) {
             ex.sendResponseHeaders(304, -1);
@@ -1640,10 +1674,8 @@ public final class WebServer {
             ex.sendResponseHeaders(200, -1);
             return;
         }
-        ex.sendResponseHeaders(200, content.length);
-        try (OutputStream out = ex.getResponseBody()) {
-            out.write(content);
-        }
+        boolean compressible = ".html".equals(ext) || ".js".equals(ext) || ".css".equals(ext) || ".svg".equals(ext);
+        sendBytes(ex, 200, content, compressible);
     }
 
     private void registerSession(Session next) {
@@ -1755,6 +1787,7 @@ public final class WebServer {
         User liveActor = data.users().stream().filter(u -> u.id().equals(actor.id())).findFirst().orElse(actor);
         sb.append("{\"mode\":").append(q(modeLabel))
           .append(",\"now\":").append(q(FULL.format(now)))
+          .append(",\"dataVersion\":").append(svc.dataVersion())
           .append(",\"actor\":");
         appendUser(sb, liveActor);
 
@@ -1789,6 +1822,7 @@ public final class WebServer {
             long ageMin = Math.max(0, Duration.between(p.arrived(), now).toMinutes());
             sb.append("{\"id\":").append(p.id())
               .append(",\"tracking\":").append(q(p.tracking()))
+              .append(",\"carrier\":").append(q(p.carrierName()))
               .append(",\"studentId\":").append(q(p.studentId()))
               .append(",\"kindId\":").append(q(p.kindId()))
               .append(",\"slotId\":").append(q(p.slotId()))
@@ -2288,390 +2322,11 @@ public final class WebServer {
           .append(",\"walletCents\":").append(u.walletCents()).append('}');
     }
 
-    private static void addSecurityHeaders(Headers h) {
-        h.set("X-Content-Type-Options", "nosniff");
-        h.set("X-Frame-Options", "SAMEORIGIN");
-        h.set("Referrer-Policy", "same-origin");
-    }
-
-    private static void sendPlain(HttpExchange ex, int status, String text) throws IOException {
-        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-        ex.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
-        ex.sendResponseHeaders(status, bytes.length);
-        try (OutputStream out = ex.getResponseBody()) {
-            out.write(bytes);
-        }
-    }
-
-    private static void sendHtml(HttpExchange ex, int status, String html) throws IOException {
-        byte[] bytes = html.getBytes(StandardCharsets.UTF_8);
-        ex.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
-        ex.getResponseHeaders().set("Cache-Control", "no-store");
-        ex.sendResponseHeaders(status, bytes.length);
-        try (OutputStream out = ex.getResponseBody()) {
-            out.write(bytes);
-        }
-    }
-
-    private static long parseLongSafe(String raw) {
-        if (raw == null || raw.isBlank()) return 0L;
-        try { return Long.parseLong(raw.strip()); } catch (NumberFormatException e) { return 0L; }
-    }
-
-    private static String escHtml(String s) {
-        if (s == null) return "";
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
-    }
-
-    private static String renderQuickApproveHtml(StationService.QuickApprovePreview pv, long exp, String sig,
-                                                 boolean settledNow, String successMsg) {
-        PaymentOrder po = pv.payment();
-        String payYuan = yuanPlain(po.payableCents());
-        String creditYuan = yuanPlain(po.amountCents());
-        boolean done = settledNow || po.isPaid();
-        String badge = done ? "<span style=\"background:#E4F2E8;border:1px solid #000;padding:3px 8px;font-weight:700;\">✓ 已确认入账</span>"
-                : (po.isPending() ? "<span style=\"background:#FFF7D6;border:1px solid #000;padding:3px 8px;font-weight:700;\">待确认收款</span>"
-                : "<span style=\"background:#FDE8E8;border:1px solid #000;padding:3px 8px;font-weight:700;\">" + escHtml(po.statusLabel()) + "</span>");
-        String actionBlock;
-        if (done) {
-            actionBlock = "<div style=\"background:#E4F2E8;border:1.5px solid #000;padding:14px;font-weight:700;margin-top:16px;\">"
-                    + escHtml(successMsg != null ? successMsg : ("该充值单（¥" + creditYuan + "）已完成入账，幂等防重保护已生效。"))
-                    + "</div>";
-        } else if (po.isPending()) {
-            actionBlock = "<form method=\"POST\" style=\"margin-top:18px;\">"
-                    + "<input type=\"hidden\" name=\"payNo\" value=\"" + escHtml(po.outTradeNo()) + "\">"
-                    + "<input type=\"hidden\" name=\"exp\" value=\"" + exp + "\">"
-                    + "<input type=\"hidden\" name=\"sig\" value=\"" + escHtml(sig) + "\">"
-                    + "<button type=\"submit\" style=\"width:100%;padding:14px;background:#880000;color:#fff;border:1.5px solid #000;font-size:16px;font-weight:800;cursor:pointer;\">"
-                    + "确认手机已收到 ¥" + payYuan + " · 立即入账</button>"
-                    + "</form>";
-        } else {
-            actionBlock = "<div style=\"background:#FDE8E8;border:1px solid #000;padding:12px;margin-top:16px;\">当前订单状态为【"
-                    + escHtml(po.statusLabel()) + "】，无需操作。</div>";
-        }
-        return "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
-                + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-                + "<title>站长手机一键核验放行</title></head>"
-                + "<body style=\"margin:0;padding:18px;background:#F7F5EF;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;color:#000;\">"
-                + "<div style=\"max-width:440px;margin:0 auto;background:#fff;border:1.5px solid #000;\">"
-                + "<div style=\"background:#0E2F56;color:#fff;padding:14px 16px;font-size:16px;font-weight:800;\">校园快递驿站 · 个人收款放行核验</div>"
-                + "<div style=\"padding:16px;line-height:1.65;font-size:14px;\">"
-                + "<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;\">"
-                + "<strong>" + escHtml(po.outTradeNo()) + "</strong>" + badge + "</div>"
-                + "<div style=\"background:#FFF7D6;border:1px solid #000;padding:12px;text-align:center;margin-bottom:12px;\">"
-                + "<div style=\"font-size:12px;\">" + escHtml(po.channelLabel()) + " · 请核对手机实收金额</div>"
-                + "<div style=\"font-size:32px;font-weight:800;color:#880000;\">¥" + payYuan + "</div>"
-                + (po.isAmountAdjusted() ? "<div style=\"font-size:12px;\">微调防撞单 · 入账学生钱包 <strong>¥" + creditYuan + "</strong></div>" : "")
-                + "</div>"
-                + "<div>学生账号：<strong>" + escHtml(pv.studentName()) + "（" + escHtml(po.studentId()) + "）</strong></div>"
-                + "<div>下单时间：" + (po.createdAt() == null ? "—" : FULL.format(po.createdAt())) + "</div>"
-                + actionBlock
-                + "</div></div></body></html>";
-    }
-
-    private static String renderQuickApproveErrorHtml(String msg) {
-        return "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
-                + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-                + "<title>核验链接无效</title></head>"
-                + "<body style=\"margin:0;padding:20px;background:#F7F5EF;font-family:-apple-system,sans-serif;color:#000;\">"
-                + "<div style=\"max-width:440px;margin:0 auto;background:#fff;border:1.5px solid #000;padding:18px;\">"
-                + "<h3 style=\"margin:0 0 10px;color:#880000;\">放行链接校验未通过</h3>"
-                + "<p style=\"margin:0;font-size:14px;\">" + escHtml(msg) + "</p>"
-                + "</div></body></html>";
-    }
-
-    private static String readRawBody(HttpExchange ex, int maxBytes) throws IOException {
-        ByteArrayOutputStream buf = new ByteArrayOutputStream();
-        try (InputStream in = ex.getRequestBody()) {
-            byte[] chunk = new byte[4096];
-            int n;
-            while ((n = in.read(chunk)) >= 0) {
-                if (buf.size() + n > maxBytes) throw new IllegalArgumentException("请求体过大");
-                buf.write(chunk, 0, n);
-            }
-        }
-        return buf.toString(StandardCharsets.UTF_8);
-    }
-
-    private static Map<String, String> parseFormUrlEncoded(String raw) {
-        Map<String, String> out = new LinkedHashMap<>();
-        if (raw == null || raw.isBlank()) return out;
-        for (String pair : raw.split("&")) {
-            if (pair.isEmpty()) continue;
-            int eq = pair.indexOf('=');
-            String k = eq >= 0 ? pair.substring(0, eq) : pair;
-            String v = eq >= 0 ? pair.substring(eq + 1) : "";
-            out.put(java.net.URLDecoder.decode(k, StandardCharsets.UTF_8),
-                    java.net.URLDecoder.decode(v, StandardCharsets.UTF_8));
-        }
-        return out;
-    }
-
-    private static void sendJson(HttpExchange ex, int status, String json) throws IOException {
-        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-        ex.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
-        ex.sendResponseHeaders(status, bytes.length);
-        try (OutputStream out = ex.getResponseBody()) {
-            out.write(bytes);
-        }
-    }
-
-    private static String errorJson(String message) {
-        return "{\"error\":" + q(message) + "}";
-    }
-
-    private static String yuanPlain(int cents) {
-        return BigDecimal.valueOf(cents, 2).toPlainString();
-    }
-
-    private static String shortSha(byte[] data) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(data);
-            StringBuilder sb = new StringBuilder(16);
-            for (int i = 0; i < 8; i++) sb.append(String.format("%02x", digest[i]));
-            return sb.toString();
-        } catch (Exception e) {
-            return Long.toHexString(data.length);
-        }
-    }
-
     private static Map<String, Object> readJsonObject(HttpExchange ex) throws IOException {
-        return readJsonObject(ex, MAX_BODY_BYTES);
+        return WebHttp.readJsonObject(ex, MAX_BODY_BYTES);
     }
 
     private static Map<String, Object> readJsonObject(HttpExchange ex, int maxBytes) throws IOException {
-        ByteArrayOutputStream buf = new ByteArrayOutputStream();
-        try (InputStream in = ex.getRequestBody()) {
-            byte[] chunk = new byte[4096];
-            int n;
-            while ((n = in.read(chunk)) >= 0) {
-                if (buf.size() + n > maxBytes) {
-                    throw new IllegalArgumentException("请求体过大，请压缩照片后重试");
-                }
-                buf.write(chunk, 0, n);
-            }
-        }
-        String raw = buf.toString(StandardCharsets.UTF_8).strip();
-        if (raw.isEmpty()) return Map.of();
-        Object parsed = new MiniJsonParser(raw).parseValue();
-        if (!(parsed instanceof Map<?, ?> map)) {
-            throw new IllegalArgumentException("请求数据必须是 JSON 对象");
-        }
-        @SuppressWarnings("unchecked")
-        Map<String, Object> result = (Map<String, Object>) map;
-        return result;
-    }
-
-    private static byte[] decodeBase64Photo(String raw) {
-        if (raw == null || raw.isBlank()) return null;
-        String clean = raw.strip();
-        int comma = clean.indexOf(',');
-        if (clean.startsWith("data:") && comma >= 0) {
-            clean = clean.substring(comma + 1).strip();
-        }
-        if (clean.isEmpty()) return null;
-        try {
-            return Base64.getDecoder().decode(clean);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("照片数据编码格式无效，请重新选择图片");
-        }
-    }
-
-    private static String queryParam(String rawQuery, String key) {
-        if (rawQuery == null || rawQuery.isEmpty()) return "";
-        String prefix = key + "=";
-        for (String pair : rawQuery.split("&")) {
-            if (pair.startsWith(prefix)) {
-                return pair.substring(prefix.length());
-            }
-        }
-        return "";
-    }
-
-    private static String str(Object v) {
-        return v == null ? "" : String.valueOf(v);
-    }
-
-    private static int intVal(Object v, String field) {
-        if (v instanceof Number n) return n.intValue();
-        if (v instanceof String s && !s.isBlank()) {
-            try { return Integer.parseInt(s.strip()); } catch (NumberFormatException ignored) {}
-        }
-        throw new IllegalArgumentException(field + "格式不正确");
-    }
-
-    private static long longVal(Object v, String field) {
-        if (v instanceof Number n) return n.longValue();
-        if (v instanceof String s && !s.isBlank()) {
-            try { return Long.parseLong(s.strip()); } catch (NumberFormatException ignored) {}
-        }
-        throw new IllegalArgumentException(field + "格式不正确");
-    }
-
-    private static List<Long> longListVal(Object v, String field) {
-        if (!(v instanceof List<?> list)) throw new IllegalArgumentException(field + "须为数组格式");
-        List<Long> out = new ArrayList<>(list.size());
-        for (Object item : list) out.add(longVal(item, field));
-        return out;
-    }
-
-    private static boolean boolVal(Object v, boolean fallback) {
-        if (v instanceof Boolean b) return b;
-        if (v instanceof String s) return Boolean.parseBoolean(s);
-        return fallback;
-    }
-
-    private static String qNullable(String value) {
-        return value == null ? "null" : q(value);
-    }
-
-    private static String q(String value) {
-        if (value == null) return "\"\"";
-        StringBuilder sb = new StringBuilder(value.length() + 4);
-        sb.append('"');
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            switch (c) {
-                case '"' -> sb.append("\\\"");
-                case '\\' -> sb.append("\\\\");
-                case '\b' -> sb.append("\\b");
-                case '\f' -> sb.append("\\f");
-                case '\n' -> sb.append("\\n");
-                case '\r' -> sb.append("\\r");
-                case '\t' -> sb.append("\\t");
-                default -> {
-                    if (c < 0x20) sb.append(String.format("\\u%04x", (int) c));
-                    else sb.append(c);
-                }
-            }
-        }
-        sb.append('"');
-        return sb.toString();
-    }
-
-    /** 极简 RFC-8259 JSON 解析器，避免引入额外第三方依赖。 */
-    private static final class MiniJsonParser {
-        private final String s;
-        private int i;
-
-        MiniJsonParser(String s) { this.s = s; }
-
-        Object parseValue() {
-            skipWs();
-            if (i >= s.length()) throw new IllegalArgumentException("JSON 内容不完整");
-            char c = s.charAt(i);
-            return switch (c) {
-                case '{' -> parseObject();
-                case '[' -> parseArray();
-                case '"' -> parseString();
-                case 't' -> expect("true", Boolean.TRUE);
-                case 'f' -> expect("false", Boolean.FALSE);
-                case 'n' -> expect("null", null);
-                default -> {
-                    if (c == '-' || (c >= '0' && c <= '9')) yield parseNumber();
-                    throw new IllegalArgumentException("JSON 语法错误");
-                }
-            };
-        }
-
-        private Map<String, Object> parseObject() {
-            i++; // '{'
-            Map<String, Object> map = new LinkedHashMap<>();
-            skipWs();
-            if (peek('}')) { i++; return map; }
-            while (true) {
-                skipWs();
-                if (!peek('"')) throw new IllegalArgumentException("JSON 键必须为字符串");
-                String key = parseString();
-                skipWs();
-                if (!peek(':')) throw new IllegalArgumentException("JSON 缺少冒号");
-                i++;
-                Object val = parseValue();
-                map.put(key, val);
-                skipWs();
-                if (peek(',')) { i++; continue; }
-                if (peek('}')) { i++; return map; }
-                throw new IllegalArgumentException("JSON 对象未正确闭合");
-            }
-        }
-
-        private List<Object> parseArray() {
-            i++; // '['
-            List<Object> list = new ArrayList<>();
-            skipWs();
-            if (peek(']')) { i++; return list; }
-            while (true) {
-                list.add(parseValue());
-                skipWs();
-                if (peek(',')) { i++; continue; }
-                if (peek(']')) { i++; return list; }
-                throw new IllegalArgumentException("JSON 数组未正确闭合");
-            }
-        }
-
-        private String parseString() {
-            i++; // '"'
-            StringBuilder sb = new StringBuilder();
-            while (i < s.length()) {
-                char c = s.charAt(i++);
-                if (c == '"') return sb.toString();
-                if (c == '\\') {
-                    if (i >= s.length()) throw new IllegalArgumentException("JSON 转义不完整");
-                    char esc = s.charAt(i++);
-                    switch (esc) {
-                        case '"', '\\', '/' -> sb.append(esc);
-                        case 'b' -> sb.append('\b');
-                        case 'f' -> sb.append('\f');
-                        case 'n' -> sb.append('\n');
-                        case 'r' -> sb.append('\r');
-                        case 't' -> sb.append('\t');
-                        case 'u' -> {
-                            if (i + 4 > s.length()) throw new IllegalArgumentException("JSON Unicode 转义无效");
-                            sb.append((char) Integer.parseInt(s.substring(i, i + 4), 16));
-                            i += 4;
-                        }
-                        default -> throw new IllegalArgumentException("未知的 JSON 转义字符");
-                    }
-                } else {
-                    sb.append(c);
-                }
-            }
-            throw new IllegalArgumentException("JSON 字符串未闭合");
-        }
-
-        private Number parseNumber() {
-            int start = i;
-            if (peek('-')) i++;
-            while (i < s.length() && Character.isDigit(s.charAt(i))) i++;
-            boolean floating = false;
-            if (peek('.')) {
-                floating = true;
-                i++;
-                while (i < s.length() && Character.isDigit(s.charAt(i))) i++;
-            }
-            if (peek('e') || peek('E')) {
-                floating = true;
-                i++;
-                if (peek('+') || peek('-')) i++;
-                while (i < s.length() && Character.isDigit(s.charAt(i))) i++;
-            }
-            String token = s.substring(start, i);
-            try {
-                return floating ? Double.parseDouble(token) : Long.parseLong(token);
-            } catch (NumberFormatException e) {
-                throw new IllegalArgumentException("JSON 数值格式错误");
-            }
-        }
-
-        private Object expect(String lit, Object val) {
-            if (s.startsWith(lit, i)) { i += lit.length(); return val; }
-            throw new IllegalArgumentException("JSON 字面量错误");
-        }
-
-        private boolean peek(char c) { return i < s.length() && s.charAt(i) == c; }
-
-        private void skipWs() {
-            while (i < s.length() && Character.isWhitespace(s.charAt(i))) i++;
-        }
+        return WebHttp.readJsonObject(ex, maxBytes);
     }
 }

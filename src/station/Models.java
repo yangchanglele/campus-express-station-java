@@ -77,6 +77,8 @@ final class Models {
 
         public boolean waiting() { return picked == null; }
 
+        public String carrierName() { return CarrierDetector.detect(tracking); }
+
         public boolean delegated() { return waiting() && delegateId != null; }
 
         public boolean isReturned() { return "RETURNED".equals(disposal); }
@@ -621,6 +623,15 @@ final class Models {
             return phone.isEmpty() ? "未登记手机号" : phone;
         }
     }
+
+    /** 预警页批量催取（短信/邮件）汇总回报。 */
+    public record BatchNotifyReport(
+            int total,
+            int sent,
+            int simulated,
+            int skipped,
+            int failed,
+            String summary) {}
 
     /** 拷贝集合，防止外部列表修改影响已显示的查询结果和统计图。 */
     public record Snapshot(List<User> users, List<Kind> kinds, List<Slot> slots, List<Parcel> parcels,

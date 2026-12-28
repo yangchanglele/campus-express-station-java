@@ -898,7 +898,7 @@ public final class StationFrame extends JFrame {
 
         // 包裹台账 9 列（运单号 | 收件人/取件码 | 类型 | 货位 | 免费截止 | 滞留进度 | 代取人/委托人 | 应收费用 | 快捷操作）
         StationTable<Parcel> t = new StationTable<>(
-                student() ? "搜索运单号、取件码、地点或姓名" : "搜索运单号、姓名、学号或货位",
+                student() ? "搜索运单号、快递公司、取件码、地点或姓名" : "搜索运单号、快递公司、姓名、学号或货位",
                 new String[]{
                         "运单号", student() ? "取件码" : "收件人", "类型", "货位",
                         "免费截止", "滞留进度", delegatedPage ? "委托人" : "代取人", "应收费用", "快捷操作"
@@ -923,7 +923,7 @@ public final class StationFrame extends JFrame {
             } else {
                 codeCol = name(p.studentId());
             }
-            String extra = who(p.studentId()) + " " + who(p.delegateId()) + " " + who(p.pickerId()) + " "
+            String extra = p.carrierName() + " " + who(p.studentId()) + " " + who(p.delegateId()) + " " + who(p.pickerId()) + " "
                     + p.kindId() + " " + date(p.arrived()) + " " + date(p.picked())
                     + (latest != null ? " " + latest.statusLabel() + " " + latest.targetLocation() + " " + latest.actualLocation() : "")
                     + (latestCase != null ? " " + latestCase.caseTypeLabel() + " " + latestCase.statusLabel() + " " + latestCase.reason() : "");
@@ -1049,7 +1049,15 @@ public final class StationFrame extends JFrame {
         t.details(dialogs::parcel);
         if (!student()) {
             if (warning) {
-                t.addAction("一键邮箱提醒", "notice", true, false, dialogs::triggerExpiryBatch);
+                t.addAction("批量发短信", "notice", true, false, () -> {
+                    List<Parcel> warnList = data.parcels().stream()
+                            .filter(p -> {
+                                String st = p.statusLabel(data.now());
+                                return "已超时".equals(st) || "即将超时".equals(st);
+                            }).toList();
+                    dialogs.batchSendOverdueSms(warnList);
+                });
+                t.addAction("一键邮箱提醒", "notice", false, false, dialogs::triggerExpiryBatch);
                 if (admin()) t.addAction("QQ邮箱配置", "edit", false, false, dialogs::mailConfig);
                 t.addAction("邮件记录", null, false, false, dialogs::emailLog);
                 t.addAction("导出 CSV", "export", false, false, () -> exportCsv(t, "超时预警"));
@@ -1074,9 +1082,11 @@ public final class StationFrame extends JFrame {
             MailConfig mc = service.getMailConfig();
             ExpiryReminderEngine.EngineStatus es = service.reminderEngineStatus();
             long sentTotal = data.reminders().stream().filter(r -> "SENT".equals(r.status())).count();
-            String statusText = "到期提醒通道：" + mc.maskedSummary()
-                    + " · 提前 " + mc.leadHours() + " 小时预警 · 累计已送达 " + sentTotal + " 封"
-                    + " · 投递线程 " + es.dispatcherState() + "（队列 " + es.queuedNow() + "/" + es.capacity() + "）";
+            String statusText = admin()
+                    ? ("到期提醒通道：" + mc.maskedSummary()
+                            + " · 提前 " + mc.leadHours() + " 小时预警 · 累计已送达 " + sentTotal + " 封"
+                            + " · 投递线程 " + es.dispatcherState() + "（队列 " + es.queuedNow() + "/" + es.capacity() + "）")
+                    : ("到期提醒：提前 " + mc.leadHours() + " 小时自动预警 · 累计已送达 " + sentTotal + " 封（通道配置由管理员统一维护）");
             JLabel foot = text(statusText, 12.2f, true, INK);
             foot.setBorder(gap(2, 2, 0, 2));
             stack.add(foot, BorderLayout.SOUTH);
