@@ -248,14 +248,17 @@ public final class WebServer {
             case "/api/meta" -> {
                 if (!"GET".equals(method)) { sendJson(ex, 405, errorJson("仅支持 GET")); return; }
                 MailConfig mc = this.service.getMailConfig();
+                AlipayConfig ac = this.service.getAlipayConfig();
                 StringBuilder sb = new StringBuilder();
                 sb.append("{\"mode\":").append(q(modeLabel))
                   .append(",\"engine\":").append(q(dbEngine))
                   .append(",\"canResetDemo\":").append(canResetDemo)
                   .append(",\"mailConfigured\":").append(mc.isConfigured())
                   .append(",\"mailFrom\":").append(q(mc.fromAddress()))
+                  .append(",\"alipayConfigured\":").append(ac.isConfigured())
+                  .append(",\"shippingRule\":").append(q(this.service.describeShippingFee()))
                   .append(",\"title\":\"校园快递驿站管理系统\"")
-                  .append(",\"subtitle\":\"包裹入库、委托代取与核验出库\"")
+                  .append(",\"subtitle\":\"包裹入库、代取寄件、余额支付与核验出库\"")
                   .append(",\"bootId\":").append(q(bootId)).append('}');
                 sendJson(ex, 200, sb.toString());
             }
@@ -410,14 +413,21 @@ public final class WebServer {
                 String code = str(body.get("code"));
                 String pickerId = str(body.get("pickerId"));
                 int expectedCents = intVal(body.get("expectedCents"), "应收金额");
+                String payChannel = body.containsKey("payChannel") && !str(body.get("payChannel")).isBlank()
+                        ? str(body.get("payChannel")) : "CASH";
+                int waiveCents = body.containsKey("waiveCents") && body.get("waiveCents") != null
+                        ? intVal(body.get("waiveCents"), "减免金额") : 0;
+                String waiveReason = str(body.get("waiveReason"));
                 StationService svc = this.service;
-                int collected = svc.checkout(s.user, tracking, code, pickerId, expectedCents);
+                int collected = svc.checkout(s.user, tracking, code, pickerId, expectedCents, payChannel, waiveCents, waiveReason);
                 Snapshot snap = svc.load(s.user);
                 String slotId = snap.parcels().stream()
                         .filter(p -> p.tracking().equalsIgnoreCase(tracking.strip()))
                         .map(Parcel::slotId).findFirst().orElse("");
+                String chTip = collected > 0 ? "（" + Models.channelLabel(payChannel) + "）"
+                        : (waiveCents > 0 ? "（管理员减免 ¥" + yuanPlain(waiveCents) + "）" : "");
                 String msg = "运单 " + tracking.strip().toUpperCase(Locale.ROOT) + " 已出库，实收 ¥"
-                        + yuanPlain(collected) + "。" + (slotId.isEmpty() ? "" : "\n货位 " + slotId + " 已释放。");
+                        + yuanPlain(collected) + chTip + "。" + (slotId.isEmpty() ? "" : "\n货位 " + slotId + " 已释放。");
                 sendMutationOk(ex, msg, s.user, snap, svc);
             }
             case "/api/parcels/delegate" -> {
@@ -647,12 +657,20 @@ public final class WebServer {
                 String pickerId = str(body.get("pickerId"));
                 List<Long> parcelIds = longListVal(body.get("parcelIds"), "包裹清单");
                 int expectedTotalCents = intVal(body.get("expectedTotalCents"), "合计应收金额");
+                String payChannel = body.containsKey("payChannel") && !str(body.get("payChannel")).isBlank()
+                        ? str(body.get("payChannel")) : "CASH";
+                int waiveCents = body.containsKey("waiveCents") && body.get("waiveCents") != null
+                        ? intVal(body.get("waiveCents"), "减免金额") : 0;
+                String waiveReason = str(body.get("waiveReason"));
                 StationService svc = this.service;
-                BatchCheckoutResult r = svc.checkoutBatch(s.user, pickerId, parcelIds, expectedTotalCents);
+                BatchCheckoutResult r = svc.checkoutBatch(s.user, pickerId, parcelIds, expectedTotalCents,
+                        payChannel, waiveCents, waiveReason);
                 Snapshot snap = svc.load(s.user);
+                String chTip = r.totalCents() > 0 ? "（" + Models.channelLabel(payChannel) + "）"
+                        : (waiveCents > 0 ? "（管理员减免 ¥" + yuanPlain(waiveCents) + "）" : "");
                 String msg = "合单核销成功：共出库 " + r.trackings().size() + " 件（自取 "
                         + r.selfCount() + " 件，代取 " + r.delegateCount() + " 件），合计实收 ¥"
-                        + BigDecimal.valueOf(r.totalCents(), 2).toPlainString() + "。";
+                        + BigDecimal.valueOf(r.totalCents(), 2).toPlainString() + chTip + "。";
                 sendMutationOk(ex, msg, s.user, snap, svc);
             }
             case "/api/cases/return-request" -> {
@@ -850,6 +868,219 @@ public final class WebServer {
                 CreditSummary cs = svc.adjustStudentCredit(s.user, studentId, delta, reason);
                 Snapshot snap = svc.load(s.user);
                 sendMutationOk(ex, "已调整 " + cs.studentName() + "（" + cs.studentId() + "）代取信用分，当前 " + cs.score() + " 分（" + cs.tier() + "）。", s.user, snap, svc);
+            }
+            case "/api/outbound/estimate" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                String prov = str(body.get("destProvince"));
+                int weightGrams = intVal(body.get("weightGrams"), "重量（克）");
+                String carrier = str(body.get("carrier"));
+                boolean insured = boolVal(body.get("insured"), false);
+                StationService svc = this.service;
+                int feeCents = svc.estimateShippingFee(prov, weightGrams, carrier, insured);
+                StringBuilder sb = new StringBuilder();
+                sb.append("{\"ok\":true,\"feeCents\":").append(feeCents)
+                  .append(",\"rule\":").append(q(svc.describeShippingFee())).append('}');
+                sendJson(ex, 200, sb.toString());
+            }
+            case "/api/outbound/create" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                StationService svc = this.service;
+                OutboundOrder created = svc.createOutboundOrder(s.user,
+                        str(body.get("recipientName")),
+                        str(body.get("recipientPhone")),
+                        str(body.get("destProvince")),
+                        str(body.get("destAddress")),
+                        str(body.get("itemCategory")),
+                        str(body.get("carrier")),
+                        intVal(body.get("estWeightGrams"), "预估重量（克）"),
+                        boolVal(body.get("insured"), false),
+                        str(body.get("studentNote")));
+                Snapshot snap = svc.load(s.user);
+                String msg = "寄件预约单 " + created.orderNo() + " 已提交（" + created.carrier() + " → "
+                        + created.destProvince() + "，预估运费 ¥" + yuanPlain(created.feeCents()) + "），请带件到柜台验视称重。";
+                sendMutationOk(ex, msg, s.user, snap, svc);
+            }
+            case "/api/outbound/weigh" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long orderId = longVal(body.get("orderId"), "寄件单编号");
+                int actualWeightGrams = intVal(body.get("actualWeightGrams"), "实称重量（克）");
+                boolean inspected = boolVal(body.get("inspected"), false);
+                String carrier = str(body.get("carrier"));
+                boolean insured = boolVal(body.get("insured"), false);
+                StationService svc = this.service;
+                OutboundOrder updated = svc.weighOutboundOrder(s.user, orderId, actualWeightGrams, inspected, carrier, insured);
+                Snapshot snap = svc.load(s.user);
+                String msg = "寄件单 " + updated.orderNo() + " 已通过违禁品验视并核价（实称 "
+                        + updated.actualWeightGrams() + "g · 核定运费 ¥" + yuanPlain(updated.feeCents()) + "），待支付出单。";
+                sendMutationOk(ex, msg, s.user, snap, svc);
+            }
+            case "/api/outbound/pay" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long orderId = longVal(body.get("orderId"), "寄件单编号");
+                String channel = str(body.get("channel"));
+                StationService svc = this.service;
+                PaymentOrder po = svc.payOutboundOrder(s.user, orderId, channel);
+                Snapshot snap = svc.load(s.user);
+                String msg = po.isPaid()
+                        ? "寄件运费 ¥" + yuanPlain(po.amountCents()) + " 已通过【" + po.channelLabel() + "】支付成功，出站运单号与离线二维码面单已签发。"
+                        : "寄件支付单 " + po.outTradeNo() + "（¥" + yuanPlain(po.amountCents()) + "）已生成，请使用沙箱版支付宝扫码或由柜台核验入账。";
+                StringBuilder sb = new StringBuilder(2048);
+                sb.append("{\"ok\":true,\"message\":").append(q(msg))
+                  .append(",\"payment\":");
+                appendPaymentOrder(sb, po, true);
+                sb.append(",\"snapshot\":");
+                appendSnapshot(sb, s.user, snap, svc);
+                sb.append('}');
+                sendJson(ex, 200, sb.toString());
+            }
+            case "/api/outbound/dispatch" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long orderId = longVal(body.get("orderId"), "寄件单编号");
+                String courierNote = str(body.get("courierNote"));
+                StationService svc = this.service;
+                OutboundOrder shipped = svc.dispatchOutboundOrder(s.user, orderId, courierNote);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "寄件 " + shipped.orderNo() + "（" + shipped.trackingNo() + "）已交接快递员揽收出站。", s.user, snap, svc);
+            }
+            case "/api/outbound/cancel" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long orderId = longVal(body.get("orderId"), "寄件单编号");
+                String reason = str(body.get("reason"));
+                StationService svc = this.service;
+                OutboundOrder cancelled = svc.cancelOutboundOrder(s.user, orderId, reason);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "寄件单 " + cancelled.orderNo() + " 已取消；若已通过余额或沙箱支付，运费已自动退回校园余额。", s.user, snap, svc);
+            }
+            case "/api/outbound/waybill" -> {
+                if (!"GET".equals(method)) { sendJson(ex, 405, errorJson("仅支持 GET")); return; }
+                Session s = requireSession(ex);
+                long orderId = longVal(queryParam(ex.getRequestURI().getRawQuery(), "id"), "寄件单编号");
+                StationService svc = this.service;
+                String html = svc.outboundWaybillHtml(s.user, orderId);
+                StringBuilder sb = new StringBuilder(html.length() + 64);
+                sb.append("{\"ok\":true,\"html\":").append(q(html)).append('}');
+                sendJson(ex, 200, sb.toString());
+            }
+            case "/api/wallet/topup" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                String studentId = str(body.get("studentId"));
+                int amountCents = intVal(body.get("amountCents"), "充值金额");
+                String channel = str(body.get("channel"));
+                String note = str(body.get("note"));
+                StationService svc = this.service;
+                WalletRecord wr = svc.counterTopUp(s.user, studentId, amountCents, channel, note);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "已为 " + wr.studentId() + " 柜台充值 ¥" + yuanPlain(wr.deltaCents())
+                        + "（" + wr.channelLabel() + "），当前校园余额 ¥" + BigDecimal.valueOf(wr.balanceAfter(), 2).toPlainString() + "。",
+                        s.user, snap, svc);
+            }
+            case "/api/wallet/recharge" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                int amountCents = intVal(body.get("amountCents"), "充值金额");
+                String channel = str(body.get("channel"));
+                String note = str(body.get("note"));
+                StationService svc = this.service;
+                PaymentOrder po = svc.createRechargeOrder(s.user, amountCents, channel, note);
+                Snapshot snap = svc.load(s.user);
+                String msg = "充值订单 " + po.outTradeNo() + "（¥" + yuanPlain(po.amountCents()) + " · "
+                        + po.channelLabel() + "）已生成，请扫码支付或出示给柜台站员确认入账。";
+                StringBuilder sb = new StringBuilder(2048);
+                sb.append("{\"ok\":true,\"message\":").append(q(msg))
+                  .append(",\"payment\":");
+                appendPaymentOrder(sb, po, true);
+                sb.append(",\"snapshot\":");
+                appendSnapshot(sb, s.user, snap, svc);
+                sb.append('}');
+                sendJson(ex, 200, sb.toString());
+            }
+            case "/api/pay/confirm" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                String outTradeNo = str(body.get("outTradeNo"));
+                String channel = str(body.get("channel"));
+                String note = str(body.get("note"));
+                StationService svc = this.service;
+                PaymentOrder po = svc.confirmPaymentOrder(s.user, outTradeNo, channel, note);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "支付单 " + po.outTradeNo() + "（¥" + yuanPlain(po.amountCents())
+                        + " · " + po.channelLabel() + "）已柜台核验确认入账。", s.user, snap, svc);
+            }
+            case "/api/pay/cancel" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                String outTradeNo = str(body.get("outTradeNo"));
+                StationService svc = this.service;
+                svc.cancelPaymentOrder(s.user, outTradeNo);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "支付单 " + outTradeNo.strip().toUpperCase(Locale.ROOT) + " 已取消。", s.user, snap, svc);
+            }
+            case "/api/pay/poll" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                String outTradeNo = str(body.get("outTradeNo"));
+                StationService svc = this.service;
+                PaymentOrder po = svc.pollAlipayOrder(s.user, outTradeNo);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "支付宝沙箱查单成功！支付单 " + po.outTradeNo() + "（¥" + yuanPlain(po.amountCents())
+                        + "）已幂等入账生效。", s.user, snap, svc);
+            }
+            case "/api/pay/alipay-config" -> {
+                Session s = requireSession(ex);
+                StationService svc = this.service;
+                if ("GET".equals(method)) {
+                    if (!s.user.isAdmin() && !s.user.isStaff()) {
+                        throw new IllegalArgumentException("当前账号无权查看支付宝沙箱配置");
+                    }
+                    StringBuilder sb = new StringBuilder();
+                    appendAlipayStatus(sb, svc);
+                    sendJson(ex, 200, sb.toString());
+                    return;
+                }
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 GET 或 POST")); return; }
+                Map<String, Object> body = readJsonObject(ex);
+                AlipayConfig cur = svc.getAlipayConfig();
+                String gatewayUrl = str(body.get("gatewayUrl")).isBlank() ? cur.gatewayUrl() : str(body.get("gatewayUrl")).strip();
+                String appId = str(body.get("appId")).isBlank() ? cur.appId() : str(body.get("appId")).strip();
+                String appPrivateKey = str(body.get("appPrivateKey")).strip();
+                String alipayPublicKey = str(body.get("alipayPublicKey")).strip();
+                String notifyUrl = body.containsKey("notifyUrl") ? str(body.get("notifyUrl")).strip() : cur.notifyUrl();
+                boolean sandbox = boolVal(body.get("sandbox"), cur.sandbox());
+                boolean persist = boolVal(body.get("persistLocal"), false);
+                AlipayConfig next = new AlipayConfig(gatewayUrl, appId, appPrivateKey, alipayPublicKey, notifyUrl, sandbox);
+                svc.updateAlipayConfig(s.user, next, persist);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "支付宝官方沙箱配置已更新（" + svc.getAlipayConfig().maskedSummary() + "）。", s.user, snap, svc);
+            }
+            case "/api/pay/alipay/notify" -> {
+                if (!"POST".equals(method)) { sendPlain(ex, 405, "failure"); return; }
+                String rawBody = readRawBody(ex, MAX_BODY_BYTES);
+                Map<String, String> params = parseFormUrlEncoded(rawBody);
+                try {
+                    String res = this.service.handleAlipayNotify(params);
+                    sendPlain(ex, 200, "success".equals(res) || "ignored".equals(res) ? "success" : "failure");
+                } catch (RuntimeException err) {
+                    System.err.println("[AlipayNotify] Rejected callback: " + err.getMessage());
+                    sendPlain(ex, 400, "failure");
+                }
             }
             case "/api/parcels/relocate" -> {
                 if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
@@ -1244,10 +1475,11 @@ public final class WebServer {
     private void appendSnapshot(StringBuilder sb, User actor, Snapshot data, StationService svc) {
         LocalDateTime now = data.now();
         boolean isStudent = actor.isStudent();
+        User liveActor = data.users().stream().filter(u -> u.id().equals(actor.id())).findFirst().orElse(actor);
         sb.append("{\"mode\":").append(q(modeLabel))
           .append(",\"now\":").append(q(FULL.format(now)))
           .append(",\"actor\":");
-        appendUser(sb, actor);
+        appendUser(sb, liveActor);
 
         sb.append(",\"users\":[");
         for (int i = 0; i < data.users().size(); i++) {
@@ -1292,6 +1524,10 @@ public final class WebServer {
               .append(",\"picked\":").append(p.picked() == null ? "null" : q(FULL.format(p.picked())))
               .append(",\"pickerId\":").append(qNullable(p.pickerId()))
               .append(",\"paidCents\":").append(p.paidCents())
+              .append(",\"payChannel\":").append(q(p.payChannel()))
+              .append(",\"payChannelLabel\":").append(q(Models.channelLabel(p.payChannel())))
+              .append(",\"waivedCents\":").append(p.waivedCents())
+              .append(",\"waiveReason\":").append(q(p.waiveReason()))
               .append(",\"disposal\":").append(q(p.disposal()))
               .append(",\"returned\":").append(p.isReturned())
               .append(",\"cleared\":").append(p.isCleared())
@@ -1463,7 +1699,74 @@ public final class WebServer {
               .append(",\"createdAt\":").append(cr.createdAt() == null ? "null" : q(FULL.format(cr.createdAt())))
               .append('}');
         }
-        sb.append("],\"mailStatus\":");
+        sb.append("],\"outbounds\":[");
+        for (int i = 0; i < data.outbounds().size(); i++) {
+            if (i > 0) sb.append(',');
+            OutboundOrder o = data.outbounds().get(i);
+            sb.append("{\"id\":").append(o.id())
+              .append(",\"orderNo\":").append(q(o.orderNo()))
+              .append(",\"trackingNo\":").append(q(o.trackingNo()))
+              .append(",\"studentId\":").append(q(o.studentId()))
+              .append(",\"recipientName\":").append(q(o.recipientName()))
+              .append(",\"recipientPhone\":").append(q(o.recipientPhone()))
+              .append(",\"destProvince\":").append(q(o.destProvince()))
+              .append(",\"destAddress\":").append(q(o.destAddress()))
+              .append(",\"itemCategory\":").append(q(o.itemCategory()))
+              .append(",\"carrier\":").append(q(o.carrier()))
+              .append(",\"insured\":").append(o.insured())
+              .append(",\"estWeightGrams\":").append(o.estWeightGrams())
+              .append(",\"actualWeightGrams\":").append(o.actualWeightGrams())
+              .append(",\"inspected\":").append(o.inspected())
+              .append(",\"feeCents\":").append(o.feeCents())
+              .append(",\"payChannel\":").append(q(o.payChannel()))
+              .append(",\"payChannelLabel\":").append(q(o.payChannelLabel()))
+              .append(",\"status\":").append(q(o.status()))
+              .append(",\"statusLabel\":").append(q(o.statusLabel()))
+              .append(",\"studentNote\":").append(q(o.studentNote()))
+              .append(",\"staffId\":").append(q(o.staffId()))
+              .append(",\"courierNote\":").append(q(o.courierNote()))
+              .append(",\"createdAt\":").append(o.createdAt() == null ? "null" : q(FULL.format(o.createdAt())))
+              .append(",\"weighedAt\":").append(o.weighedAt() == null ? "null" : q(FULL.format(o.weighedAt())))
+              .append(",\"paidAt\":").append(o.paidAt() == null ? "null" : q(FULL.format(o.paidAt())))
+              .append(",\"shippedAt\":").append(o.shippedAt() == null ? "null" : q(FULL.format(o.shippedAt())))
+              .append(",\"cancelledAt\":").append(o.cancelledAt() == null ? "null" : q(FULL.format(o.cancelledAt())))
+              .append('}');
+        }
+        sb.append("],\"payments\":[");
+        for (int i = 0; i < data.payments().size(); i++) {
+            if (i > 0) sb.append(',');
+            PaymentOrder po = data.payments().get(i);
+            appendPaymentOrder(sb, po, po.isPending());
+        }
+        sb.append("],\"walletLogs\":[");
+        for (int i = 0; i < data.walletLogs().size(); i++) {
+            if (i > 0) sb.append(',');
+            WalletRecord wr = data.walletLogs().get(i);
+            sb.append("{\"id\":").append(wr.id())
+              .append(",\"studentId\":").append(q(wr.studentId()))
+              .append(",\"deltaCents\":").append(wr.deltaCents())
+              .append(",\"balanceAfter\":").append(wr.balanceAfter())
+              .append(",\"bizType\":").append(q(wr.bizType()))
+              .append(",\"bizTypeLabel\":").append(q(wr.bizTypeLabel()))
+              .append(",\"channel\":").append(q(wr.channel()))
+              .append(",\"channelLabel\":").append(q(wr.channelLabel()))
+              .append(",\"refNo\":").append(q(wr.refNo()))
+              .append(",\"actorId\":").append(q(wr.actorId()))
+              .append(",\"note\":").append(q(wr.note()))
+              .append(",\"createdAt\":").append(wr.createdAt() == null ? "null" : q(FULL.format(wr.createdAt())))
+              .append('}');
+        }
+        sb.append("],\"alipayStatus\":");
+        if (isStudent) {
+            AlipayConfig ac = svc.getAlipayConfig();
+            sb.append("{\"configured\":").append(ac.isConfigured())
+              .append(",\"sandbox\":").append(ac.sandbox())
+              .append(",\"summary\":").append(q(ac.maskedSummary())).append('}');
+        } else {
+            appendAlipayStatus(sb, svc);
+        }
+        sb.append(",\"shippingRule\":").append(q(svc.describeShippingFee()));
+        sb.append(",\"mailStatus\":");
         if (isStudent) {
             sb.append("{\"fromAddress\":").append(q(svc.getMailConfig().fromAddress()))
               .append(",\"leadHours\":").append(svc.getMailConfig().leadHours()).append('}');
@@ -1562,6 +1865,50 @@ public final class WebServer {
         sb.append("]}");
     }
 
+    private static void appendAlipayStatus(StringBuilder sb, StationService svc) {
+        AlipayConfig ac = svc.getAlipayConfig();
+        sb.append("{\"configured\":").append(ac.isConfigured())
+          .append(",\"sandbox\":").append(ac.sandbox())
+          .append(",\"gatewayUrl\":").append(q(ac.gatewayUrl()))
+          .append(",\"appId\":").append(q(ac.appId()))
+          .append(",\"notifyUrl\":").append(q(ac.notifyUrl()))
+          .append(",\"hasPrivateKey\":").append(!ac.appPrivateKey().isEmpty())
+          .append(",\"hasPublicKey\":").append(!ac.alipayPublicKey().isEmpty())
+          .append(",\"summary\":").append(q(ac.maskedSummary())).append('}');
+    }
+
+    private static void appendPaymentOrder(StringBuilder sb, PaymentOrder po, boolean includeQrSvg) {
+        String svg = "";
+        if (includeQrSvg && !po.qrCode().isEmpty()) {
+            try {
+                svg = QrCode.toSvg(po.qrCode(), 5, 2);
+            } catch (RuntimeException ignored) {}
+        }
+        sb.append("{\"id\":").append(po.id())
+          .append(",\"outTradeNo\":").append(q(po.outTradeNo()))
+          .append(",\"studentId\":").append(q(po.studentId()))
+          .append(",\"bizType\":").append(q(po.bizType()))
+          .append(",\"bizTypeLabel\":").append(q(po.bizTypeLabel()))
+          .append(",\"bizRefId\":").append(po.bizRefId() == null ? "null" : po.bizRefId())
+          .append(",\"amountCents\":").append(po.amountCents())
+          .append(",\"channel\":").append(q(po.channel()))
+          .append(",\"channelLabel\":").append(q(po.channelLabel()))
+          .append(",\"status\":").append(q(po.status()))
+          .append(",\"statusLabel\":").append(q(po.statusLabel()))
+          .append(",\"qrCode\":").append(q(po.qrCode()))
+          .append(",\"qrSvg\":").append(q(svg))
+          .append(",\"gatewayTradeNo\":").append(q(po.gatewayTradeNo()))
+          .append(",\"subject\":").append(q(po.subject()))
+          .append(",\"note\":").append(q(po.note()))
+          .append(",\"createdBy\":").append(q(po.createdBy()))
+          .append(",\"confirmedBy\":").append(q(po.confirmedBy()))
+          .append(",\"createdAt\":").append(po.createdAt() == null ? "null" : q(FULL.format(po.createdAt())))
+          .append(",\"paidAt\":").append(po.paidAt() == null ? "null" : q(FULL.format(po.paidAt())))
+          .append(",\"pending\":").append(po.isPending())
+          .append(",\"paid\":").append(po.isPaid())
+          .append('}');
+    }
+
     private static void appendUser(StringBuilder sb, User u) {
         sb.append("{\"id\":").append(q(u.id()))
           .append(",\"name\":").append(q(u.name()))
@@ -1569,13 +1916,50 @@ public final class WebServer {
           .append(",\"roleLabel\":").append(q(u.roleLabel()))
           .append(",\"phone\":").append(q(u.phone()))
           .append(",\"email\":").append(q(u.email()))
-          .append(",\"active\":").append(u.active()).append('}');
+          .append(",\"active\":").append(u.active())
+          .append(",\"walletCents\":").append(u.walletCents()).append('}');
     }
 
     private static void addSecurityHeaders(Headers h) {
         h.set("X-Content-Type-Options", "nosniff");
         h.set("X-Frame-Options", "SAMEORIGIN");
         h.set("Referrer-Policy", "same-origin");
+    }
+
+    private static void sendPlain(HttpExchange ex, int status, String text) throws IOException {
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
+        ex.sendResponseHeaders(status, bytes.length);
+        try (OutputStream out = ex.getResponseBody()) {
+            out.write(bytes);
+        }
+    }
+
+    private static String readRawBody(HttpExchange ex, int maxBytes) throws IOException {
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        try (InputStream in = ex.getRequestBody()) {
+            byte[] chunk = new byte[4096];
+            int n;
+            while ((n = in.read(chunk)) >= 0) {
+                if (buf.size() + n > maxBytes) throw new IllegalArgumentException("请求体过大");
+                buf.write(chunk, 0, n);
+            }
+        }
+        return buf.toString(StandardCharsets.UTF_8);
+    }
+
+    private static Map<String, String> parseFormUrlEncoded(String raw) {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (raw == null || raw.isBlank()) return out;
+        for (String pair : raw.split("&")) {
+            if (pair.isEmpty()) continue;
+            int eq = pair.indexOf('=');
+            String k = eq >= 0 ? pair.substring(0, eq) : pair;
+            String v = eq >= 0 ? pair.substring(eq + 1) : "";
+            out.put(java.net.URLDecoder.decode(k, StandardCharsets.UTF_8),
+                    java.net.URLDecoder.decode(v, StandardCharsets.UTF_8));
+        }
+        return out;
     }
 
     private static void sendJson(HttpExchange ex, int status, String json) throws IOException {

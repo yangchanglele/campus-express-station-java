@@ -388,6 +388,12 @@ final class StationDialogs {
                     : p.isCleared() ? "站方滞留清架归档" : frame.who(p.pickerId());
             f.label(p.isReturned() || p.isCleared() ? "处置结果" : "实际取件人", pickerDisp);
             f.label(p.isReturned() || p.isCleared() ? "办结时间" : "出库时间", date(p.picked()));
+            if (p.isNormallyPicked() && (p.paidCents() > 0 || p.waivedCents() > 0)) {
+                f.label("收款渠道", Models.channelLabel(p.payChannel()));
+                if (p.waivedCents() > 0) {
+                    f.label("管理员减免", yuan(p.waivedCents()) + (p.waiveReason().isEmpty() ? "" : "（" + p.waiveReason() + "）"));
+                }
+            }
         }
         f.number(p.waiting() ? "预估费用" : "实收费用", yuan(frame.fee(p)));
 
@@ -745,16 +751,30 @@ final class StationDialogs {
         List<BundleItem> boxItems = new java.util.ArrayList<>();
         JLabel sumLbl = numLabel(yuan(bundle.totalPickableCents()), 18f, true, CRIMSON);
         JLabel cntLbl = text("已勾选 " + bundle.pickableCount() + " 件（共 " + bundle.items().size() + " 件在库）", 12.5f, true, INK);
+        JComboBox<Choice> chBox = counterChannelBox("CASH", true);
+        JTextField waiveYuan = field("0", "减免金额（元，选填，如 1.00）");
+        JTextField waiveReason = field("", "减免原因（减免金额 > 0 时必填，4–160 字）");
+
+        java.util.function.IntSupplier calcRawTotal = () -> {
+            int total = 0;
+            for (int i = 0; i < boxes.size(); i++) {
+                if (boxes.get(i).isSelected()) total += boxItems.get(i).feeCents();
+            }
+            return total;
+        };
+        java.util.function.IntSupplier calcWaiveCents = () -> {
+            if (!frame.admin()) return 0;
+            String s = waiveYuan.getText().strip();
+            if (s.isEmpty() || !s.matches("[0-9]{1,4}(\\.[0-9]{1,2})?")) return 0;
+            return new BigDecimal(s).movePointRight(2).intValueExact();
+        };
 
         Runnable recalc = () -> {
-            int total = 0, cnt = 0;
-            for (int i = 0; i < boxes.size(); i++) {
-                if (boxes.get(i).isSelected()) {
-                    cnt++;
-                    total += boxItems.get(i).feeCents();
-                }
-            }
-            sumLbl.setText(yuan(total));
+            int total = calcRawTotal.getAsInt(), cnt = 0;
+            for (JCheckBox b : boxes) if (b.isSelected()) cnt++;
+            int w = Math.min(total, calcWaiveCents.getAsInt());
+            int net = Math.max(0, total - w);
+            sumLbl.setText(yuan(net) + (w > 0 ? "（已减 " + yuan(w) + "）" : ""));
             cntLbl.setText("已勾选 " + cnt + " 件（共 " + bundle.items().size() + " 件在库）");
         };
 
@@ -778,9 +798,37 @@ final class StationDialogs {
         }
 
         JScrollPane sp = new JScrollPane(listBox);
-        sp.setPreferredSize(new Dimension(560, Math.min(260, Math.max(88, bundle.items().size() * 38 + 10))));
+        sp.setPreferredSize(new Dimension(560, Math.min(240, Math.max(88, bundle.items().size() * 38 + 10))));
         sp.setBorder(BorderFactory.createEmptyBorder());
         f.line(sp, 8, 6);
+
+        if (bundle.totalPickableCents() > 0) {
+            f.label("领件学生校园余额", yuan(bundle.picker().walletCents()));
+            f.addRow("收款渠道", chBox);
+            if (frame.admin()) {
+                f.addRow("管理员减免金额（元，选填）", waiveYuan);
+                f.addRow("减免原因（选填）", waiveReason);
+                DocumentListener wWatch = new DocumentListener() {
+                    public void insertUpdate(DocumentEvent e) { recalc.run(); }
+                    public void removeUpdate(DocumentEvent e) { recalc.run(); }
+                    public void changedUpdate(DocumentEvent e) { recalc.run(); }
+                };
+                waiveYuan.getDocument().addDocumentListener(wWatch);
+                f.rule(waiveYuan, () -> {
+                    String s = waiveYuan.getText().strip();
+                    if (s.isEmpty()) return null;
+                    if (!s.matches("[0-9]{1,4}(\\.[0-9]{1,2})?")) return "减免金额应为有效金额（最多两位小数）";
+                    int wc = new BigDecimal(s).movePointRight(2).intValueExact();
+                    return wc > calcRawTotal.getAsInt() ? "减免金额不能超过已勾选包裹的实时应收总额" : null;
+                });
+                f.rule(waiveReason, () -> {
+                    int wc = calcWaiveCents.getAsInt();
+                    if (wc <= 0) return null;
+                    String r = waiveReason.getText().strip();
+                    return (r.length() < 4 || r.length() > 160) ? "执行超期费减免须填写 4 至 160 字原因" : null;
+                });
+            }
+        }
 
         JPanel summary = new JPanel(new BorderLayout(8, 0));
         summary.setBackground(MARKER);
@@ -788,31 +836,35 @@ final class StationDialogs {
                 BorderFactory.createLineBorder(Color.BLACK, 1), gap(8, 12, 8, 12)));
         summary.add(cntLbl, BorderLayout.WEST);
         JPanel rightSum = panel(new FlowLayout(FlowLayout.TRAILING, 6, 0));
-        rightSum.add(text("合计应收：", 13f, true, INK));
+        rightSum.add(text("净应收：", 13f, true, INK));
         rightSum.add(sumLbl);
         summary.add(rightSum, BorderLayout.EAST);
         f.line(summary, 4, 4);
-        f.tip("核销将在单笔排他写事务内原子执行：任一包裹跨过 24 小时计费边界或状态冲突时整批回滚，杜绝错账。");
+        f.tip("核销将在单笔排他写事务内原子执行：支持校园余额实时扣款与多渠道登记，任一包裹冲突或余额不足时整批回滚。");
 
         if (!f.confirm("同人多件打包核销", "确认合单出库")) return;
         List<Long> chosen = new java.util.ArrayList<>();
-        int expectedTotal = 0;
+        int expectedRaw = 0;
         for (int i = 0; i < boxes.size(); i++) {
             if (boxes.get(i).isSelected()) {
                 chosen.add(boxItems.get(i).parcel().id());
-                expectedTotal += boxItems.get(i).feeCents();
+                expectedRaw += boxItems.get(i).feeCents();
             }
         }
         if (chosen.isEmpty()) {
             frame.warn("请至少勾选 1 件可领包裹。");
             return;
         }
-        final int finalTotal = expectedTotal;
+        final int finalWaive = Math.min(expectedRaw, calcWaiveCents.getAsInt());
+        final int finalNet = expectedRaw - finalWaive;
+        final String finalChannel = ((Choice) chBox.getSelectedItem()).key();
+        final String finalWaiveReason = waiveReason.getText().strip();
         frame.write(() -> {
-            BatchCheckoutResult r = frame.service.checkoutBatch(frame.actor, bundle.picker().id(), chosen, finalTotal);
+            BatchCheckoutResult r = frame.service.checkoutBatch(frame.actor, bundle.picker().id(), chosen, finalNet,
+                    finalChannel, finalWaive, finalWaiveReason);
             return "合单核销成功：取件人 " + bundle.picker().name() + "（" + r.pickerId() + "）共出库 "
                     + r.trackings().size() + " 件（本人 " + r.selfCount() + " / 代取 " + r.delegateCount()
-                    + "），合计实收 " + yuan(r.totalCents()) + "。";
+                    + "），合计实收 " + yuan(r.totalCents()) + (r.totalCents() > 0 ? "（" + Models.channelLabel(finalChannel) + "）" : "") + "。";
         });
     }
 
@@ -1530,9 +1582,24 @@ final class StationDialogs {
         }
         right.add(Box.createVerticalStrut(4));
         right.add(quickFill);
+        JComboBox<Choice> chBox = counterChannelBox("CASH", true);
+        JTextField waiveYuan = field("0", "减免金额（元，选填）");
+        JTextField waiveReason = field("", "减免原因（减免时必填 4 字以上）");
+
         right.add(Box.createVerticalStrut(10));
         right.add(labeledInput("6 位有效取件码", code));
-        right.add(Box.createVerticalStrut(14));
+        if (amount > 0) {
+            right.add(Box.createVerticalStrut(8));
+            JPanel chBlock = new JPanel(new BorderLayout(0, 4));
+            chBlock.setOpaque(false);
+            chBlock.setAlignmentX(Component.LEFT_ALIGNMENT);
+            chBlock.add(text("收款方式（余额扣取件人校园钱包）", 12.5f, true, INK), BorderLayout.NORTH);
+            chBox.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
+            chBlock.add(chBox, BorderLayout.CENTER);
+            chBlock.setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
+            right.add(chBlock);
+        }
+        right.add(Box.createVerticalStrut(10));
         JPanel tip = tipBox("请当面核对取件人学生证学号及应收费用。若为代取出库，系统将自动流转至“待拍照交付”阶段并生成 4 位当面交接码发给收件人。", 290);
         tip.setAlignmentX(Component.LEFT_ALIGNMENT);
         right.add(tip);
@@ -1541,11 +1608,30 @@ final class StationDialogs {
         JPanel split = new JPanel(new GridLayout(1, 2, 0, 0));
         split.setBackground(WHITE);
         split.setBorder(BorderFactory.createLineBorder(Color.BLACK, 1));
-        split.setPreferredSize(new Dimension(656, 336));
+        split.setPreferredSize(new Dimension(656, amount > 0 ? 378 : 336));
         split.add(left);
         split.add(right);
 
         f.line(split, 2, 2);
+        if (amount > 0 && frame.admin()) {
+            f.addRow("管理员超期费减免（元，选填）", waiveYuan);
+            f.addRow("减免原因（选填，减免时必填 4 字以上）", waiveReason);
+            f.rule(waiveYuan, () -> {
+                String s = waiveYuan.getText().strip();
+                if (s.isEmpty()) return null;
+                if (!s.matches("[0-9]{1,4}(\\.[0-9]{1,2})?")) return "减免金额格式不正确（最多两位小数）";
+                int wc = new BigDecimal(s).movePointRight(2).intValueExact();
+                return wc > amount ? "减免金额不能超过本次应收 " + yuan(amount) : null;
+            });
+            f.rule(waiveReason, () -> {
+                String s = waiveYuan.getText().strip();
+                int wc = (!s.isEmpty() && s.matches("[0-9]{1,4}(\\.[0-9]{1,2})?"))
+                        ? new BigDecimal(s).movePointRight(2).intValueExact() : 0;
+                if (wc <= 0) return null;
+                String r = waiveReason.getText().strip();
+                return (r.length() < 4 || r.length() > 160) ? "执行超期费减免须填写 4 至 160 字原因" : null;
+            });
+        }
         f.rule(picker, () -> {
             String id = picker.getText().strip();
             if (!p.canPickup(id)) return "请核对学生证，取件人须为收件人或有效代取人";
@@ -1558,9 +1644,23 @@ final class StationDialogs {
 
         if (!f.confirm("核验出库", amount > 0 ? "确认收款并出库" : "确认出库")) return;
         String actual = picker.getText(), token = code.getText();
+        int waiveCents = 0;
+        if (amount > 0 && frame.admin()) {
+            String s = waiveYuan.getText().strip();
+            if (!s.isEmpty() && s.matches("[0-9]{1,4}(\\.[0-9]{1,2})?")) {
+                waiveCents = new BigDecimal(s).movePointRight(2).intValueExact();
+            }
+        }
+        final int finalWaive = waiveCents;
+        final int finalExpected = amount - finalWaive;
+        final String finalChannel = ((Choice) chBox.getSelectedItem()).key();
+        final String finalWaiveReason = waiveReason.getText().strip();
         frame.write(() -> {
-            int collected = frame.service.checkout(frame.actor, p.tracking(), token, actual, amount);
-            return "运单 " + p.tracking() + " 已出库，实收 " + yuan(collected) + "。\n货位 " + p.slotId() + " 已释放。";
+            int collected = frame.service.checkout(frame.actor, p.tracking(), token, actual, finalExpected,
+                    finalChannel, finalWaive, finalWaiveReason);
+            String note = collected > 0 ? "（" + Models.channelLabel(finalChannel) + "）"
+                    : (finalWaive > 0 ? "（管理员减免 " + yuan(finalWaive) + "）" : "");
+            return "运单 " + p.tracking() + " 已出库，实收 " + yuan(collected) + note + "。\n货位 " + p.slotId() + " 已释放。";
         });
     }
 
@@ -2470,6 +2570,619 @@ final class StationDialogs {
         frame.write(() -> {
             CreditSummary after = frame.service.adjustStudentCredit(frame.actor, target.id(), d, r);
             return "已调整 " + target.name() + " 代取信用分，当前 " + after.score() + " 分（" + after.tier() + "）。";
+        });
+    }
+
+    // ==================== 学生在线寄件、校园钱包与支付宝官方沙箱弹窗（v6） ====================
+
+    private static JComboBox<Choice> counterChannelBox(String selected, boolean includeWallet) {
+        JComboBox<Choice> box = new JComboBox<>();
+        box.setFont(font(13.5f, true));
+        box.setForeground(INK);
+        box.setBackground(WHITE);
+        box.putClientProperty("FlatLaf.style", Map.of(
+                "arc", 0, "borderWidth", 1.25f, "borderColor", Color.BLACK, "focusedBorderColor", CRIMSON));
+        if (includeWallet) box.addItem(new Choice("WALLET", "校园余额（实时扣款）"));
+        box.addItem(new Choice("WECHAT_COUNTER", "柜台微信扫码"));
+        box.addItem(new Choice("ALIPAY_COUNTER", "柜台支付宝扫码"));
+        box.addItem(new Choice("CAMPUS_CARD", "校园一卡通"));
+        box.addItem(new Choice("CASH", "现金"));
+        for (int i = 0; i < box.getItemCount(); i++) {
+            if (box.getItemAt(i).key().equals(selected)) { box.setSelectedIndex(i); break; }
+        }
+        return box;
+    }
+
+    private static JComboBox<Choice> carrierBox(String selected) {
+        JComboBox<Choice> box = new JComboBox<>();
+        box.setFont(font(13.5f, true));
+        box.setForeground(INK);
+        box.setBackground(WHITE);
+        for (String c : new String[]{"顺丰速运", "中通快递", "圆通速递", "韵达快递", "申通快递", "京东快递", "邮政EMS"}) {
+            Choice item = new Choice(c, c);
+            box.addItem(item);
+            if (c.equals(selected)) box.setSelectedItem(item);
+        }
+        return box;
+    }
+
+    private static JComboBox<Choice> provinceBox(String selected) {
+        JComboBox<Choice> box = new JComboBox<>();
+        box.setFont(font(13.5f, true));
+        box.setForeground(INK);
+        box.setBackground(WHITE);
+        for (String p : new String[]{
+                "河南省", "北京市", "上海市", "江苏省", "浙江省", "广东省", "山东省", "湖北省",
+                "陕西省", "四川省", "湖南省", "河北省", "安徽省", "福建省", "重庆市", "天津市",
+                "新疆维吾尔自治区", "西藏自治区", "青海省", "海南省", "内蒙古自治区"}) {
+            Choice item = new Choice(p, p);
+            box.addItem(item);
+            if (p.equals(selected)) box.setSelectedItem(item);
+        }
+        return box;
+    }
+
+    /** 运费试算器（直接调用服务端 ShippingFeePolicy 多态计价）。 */
+    void estimateShipping() {
+        Form f = new Form(460);
+        JComboBox<Choice> prov = provinceBox("北京市");
+        JComboBox<Choice> carrier = carrierBox("中通快递");
+        JTextField grams = field("1500", "重量（克），如 1500 表示 1.5 kg");
+        JCheckBox insured = new JCheckBox("附加保价服务（+¥2.00）", false);
+        JLabel resultLbl = numLabel("¥16.00", 20f, true, CRIMSON);
+
+        Runnable calc = () -> {
+            String g = grams.getText().strip();
+            if (!g.matches("[0-9]{1,5}") || Integer.parseInt(g) <= 0) {
+                resultLbl.setText("请输入有效重量");
+                return;
+            }
+            int fee = frame.service.estimateShippingFee(
+                    ((Choice) prov.getSelectedItem()).key(),
+                    Integer.parseInt(g),
+                    ((Choice) carrier.getSelectedItem()).key(),
+                    insured.isSelected());
+            resultLbl.setText(yuan(fee));
+        };
+        prov.addActionListener(e -> calc.run());
+        carrier.addActionListener(e -> calc.run());
+        insured.addActionListener(e -> calc.run());
+        grams.getDocument().addDocumentListener(new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) { calc.run(); }
+            public void removeUpdate(DocumentEvent e) { calc.run(); }
+            public void changedUpdate(DocumentEvent e) { calc.run(); }
+        });
+        calc.run();
+
+        f.addRow("目的省份", prov);
+        f.addRow("承运快递", carrier);
+        f.addRow("物品重量（克）", grams);
+        f.addRow("保价选项", insured);
+        f.highlight("预估阶梯运费", resultLbl);
+        f.tip("计价规则：" + frame.service.describeShippingFee() + "。最终金额以到站开箱验视与实称重量为准。");
+        f.showInfo("出站寄件运费试算");
+    }
+
+    /** 学生在线提交寄件预约单（含实时运费估算）。 */
+    void createOutbound() {
+        Form f = new Form(510);
+        JTextField rName = field("", "收件人真实姓名");
+        JTextField rPhone = field("", "收件人手机/固话（7–20 位数字）");
+        JComboBox<Choice> prov = provinceBox("北京市");
+        JTextField addr = field("", "精确到市/区/街道与门牌号");
+        JTextField cat = field("图书/日用品", "如：教材图书 / 换季衣物 / 数码配件");
+        JComboBox<Choice> carrier = carrierBox("中通快递");
+        JTextField grams = field("1200", "预估重量（克，1–50000）");
+        JCheckBox insured = new JCheckBox("附加基础保价（+¥2.00）", false);
+        JTextField note = field("", "给柜台站员的寄递备注（选填，最多 160 字）");
+        JLabel estLbl = numLabel("¥16.00", 18f, true, CRIMSON);
+
+        Runnable calc = () -> {
+            String g = grams.getText().strip();
+            if (!g.matches("[0-9]{1,5}") || Integer.parseInt(g) <= 0 || Integer.parseInt(g) > 50_000) {
+                estLbl.setText("—");
+                return;
+            }
+            int fee = frame.service.estimateShippingFee(
+                    ((Choice) prov.getSelectedItem()).key(), Integer.parseInt(g),
+                    ((Choice) carrier.getSelectedItem()).key(), insured.isSelected());
+            estLbl.setText(yuan(fee));
+        };
+        prov.addActionListener(e -> calc.run());
+        carrier.addActionListener(e -> calc.run());
+        insured.addActionListener(e -> calc.run());
+        grams.getDocument().addDocumentListener(new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) { calc.run(); }
+            public void removeUpdate(DocumentEvent e) { calc.run(); }
+            public void changedUpdate(DocumentEvent e) { calc.run(); }
+        });
+        calc.run();
+
+        f.addRow("收件人姓名", rName);
+        f.addRow("收件人电话", rPhone);
+        f.addRow("目的省份", prov);
+        f.addRow("详细收件地址", addr);
+        f.addRow("物品类别", cat);
+        f.addRow("承运快递", carrier);
+        f.addRow("预估重量（克）", grams);
+        f.addRow("保价服务", insured);
+        f.addRow("寄件备注（选填）", note);
+        f.highlight("实时预估运费", estLbl);
+
+        f.rule(rName, () -> name(rName, 40, "收件人姓名"));
+        f.rule(rPhone, () -> rPhone.getText().strip().matches("[0-9-]{7,20}") ? null : "请填写 7 至 20 位收件人联系电话");
+        f.rule(addr, () -> name(addr, 180, "详细收件地址"));
+        f.rule(cat, () -> name(cat, 40, "物品类别"));
+        f.rule(grams, () -> {
+            String s = grams.getText().strip();
+            return s.matches("[0-9]{1,5}") && Integer.parseInt(s) >= 1 && Integer.parseInt(s) <= 50_000
+                    ? null : "预估重量须为 1 至 50000 克";
+        });
+        f.rule(note, () -> note.getText().strip().length() > 160 ? "寄件备注不能超过 160 字" : null);
+        f.tip("提交后请携带未封口物品至驿站柜台，由站员完成违禁品开箱验视与实称核价，随后可使用校园余额或支付宝沙箱支付并打印热敏二维码面单。");
+        if (!f.confirm("学生在线寄件下单", "提交寄件预约")) return;
+
+        String rn = rName.getText().strip(), rp = rPhone.getText().strip(),
+                pr = ((Choice) prov.getSelectedItem()).key(), ad = addr.getText().strip(),
+                ct = cat.getText().strip(), cr = ((Choice) carrier.getSelectedItem()).key(),
+                nt = note.getText().strip();
+        int wg = Integer.parseInt(grams.getText().strip());
+        boolean ins = insured.isSelected();
+        frame.write(() -> {
+            OutboundOrder o = frame.service.createOutboundOrder(frame.actor, rn, rp, pr, ad, ct, cr, wg, ins, nt);
+            return "寄件预约单 " + o.orderNo() + " 已创建（预估运费 " + yuan(o.feeCents()) + "），请带件到柜台验视称重。";
+        });
+    }
+
+    /** 站员/管理员柜台开箱验视与实称核价窗（强制勾选违禁品验视）。 */
+    void weighOutbound(OutboundOrder o) {
+        Form f = new Form(500);
+        f.label("寄件单号 / 寄件人", o.orderNo() + " · " + frame.who(o.studentId()));
+        f.label("收件人 / 目的地", o.recipientName() + "（" + o.recipientPhone() + "） · " + o.destProvince());
+        f.label("物品类别 / 预估重量", o.itemCategory() + " · " + o.estWeightGrams() + "g");
+        JComboBox<Choice> carrier = carrierBox(o.carrier());
+        JTextField grams = field(String.valueOf(o.actualWeightGrams() > 0 ? o.actualWeightGrams() : o.estWeightGrams()), "实称重量（克）");
+        JCheckBox insured = new JCheckBox("客户已选择附加保价（+¥2.00）", o.insured());
+        JCheckBox inspected = new JCheckBox("【必选】已完成开箱安全验视，确认无易燃易爆/管制违禁品", o.inspected());
+        JLabel feeLbl = numLabel(yuan(o.feeCents()), 18f, true, CRIMSON);
+
+        Runnable calc = () -> {
+            String g = grams.getText().strip();
+            if (!g.matches("[0-9]{1,5}") || Integer.parseInt(g) <= 0 || Integer.parseInt(g) > 50_000) {
+                feeLbl.setText("—"); return;
+            }
+            int fee = frame.service.estimateShippingFee(
+                    o.destProvince(), Integer.parseInt(g),
+                    ((Choice) carrier.getSelectedItem()).key(), insured.isSelected());
+            feeLbl.setText(yuan(fee));
+        };
+        carrier.addActionListener(e -> calc.run());
+        insured.addActionListener(e -> calc.run());
+        grams.getDocument().addDocumentListener(new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) { calc.run(); }
+            public void removeUpdate(DocumentEvent e) { calc.run(); }
+            public void changedUpdate(DocumentEvent e) { calc.run(); }
+        });
+        calc.run();
+
+        f.addRow("承运快递", carrier);
+        f.addRow("实称重量（克）", grams);
+        f.addRow("保价选项", insured);
+        f.addRow("安全验视", inspected);
+        f.highlight("核定精准运费", feeLbl);
+        f.rule(grams, () -> {
+            String s = grams.getText().strip();
+            return s.matches("[0-9]{1,5}") && Integer.parseInt(s) >= 1 && Integer.parseInt(s) <= 50_000
+                    ? null : "实称重量须为 1 至 50000 克";
+        });
+        f.rule(inspected, () -> inspected.isSelected() ? null : "必须勾选确认已完成违禁品开箱验视");
+        if (!f.confirm("开箱验视与实称核价", "确认核价")) return;
+        int w = Integer.parseInt(grams.getText().strip());
+        String cr = ((Choice) carrier.getSelectedItem()).key();
+        boolean ins = insured.isSelected();
+        boolean ok = inspected.isSelected();
+        frame.write(() -> {
+            OutboundOrder res = frame.service.weighOutboundOrder(frame.actor, o.id(), w, ok, cr, ins);
+            return "寄件单 " + res.orderNo() + " 验视称重完成（" + res.actualWeightGrams() + "g），核定运费 " + yuan(res.feeCents()) + "，已通知寄件学生支付。";
+        });
+    }
+
+    /** 支付寄件运费（支持校园余额实时扣款、支付宝沙箱扫码或柜台多渠道收款）。 */
+    void payOutbound(OutboundOrder o) {
+        Form f = new Form(480);
+        long bal = frame.walletCentsOf(o.studentId());
+        f.label("寄件单号 / 快递", o.orderNo() + " · " + o.carrier());
+        f.label("寄件人 / 校园余额", frame.who(o.studentId()) + " · " + yuan(bal));
+        f.label("实称重量 / 目的省", o.actualWeightGrams() + "g · " + o.destProvince());
+        f.number("核定应付运费", yuan(o.feeCents()));
+
+        JComboBox<Choice> chBox = new JComboBox<>();
+        chBox.setFont(font(13.5f, true));
+        chBox.setForeground(INK);
+        chBox.setBackground(WHITE);
+        chBox.addItem(new Choice("WALLET", "校园余额实时扣款（当前余额 " + yuan(bal) + "）"));
+        chBox.addItem(new Choice("ALIPAY_SANDBOX", frame.service.getAlipayConfig().isConfigured()
+                ? "支付宝官方沙箱扫码支付（实时验签出单）"
+                : "支付宝沙箱/扫码待审单（柜台核验确认）"));
+        if (!frame.student()) {
+            chBox.addItem(new Choice("WECHAT_COUNTER", "柜台微信扫码已收款"));
+            chBox.addItem(new Choice("ALIPAY_COUNTER", "柜台支付宝扫码已收款"));
+            chBox.addItem(new Choice("CAMPUS_CARD", "校园一卡通已扣款"));
+            chBox.addItem(new Choice("CASH", "现金已收款"));
+        }
+        f.addRow("选择支付方式", chBox);
+        f.tip("使用校园余额或柜台收款确认后将立即签发标准出站运单号（ZZUS...）并可打印离线二维码热敏面单；取消未揽收寄件自动原路退回钱包。");
+        if (!f.confirm("支付寄件运费", "确认支付")) return;
+
+        String ch = ((Choice) chBox.getSelectedItem()).key();
+        final java.util.concurrent.atomic.AtomicReference<PaymentOrder> pendingHolder = new java.util.concurrent.atomic.AtomicReference<>();
+        frame.writeThen(() -> {
+            PaymentOrder po = frame.service.payOutboundOrder(frame.actor, o.id(), ch);
+            if (po.isPending()) {
+                pendingHolder.set(po);
+                return "已生成寄件支付单 " + po.outTradeNo() + "（" + yuan(po.amountCents()) + "），关闭提示后将展示扫码付款二维码。";
+            }
+            return "寄件单 " + o.orderNo() + " 支付成功（" + po.channelLabel() + " · " + yuan(po.amountCents()) + "），出站运单号与离线面单已签发。";
+        }, () -> {
+            PaymentOrder po = pendingHolder.get();
+            if (po != null) showPaymentQr(po);
+        });
+    }
+
+    /** 站员/管理员交接快递员揽收出站（PAID -> SHIPPED）。 */
+    void dispatchOutbound(OutboundOrder o) {
+        Form f = new Form(460);
+        f.label("寄件单号 / 出站运单", o.orderNo() + " · " + o.trackingNo());
+        f.label("承运快递 / 目的省", o.carrier() + " · " + o.destProvince());
+        JTextField note = field(o.carrier() + "驻校揽收员张师傅已扫描揽收", "填写快递员姓名或揽收批次备注（2–160 字）");
+        f.addRow("揽收交接备注", note);
+        f.rule(note, () -> {
+            String s = note.getText().strip();
+            return (s.length() < 2 || s.length() > 160) ? "请填写 2 至 160 字的揽收交接备注" : null;
+        });
+        if (!f.confirm("交接快递员揽收出站", "确认已揽收")) return;
+        String n = note.getText().strip();
+        frame.write(() -> {
+            OutboundOrder res = frame.service.dispatchOutboundOrder(frame.actor, o.id(), n);
+            return "出站单 " + res.trackingNo() + " 已交接快递员揽收发出，已通知寄件学生。";
+        });
+    }
+
+    /** 取消未揽收寄件单（已付自动退回校园余额）。 */
+    void cancelOutbound(OutboundOrder o) {
+        Form f = new Form(460);
+        f.label("寄件单号 / 当前状态", o.orderNo() + " · " + o.statusLabel());
+        if (o.isPaid()) {
+            f.highlight("退款说明", value(
+                    ("WALLET".equals(o.payChannel()) || "ALIPAY_SANDBOX".equals(o.payChannel()))
+                            ? "取消后实付运费 " + yuan(o.feeCents()) + " 将原子退回寄件学生校园余额并写 REFUND 流水。"
+                            : "该单由 " + o.payChannelLabel() + " 线下收款，取消后请在柜台办理线下原渠道退款 " + yuan(o.feeCents()) + "。",
+                    f.width - 120));
+        }
+        JTextField reason = field("暂不寄递，申请取消", "取消原因（选填，最多 160 字）");
+        f.addRow("取消原因", reason);
+        f.rule(reason, () -> reason.getText().strip().length() > 160 ? "取消原因不能超过 160 字" : null);
+        if (!f.confirm("取消寄件单", "确认取消")) return;
+        String r = reason.getText().strip();
+        frame.write(() -> {
+            frame.service.cancelOutboundOrder(frame.actor, o.id(), r);
+            return "寄件单 " + o.orderNo() + " 已取消" + (o.isPaid() ? "并完成退款处理。" : "。");
+        });
+    }
+
+    /** 寄件单全链路详情窗。 */
+    void outboundDetail(OutboundOrder o) {
+        Form f = new Form(500);
+        f.label("寄件单号", o.orderNo());
+        f.label("出站运单号", o.trackingNo().isEmpty() ? "支付后签发" : o.trackingNo());
+        f.label("当前状态", o.statusLabel());
+        f.label("寄件学生", frame.who(o.studentId()));
+        f.label("承运快递", o.carrier() + (o.insured() ? "（含保价）" : ""));
+        f.label("收件人", o.recipientName() + " · " + o.recipientPhone());
+        f.label("目的地址", o.destProvince() + " " + o.destAddress());
+        f.label("物品类别", o.itemCategory());
+        f.label("预估 / 实称重量", o.estWeightGrams() + "g  /  " + (o.actualWeightGrams() > 0 ? o.actualWeightGrams() + "g" : "待称重"));
+        f.label("违禁品开箱验视", o.inspected() ? "已通过安全验视" : "待柜台验视");
+        f.number("核定运费", yuan(o.feeCents()));
+        f.label("支付方式", o.payChannelLabel());
+        if (!o.studentNote().isEmpty()) f.label("寄件备注", o.studentNote());
+        if (!o.courierNote().isEmpty()) f.label("揽收/取消备注", o.courierNote());
+        f.label("下单 / 核价", date(o.createdAt()) + "  /  " + date(o.weighedAt()));
+        f.label("支付 / 揽收", date(o.paidAt()) + "  /  " + date(o.shippedAt()));
+        f.showInfo("出站寄件单详情");
+    }
+
+    /** 离线热敏二维码电子面单预览、原生打印与离线 HTML 导出窗。 */
+    void outboundWaybill(OutboundOrder o) {
+        if (!o.isPaid() && !o.isShipped()) {
+            frame.warn("寄件单完成支付并生成运单号后方可打印面单。");
+            return;
+        }
+        Form f = new Form(520);
+        JPanel sheet = new JPanel(new BorderLayout(10, 8));
+        sheet.setBackground(WHITE);
+        sheet.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Color.BLACK, 2), gap(10, 12, 10, 12)));
+        JPanel top = new JPanel(new BorderLayout());
+        top.setOpaque(false);
+        top.setBorder(BorderFactory.createMatteBorder(0, 0, 2, 0, Color.BLACK));
+        top.add(text(o.carrier() + "  ·  校园驿站出站面单", 15f, true, INK), BorderLayout.WEST);
+        top.add(numLabel(o.trackingNo(), 15f, true, INK), BorderLayout.EAST);
+        sheet.add(top, BorderLayout.NORTH);
+
+        JPanel body = new JPanel();
+        body.setOpaque(false);
+        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+        body.add(text("目的省：" + o.destProvince() + "   ·   寄件单号：" + o.orderNo(), 13f, true, INK));
+        body.add(Box.createVerticalStrut(4));
+        body.add(text("收件人：" + o.recipientName() + "（" + o.recipientPhone() + "）", 13f, true, INK));
+        body.add(value("地址：" + o.destAddress(), 310));
+        body.add(Box.createVerticalStrut(4));
+        body.add(text("寄件人：" + frame.who(o.studentId()) + " · " + o.itemCategory()
+                + " · " + o.actualWeightGrams() + "g · 运费 " + yuan(o.feeCents()), 12f, false, INK));
+        body.add(text("已通过开箱违禁品验视 · 支付方式：" + o.payChannelLabel(), 12f, true, FOREST));
+        sheet.add(body, BorderLayout.CENTER);
+
+        String qrPayload = QrCode.outboundWaybillPayload(o.trackingNo(), o.orderNo());
+        BufferedImage qrImg = renderQrImage(qrPayload, 3, 2);
+        JLabel qrLbl = new JLabel(new ImageIcon(fitImage(qrImg, 112, 112)));
+        qrLbl.setBorder(BorderFactory.createLineBorder(Color.BLACK, 1));
+        sheet.add(qrLbl, BorderLayout.EAST);
+
+        f.line(sheet, 4, 6);
+        JPanel bar = panel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+        bar.add(button("原生打印面单", null, true, () -> {
+            java.awt.print.PrinterJob job = java.awt.print.PrinterJob.getPrinterJob();
+            job.setJobName("出站面单-" + o.trackingNo());
+            job.setPrintable((graphics, pf, idx) -> {
+                if (idx > 0) return java.awt.print.Printable.NO_SUCH_PAGE;
+                Graphics2D g2 = (Graphics2D) graphics;
+                g2.translate(pf.getImageableX(), pf.getImageableY());
+                sheet.printAll(g2);
+                return java.awt.print.Printable.PAGE_EXISTS;
+            });
+            if (job.printDialog()) {
+                try { job.print(); frame.info("出站电子面单已发送至打印队列。"); }
+                catch (Exception ex) { frame.warn("打印失败：" + ex.getMessage()); }
+            }
+        }));
+        bar.add(button("导出离线热敏 HTML…", "export", false, () -> {
+            JFileChooser chooser = new JFileChooser();
+            chooser.setSelectedFile(new File("waybill-" + o.trackingNo() + ".html"));
+            if (chooser.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+            File out = chooser.getSelectedFile();
+            frame.job("正在生成离线热敏面单 HTML…", () -> {
+                String html = frame.service.outboundWaybillHtml(frame.actor, o.id());
+                java.nio.file.Files.writeString(out.toPath(), html, java.nio.charset.StandardCharsets.UTF_8);
+                return out.getAbsolutePath();
+            }, path -> frame.info("离线热敏二维码面单已保存：\n" + path), frame::warn);
+        }));
+        f.line(bar, 2, 4);
+        f.tip("面单二维码负载：" + qrPayload + "，全程纯 JDK 离线生成，支持 100×150mm 热敏纸打印。");
+        f.showInfo("离线二维码出站面单");
+    }
+
+    /** 学生在线发起校园钱包充值单（优先支付宝官方沙箱当面付，未配密钥自动降级柜台审核二维码）。 */
+    void rechargeWallet() {
+        Form f = new Form(480);
+        f.label("当前可用余额", yuan(frame.walletCentsOf(frame.actor.id())));
+        JTextField amount = field("20.00", "输入充值金额（¥1.00 至 ¥2000.00）");
+        JPanel presets = panel(new FlowLayout(FlowLayout.LEADING, 6, 0));
+        for (String v : new String[]{"10.00", "20.00", "50.00", "100.00"}) {
+            presets.add(linkButton("¥" + v, true, () -> amount.setText(v)));
+        }
+        JComboBox<Choice> chBox = new JComboBox<>();
+        chBox.setFont(font(13.5f, true));
+        chBox.setForeground(INK);
+        chBox.setBackground(WHITE);
+        chBox.addItem(new Choice("ALIPAY_SANDBOX", frame.service.getAlipayConfig().isConfigured()
+                ? "支付宝官方沙箱扫码（真实 precreate + 查单/回调）"
+                : "支付宝沙箱/扫码充值单（未配密钥自动降级柜台审核）"));
+        chBox.addItem(new Choice("WECHAT_COUNTER", "柜台微信扫码充值（站员核验入账）"));
+        chBox.addItem(new Choice("ALIPAY_COUNTER", "柜台支付宝扫码充值（站员核验入账）"));
+        chBox.addItem(new Choice("CAMPUS_CARD", "校园一卡通柜台充值"));
+        chBox.addItem(new Choice("CASH", "柜台现金充值"));
+        JTextField note = field("", "充值备注（选填，最多 160 字）");
+
+        f.addRow("充值金额（元）", amount);
+        f.line(presets, 2, 2);
+        f.addRow("充值方式", chBox);
+        f.addRow("备注（选填）", note);
+        f.rule(amount, () -> {
+            String s = amount.getText().strip();
+            if (!s.matches("[0-9]{1,4}(\\.[0-9]{1,2})?")) return "请输入有效的充值金额（最多两位小数）";
+            int cents = new BigDecimal(s).movePointRight(2).intValueExact();
+            return (cents < 100 || cents > 200_000) ? "单次充值金额须在 ¥1.00 至 ¥2000.00 之间" : null;
+        });
+        f.tip("若管理员已配置支付宝官方沙箱密钥，提交后将实时请求 openapi-sandbox.dl.alipaydev.com 签发真实扫码二维码；未配置时自动生成站内凭证码供站员柜台核验入账。");
+        if (!f.confirm("校园余额在线充值", "生成付款码")) return;
+        int cents = new BigDecimal(amount.getText().strip()).movePointRight(2).intValueExact();
+        String ch = ((Choice) chBox.getSelectedItem()).key();
+        String nt = note.getText().strip();
+        final java.util.concurrent.atomic.AtomicReference<PaymentOrder> createdHolder = new java.util.concurrent.atomic.AtomicReference<>();
+        frame.writeThen(() -> {
+            PaymentOrder po = frame.service.createRechargeOrder(frame.actor, cents, ch, nt);
+            createdHolder.set(po);
+            return "充值订单 " + po.outTradeNo() + "（" + yuan(po.amountCents()) + "）已创建，关闭提示后展示付款二维码。";
+        }, () -> {
+            PaymentOrder po = createdHolder.get();
+            if (po != null) showPaymentQr(po);
+        });
+    }
+
+    /** 展示支付单离线二维码与支付宝沙箱主动查单入口。 */
+    void showPaymentQr(PaymentOrder po) {
+        Form f = new Form(490);
+        f.label("商户支付单号", po.outTradeNo());
+        f.label("业务类型 / 渠道", po.bizTypeLabel() + " · " + po.channelLabel());
+        f.number("待付金额", yuan(po.amountCents()));
+        if (!po.qrCode().isEmpty()) {
+            JPanel qrCard = new JPanel(new BorderLayout(12, 0));
+            qrCard.setBackground(WHITE);
+            qrCard.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(Color.BLACK, 1), gap(10, 12, 10, 12)));
+            BufferedImage qrImg = renderQrImage(po.qrCode(), 4, 2);
+            JLabel qrLbl = new JLabel(new ImageIcon(fitImage(qrImg, 156, 156)));
+            qrCard.add(qrLbl, BorderLayout.WEST);
+            JPanel info = new JPanel();
+            info.setOpaque(false);
+            info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
+            boolean isLiveAlipay = po.qrCode().startsWith("http");
+            info.add(text(isLiveAlipay ? "支付宝官方沙箱当面付二维码" : "驿站柜台核验付款凭证二维码", 13f, true, INK));
+            info.add(Box.createVerticalStrut(6));
+            info.add(value(isLiveAlipay
+                    ? "请使用「支付宝沙箱版」App 扫码付款；付款完成后点击下方「我已支付·主动查单」或等待异步回调自动入账。"
+                    : "当前为柜台核验模式：请向值班站员出示单号 " + po.outTradeNo() + " 并完成线下付款，站员在「钱包收银」点击核验收款即刻入账。", 250));
+            qrCard.add(info, BorderLayout.CENTER);
+            f.line(qrCard, 6, 6);
+        }
+        if (!po.note().isEmpty()) f.tip(po.note());
+        JPanel btns = panel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+        if (po.isPending() && "ALIPAY_SANDBOX".equals(po.channel())) {
+            btns.add(button("我已支付 · 主动查单", null, true, () -> pollPayment(po)));
+        }
+        btns.add(button("复制支付单号", null, false, () -> {
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
+                    new java.awt.datatransfer.StringSelection(po.outTradeNo()), null);
+            frame.info("已复制支付单号：" + po.outTradeNo());
+        }));
+        f.line(btns, 4, 2);
+        f.showInfo("扫码支付与核验凭证");
+    }
+
+    /** 站员/管理员柜台直接为学生充值校园余额。 */
+    void counterTopUp(User preselect) {
+        Form f = new Form(470);
+        JTextField sid = field(preselect == null ? "" : preselect.id(), "输入学生学号或姓名（如 20250001）");
+        JTextField amount = field("50.00", "充值金额（¥1.00 至 ¥2000.00）");
+        JComboBox<Choice> chBox = counterChannelBox("WECHAT_COUNTER", false);
+        JTextField note = field("柜台扫码收款充值", "充值备注（选填，最多 160 字）");
+
+        f.addRow("学生学号/姓名", sid);
+        f.addRow("充值金额（元）", amount);
+        f.addRow("柜台收款渠道", chBox);
+        f.addRow("备注（选填）", note);
+        f.rule(sid, () -> resolveStudentInput(sid.getText()) == null ? "请填写有效的活跃学生学号或唯一姓名" : null);
+        f.rule(amount, () -> {
+            String s = amount.getText().strip();
+            if (!s.matches("[0-9]{1,4}(\\.[0-9]{1,2})?")) return "请输入有效的充值金额";
+            int cents = new BigDecimal(s).movePointRight(2).intValueExact();
+            return (cents < 100 || cents > 200_000) ? "单次充值须在 ¥1.00 至 ¥2000.00 之间" : null;
+        });
+        f.tip("确认后将原子增加学生校园钱包余额、写入不可篡改 wallet_ledger 流水并发送站内到账通知。");
+        if (!f.confirm("柜台为学生钱包充值", "确认入账")) return;
+        User stu = resolveStudentInput(sid.getText());
+        int cents = new BigDecimal(amount.getText().strip()).movePointRight(2).intValueExact();
+        String ch = ((Choice) chBox.getSelectedItem()).key();
+        String nt = note.getText().strip();
+        frame.write(() -> {
+            WalletRecord wr = frame.service.counterTopUp(frame.actor, stu.id(), cents, ch, nt);
+            return "已为 " + stu.name() + "（" + stu.id() + "）充值 " + yuan(wr.deltaCents())
+                    + "，当前可用余额 " + yuan(wr.balanceAfter()) + "。";
+        });
+    }
+
+    /** 站员/管理员核验并确认待支付订单（充值单入账余额 / 寄件单转已支付出单号）。 */
+    void confirmPayment(PaymentOrder po) {
+        Form f = new Form(470);
+        f.label("支付单号 / 学生", po.outTradeNo() + " · " + frame.who(po.studentId()));
+        f.label("业务类型 / 摘要", po.bizTypeLabel() + " · " + po.subject());
+        f.number("待确认收款金额", yuan(po.amountCents()));
+        JComboBox<Choice> chBox = counterChannelBox("WECHAT_COUNTER", false);
+        JTextField note = field("柜台核验实收无误", "收款核验备注（选填，最多 160 字）");
+        f.addRow("实际收款渠道", chBox);
+        f.addRow("核验备注（选填）", note);
+        f.tip("幂等防重：每笔待支付单仅可确认入账一次；确认后充值单立即增加校园余额，寄件单立即签发出站运单号。");
+        if (!f.confirm("柜台核验收款确认", "确认已收款并入账")) return;
+        String ch = ((Choice) chBox.getSelectedItem()).key();
+        String nt = note.getText().strip();
+        frame.write(() -> {
+            PaymentOrder done = frame.service.confirmPaymentOrder(frame.actor, po.outTradeNo(), ch, nt);
+            return "支付单 " + done.outTradeNo() + "（" + yuan(done.amountCents()) + " · " + done.channelLabel() + "）已确认入账生效。";
+        });
+    }
+
+    void cancelPayment(PaymentOrder po) {
+        Form f = new Form(420);
+        f.label("支付单号", po.outTradeNo());
+        f.label("待付金额", yuan(po.amountCents()));
+        if (!f.confirm("取消待支付订单", "确认取消")) return;
+        frame.write(() -> {
+            frame.service.cancelPaymentOrder(frame.actor, po.outTradeNo());
+            return "支付单 " + po.outTradeNo() + " 已取消。";
+        });
+    }
+
+    void pollPayment(PaymentOrder po) {
+        frame.write(() -> {
+            PaymentOrder res = frame.service.pollAlipayOrder(frame.actor, po.outTradeNo());
+            return "支付宝沙箱查单确认成功！单号 " + res.outTradeNo() + "（" + yuan(res.amountCents()) + "）已入账生效。";
+        });
+    }
+
+    /** 查看个人或全站校园钱包资金变动流水。 */
+    void walletLedger(String studentId) {
+        Form f = new Form(640);
+        if (studentId != null && !studentId.isBlank()) {
+            f.highlight("当前校园钱包余额", value(yuan(frame.walletCentsOf(studentId)), 200));
+        }
+        var list = frame.data.walletLogs().stream()
+                .filter(r -> studentId == null || studentId.isBlank() || studentId.equals(r.studentId()))
+                .limit(20).toList();
+        if (list.isEmpty()) {
+            f.tip("尚无校园钱包资金变动流水。");
+        } else {
+            for (WalletRecord r : list) {
+                String delta = (r.deltaCents() >= 0 ? "+" : "-") + yuan(Math.abs(r.deltaCents()));
+                f.label(date(r.createdAt()) + (studentId == null ? " · " + r.studentId() : ""),
+                        delta + " → 余额 " + yuan(r.balanceAfter()) + " · " + r.bizTypeLabel()
+                        + "（" + r.channelLabel() + "）" + (r.note().isEmpty() ? "" : " · " + r.note()));
+            }
+        }
+        f.showInfo(studentId == null ? "全站校园钱包资金总账" : "我的校园钱包余额流水");
+    }
+
+    /** 管理员专属：支付宝官方沙箱（openapi-sandbox.dl.alipaydev.com）RSA2 网关配置窗。 */
+    void alipayConfig() {
+        AlipayConfig cur = frame.service.getAlipayConfig();
+        Form f = new Form(540);
+        f.label("当前通道状态", cur.maskedSummary());
+        JTextField gateway = field(cur.gatewayUrl(), AlipayConfig.DEFAULT_SANDBOX_GATEWAY);
+        JTextField appId = field(cur.appId(), "支付宝开放平台沙箱 AppID（如 90210001xxxxxxxx）");
+        JTextField notifyUrl = field(cur.notifyUrl(), "公网异步回调 URL（选填，如 https://你的域名/express/api/pay/alipay/notify）");
+        JTextArea privKey = new JTextArea(3, 36);
+        privKey.setLineWrap(true);
+        privKey.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        privKey.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Color.BLACK, 1), gap(4, 6, 4, 6)));
+        JTextArea pubKey = new JTextArea(3, 36);
+        pubKey.setLineWrap(true);
+        pubKey.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        pubKey.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Color.BLACK, 1), gap(4, 6, 4, 6)));
+        JScrollPane privSp = new JScrollPane(privKey); privSp.setPreferredSize(new Dimension(f.width, 64)); privSp.setBorder(null);
+        JScrollPane pubSp = new JScrollPane(pubKey); pubSp.setPreferredSize(new Dimension(f.width, 64)); pubSp.setBorder(null);
+        JCheckBox sandbox = new JCheckBox("沙箱测试环境（openapi-sandbox.dl.alipaydev.com）", cur.sandbox());
+        JCheckBox persist = new JCheckBox("同时保存到本机私有配置文件（~/.campus-express-alipay.properties，不入仓库）", false);
+
+        f.addRow("网关地址", gateway);
+        f.addRow("应用 AppID", appId);
+        f.addRow("异步回调地址（选填）", notifyUrl);
+        f.addRow(cur.appPrivateKey().isEmpty() ? "应用 RSA2 私钥 PKCS8（选填）" : "应用 RSA2 私钥（已配置，留空保持不变）", privSp);
+        f.addRow(cur.alipayPublicKey().isEmpty() ? "支付宝 RSA2 公钥 X509（选填）" : "支付宝 RSA2 公钥（已配置，留空保持不变）", pubSp);
+        f.addRow("运行模式", sandbox);
+        f.addRow("本地持久化", persist);
+        f.tip("免费个人接入步骤：登录支付宝开放平台控制台 → 研发服务 → 沙箱，复制 AppID、应用私钥（PKCS8）与支付宝公钥（RSA2）填入此处，即可用「支付宝沙箱版」App 真实扫码付款。私钥绝不落库、绝不提交仓库。");
+        if (!f.confirm("支付宝官方沙箱（RSA2）通道配置", "保存配置")) return;
+        AlipayConfig next = new AlipayConfig(
+                gateway.getText().strip(),
+                appId.getText().strip(),
+                privKey.getText().strip(),
+                pubKey.getText().strip(),
+                notifyUrl.getText().strip(),
+                sandbox.isSelected());
+        boolean saveLocal = persist.isSelected();
+        frame.write(() -> {
+            frame.service.updateAlipayConfig(frame.actor, next, saveLocal);
+            return "支付宝沙箱配置已更新：\n" + frame.service.getAlipayConfig().maskedSummary();
         });
     }
 }

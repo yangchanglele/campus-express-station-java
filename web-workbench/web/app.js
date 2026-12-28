@@ -7,6 +7,8 @@
     PARCEL: { key: 'PARCEL', label: '包裹台账', short: '台账', glyph: 'parcel' },
     DELEGATED: { key: 'DELEGATED', label: '代取任务', short: '代取', glyph: 'delegation' },
     POOL: { key: 'POOL', label: '代取广场', short: '广场', glyph: 'delegation' },
+    OUTBOUND: { key: 'OUTBOUND', label: '在线寄件', short: '寄件', glyph: 'parcel' },
+    WALLET: { key: 'WALLET', label: '钱包收银', short: '钱包', glyph: 'type' },
     OVERDUE: { key: 'OVERDUE', label: '超时预警', short: '预警', glyph: 'warning' },
     CHART: { key: 'CHART', label: '数据统计', short: '统计', glyph: 'chart' },
     NOTICE: { key: 'NOTICE', label: '站内通知', short: '通知', glyph: 'notice' },
@@ -61,6 +63,7 @@
 
   function railLabel(key) {
     if (isStudent() && key === 'PARCEL') return '我的';
+    if (key === 'WALLET' && !isStudent()) return '收银';
     if (key === 'STUDENT' && isAdmin()) return '账号';
     return PAGES[key]?.short || PAGES[key]?.label || key;
   }
@@ -284,8 +287,17 @@
   function pageTitle(key) {
     if (isStudent() && key === 'PARCEL') return '我的包裹';
     if (isStudent() && key === 'NOTICE') return '我的通知';
+    if (key === 'OUTBOUND') return isStudent() ? '在线寄件' : '寄件出站';
+    if (key === 'WALLET') return isStudent() ? '校园钱包' : '钱包收银';
     if (key === 'STUDENT') return isAdmin() ? '账号管理' : '学生名录';
     return PAGES[key].label;
+  }
+
+  function walletCentsOf(userId) {
+    const u = (state.snapshot?.users || []).find((x) => x.id === userId);
+    if (u && typeof u.walletCents === 'number') return u.walletCents;
+    if (state.snapshot?.actor?.id === userId) return Number(state.snapshot.actor.walletCents || 0);
+    return 0;
   }
 
   function resolveActiveStudent(raw) {
@@ -308,8 +320,8 @@
 
   function availablePages() {
     return isStudent()
-      ? ['PARCEL', 'DELEGATED', 'POOL', 'NOTICE']
-      : ['PARCEL', 'OVERDUE', 'POOL', 'CHART', 'NOTICE', 'LOG', 'STUDENT', 'SLOT', 'TYPE'];
+      ? ['PARCEL', 'DELEGATED', 'POOL', 'OUTBOUND', 'WALLET', 'NOTICE']
+      : ['PARCEL', 'OVERDUE', 'OUTBOUND', 'WALLET', 'POOL', 'CHART', 'NOTICE', 'LOG', 'STUDENT', 'SLOT', 'TYPE'];
   }
 
   function indexSnapshot(snap) {
@@ -854,6 +866,12 @@
     }
     const openCaseCount = state.openCases.size;
     const openPoolCount = (snap.poolOrders || []).filter((po) => po.open).length;
+    const pendingOutbound = (snap.outbounds || []).filter((o) => (
+      student ? (o.status === 'CREATED' || o.status === 'WEIGHED')
+        : (o.status === 'CREATED' || o.status === 'WEIGHED' || o.status === 'PAID')
+    )).length;
+    const pendingPayment = (snap.payments || []).filter((po) => po.pending).length;
+    const myWalletCents = student ? walletCentsOf(actor.id) : 0;
     const zoneMap = new Map();
     for (const s of snap.slots) {
       if (!s.active) continue;
@@ -863,7 +881,19 @@
       zoneMap.set(s.zone, cur);
     }
     const zones = Array.from(zoneMap.values()).sort((a, b) => a.zone.localeCompare(b.zone, 'zh-CN'));
-    return { today, pending, late, warning, myOwn, myDel, handoverTodo, delegateTodo, disputed, openCaseCount, openPoolCount, zones };
+    return {
+      today, pending, late, warning, myOwn, myDel, handoverTodo, delegateTodo, disputed,
+      openCaseCount, openPoolCount, pendingOutbound, pendingPayment, myWalletCents, zones,
+    };
+  }
+
+  function pageBadgeCount(key, counts) {
+    if (key === 'OVERDUE') return counts.warning;
+    if (key === 'DELEGATED') return counts.delegateTodo;
+    if (key === 'POOL') return counts.openPoolCount;
+    if (key === 'OUTBOUND') return counts.pendingOutbound;
+    if (key === 'WALLET') return counts.pendingPayment;
+    return 0;
   }
 
   function buildDrawerContent(counts) {
@@ -873,9 +903,7 @@
     const list = el('div', { className: 'drawer-list', role: 'navigation', 'aria-label': '页面导航' });
     for (const key of pages) {
       const active = state.page === key;
-      const badgeNum = key === 'OVERDUE' ? counts.warning
-        : key === 'DELEGATED' ? counts.delegateTodo
-        : key === 'POOL' ? counts.openPoolCount : 0;
+      const badgeNum = pageBadgeCount(key, counts);
       const suffix = badgeNum > 0 ? `(${badgeNum})` : '';
       list.appendChild(el('button', {
         type: 'button',
@@ -960,11 +988,10 @@
     }, icon('menu', 15, '#000000'), '导航');
 
     // Slim 72px vertical navigation rail
-    const railItems = availablePages().map((key) => {
+    const navPages = availablePages();
+    const railItems = navPages.map((key) => {
       const active = state.page === key;
-      const badgeNum = key === 'OVERDUE' ? counts.warning
-        : key === 'DELEGATED' ? counts.delegateTodo
-        : key === 'POOL' ? counts.openPoolCount : 0;
+      const badgeNum = pageBadgeCount(key, counts);
       const badge = badgeNum > 0 ? `(${badgeNum})` : '';
       return el('button', {
         type: 'button',
@@ -993,7 +1020,7 @@
             el('img', { src: 'assets/csai-emblem.png?v=9', alt: '计算机与人工智能学院院徽' })
           )
         ),
-        el('nav', { className: 'rail-nav-list' }, ...railItems)
+        el('nav', { className: 'rail-nav-list' + (navPages.length > 9 ? ' is-dense' : '') }, ...railItems)
       ),
       el('div', { className: 'rail-motto-wrap', title: '院训：计往开来 智行合一' },
         el('img', { className: 'rail-motto-img', src: 'assets/csai-motto-vertical-white.png?v=9', alt: '计往开来 智行合一' })
@@ -1032,12 +1059,20 @@
           el('span', { text: '|' }),
           el('span', null, '待交接/确认 ', el('span', { className: 'kpi-num' + (counts.handoverTodo > 0 ? ' is-alert' : ''), text: String(counts.handoverTodo) })),
           el('span', { text: '|' }),
-          el('span', null, '代取信用 ', el('span', {
+          el('span', null, '信用 ', el('span', {
             className: 'kpi-num' + (myCredit.canClaimPool ? '' : ' is-alert'),
             style: { cursor: 'pointer', textDecoration: 'underline' },
             title: '点击查看代取信用画像与明细流水',
             text: `${myCredit.score}分`,
             onClick: () => openCreditDialog(actor.id),
+          })),
+          el('span', { text: '|' }),
+          el('span', null, '余额 ', el('span', {
+            className: 'kpi-num',
+            style: { cursor: 'pointer', textDecoration: 'underline', color: counts.myWalletCents > 0 ? '#15803D' : '#9B1C1C' },
+            title: '点击进入校园钱包充值与流水明细',
+            text: yuan(counts.myWalletCents),
+            onClick: () => { state.page = 'WALLET'; renderShell(); },
           })),
         ]
       : [
@@ -1046,6 +1081,14 @@
           el('span', null, '在库 ', el('span', { className: 'kpi-num', text: String(counts.pending) })),
           el('span', { text: '|' }),
           el('span', null, '已超时 ', el('span', { className: 'kpi-num' + (counts.late > 0 ? ' is-alert' : ''), text: String(counts.late) })),
+          ...(counts.pendingOutbound > 0 ? [
+            el('span', { text: '|' }),
+            el('span', null, '待办寄件 ', el('span', { className: 'kpi-num', style: { cursor: 'pointer', textDecoration: 'underline' }, text: String(counts.pendingOutbound), onClick: () => { state.page = 'OUTBOUND'; renderShell(); } })),
+          ] : []),
+          ...(counts.pendingPayment > 0 ? [
+            el('span', { text: '|' }),
+            el('span', { style: { color: '#9B1C1C' } }, '待审收银 ', el('span', { className: 'kpi-num is-alert', style: { cursor: 'pointer', textDecoration: 'underline' }, text: String(counts.pendingPayment), onClick: () => { state.page = 'WALLET'; renderShell(); } })),
+          ] : []),
           ...(counts.disputed > 0 ? [
             el('span', { text: '|' }),
             el('span', { style: { color: '#9B1C1C' } }, '交接异常 ', el('span', { className: 'kpi-num is-alert', text: String(counts.disputed) })),
@@ -1074,6 +1117,12 @@
         break;
       case 'POOL':
         renderPoolPage(content);
+        break;
+      case 'OUTBOUND':
+        renderOutboundPage(content);
+        break;
+      case 'WALLET':
+        renderWalletPage(content);
         break;
       case 'CHART':
         renderAnalyticsPage(content);
@@ -1243,13 +1292,13 @@
   }
 
   function renderStatusCell(raw) {
-    if (raw === '已超时' || raw === '已停用') {
+    if (raw === '已超时' || raw === '已停用' || raw === '已取消') {
       return el('span', { className: 'status-seal is-red', text: raw });
     }
-    if (raw === '即将超时' || raw === '已委托') {
+    if (raw === '即将超时' || raw === '已委托' || raw === '已核价·待支付' || raw === '待支付/待确认' || raw === '待验视称重') {
       return el('span', { className: 'status-seal is-amber', text: raw });
     }
-    if (raw === '待取件' || raw === '使用中' || raw === '已启用') {
+    if (raw === '待取件' || raw === '使用中' || raw === '已启用' || raw === '已支付·待揽收' || raw === '已支付入账' || raw === '快递员已揽收') {
       return el('span', { className: 'status-seal is-ok', text: raw });
     }
     return el('span', { className: 'status-text-plain', text: raw });
@@ -1908,7 +1957,9 @@
         });
       const detail = (u) => showInfoDialog('账号详情', [
         '账号/学号', u.id, '姓名', u.name, '角色', u.role === 'STAFF' ? '站员' : '学生',
-        '手机', u.phone || '—', '提醒邮箱', u.email || '—', '状态', u.active ? '已启用' : '已停用',
+        '手机', u.phone || '—', '提醒邮箱', u.email || '—',
+        '校园余额', u.role === 'STUDENT' ? yuan(u.walletCents || 0) : '—',
+        '状态', u.active ? '已启用' : '已停用',
       ]);
       const edit = (u) => (u.role === 'STAFF' ? openStaffDialog(u) : openStudentDialog(u));
       const actions = [
@@ -1920,6 +1971,14 @@
           run: (u) => {
             if (u.role !== 'STUDENT') { showMessage('操作提示', '仅支持对学生账号调整代取信用分。'); return; }
             openAdjustCreditDialog(u);
+          },
+        },
+        {
+          label: '柜台充值',
+          requiresRecord: true,
+          run: (u) => {
+            if (u.role !== 'STUDENT') { showMessage('操作提示', '仅支持为学生账号充值校园余额。'); return; }
+            openCounterTopUpDialog(u);
           },
         },
         { label: '新增学生', glyph: 'plus', primary: true, requiresRecord: false, run: () => openStudentDialog(null) },
@@ -2659,6 +2718,12 @@
         detailRow(p.returned || p.cleared ? '处置结果' : '实际取件人', dispTxt),
         detailRow(p.returned || p.cleared ? '办结时间' : '出库时间', fullDate(p.picked))
       );
+      if (!p.returned && !p.cleared && (p.paidCents > 0 || p.waivedCents > 0)) {
+        nodes.push(detailRow('收款渠道', p.payChannelLabel || p.payChannel || '现金'));
+        if (p.waivedCents > 0) {
+          nodes.push(detailRow('管理员减免', `${yuan(p.waivedCents)}${p.waiveReason ? `（${p.waiveReason}）` : ''}`));
+        }
+      }
     }
     nodes.push(highlightRow(p.waiting ? '预估费用' : '实收费用', yuan(p.feeCents)));
     if (pc) {
@@ -2903,15 +2968,28 @@
     const countSpan = el('span');
     const amtSpan = el('span', { className: 'batch-summary-amt' });
     const checkboxes = [];
+    const chSel = buildCounterChannelSelect('batchPayChannel', 'CASH', true, bundle.picker.walletCents || 0);
+    const waiveIn = el('input', { id: 'batchWaiveYuan', type: 'text', className: 'text-input', value: '', placeholder: '减免金额（元，如 1.00，留空为不减免）' });
+    const waiveReasonIn = el('input', { id: 'batchWaiveReason', type: 'text', className: 'text-input', placeholder: '减免原因（填写减免金额时必填 4 字以上）' });
+
+    const parseWaiveCents = () => {
+      if (!isAdmin()) return 0;
+      const s = waiveIn.value.trim();
+      if (!s || !/^[0-9]{1,4}(\.[0-9]{1,2})?$/.test(s)) return 0;
+      return Math.round(parseFloat(s) * 100);
+    };
 
     const updateTotals = () => {
       let cnt = 0, total = 0;
       for (const entry of checkboxes) {
         if (entry.cb.checked) { cnt++; total += entry.item.feeCents; }
       }
+      const w = Math.min(total, parseWaiveCents());
+      const net = Math.max(0, total - w);
       countSpan.textContent = `已选 ${cnt} 件（可领 ${bundle.pickableCount} / 共 ${bundle.items.length} 件在库）`;
-      amtSpan.textContent = yuan(total);
+      amtSpan.textContent = w > 0 ? `${yuan(net)}（已减 ${yuan(w)}）` : yuan(net);
     };
+    waiveIn.addEventListener('input', updateTotals);
 
     for (const item of bundle.items) {
       const cb = el('input', { type: 'checkbox', checked: item.pickable, disabled: !item.pickable });
@@ -2940,7 +3018,33 @@
 
     const summaryBar = el('div', { className: 'batch-summary-bar' },
       countSpan,
-      el('span', null, '合计应收：', amtSpan)
+      el('span', null, '净应收：', amtSpan)
+    );
+
+    const bodyNodes = [
+      detailRow('核验来源', bundle.matchSource),
+      detailRow('实际领件学生', `${bundle.picker.name}（${bundle.picker.id}） · 余额 ${yuan(bundle.picker.walletCents || 0)}`),
+      detailRow('核算基准时刻', fullDate(bundle.asOf)),
+      listWrap,
+    ];
+    if (bundle.totalPickableCents > 0) {
+      bodyNodes.push(formField({ label: '超期费收款渠道', input: chSel }));
+      if (isAdmin()) {
+        bodyNodes.push(el('div', { className: 'waive-box' },
+          el('div', { style: { fontSize: '12.5px', fontWeight: '700' }, text: '管理员专属 · 超期保管费减免（选填）' }),
+          el('div', { className: 'form-grid-2' },
+            formField({ label: '减免金额（元）', input: waiveIn }),
+            formField({ label: '减免原因（4–160 字）', input: waiveReasonIn })
+          )
+        ));
+      }
+    }
+    bodyNodes.push(
+      summaryBar,
+      el('div', {
+        className: 'form-tip',
+        text: '确认后在单笔排他写锁事务内原子核销全部已勾选包裹；支持校园余额实时扣款与多渠道收款，任一包裹冲突或余额不足整批自动回滚。',
+      })
     );
 
     openModal({
@@ -2949,31 +3053,35 @@
       cancelText: '取消',
       wide: true,
       primaryAccent: true,
-      bodyNodes: [
-        detailRow('核验来源', bundle.matchSource),
-        detailRow('实际领件学生', `${bundle.picker.name}（${bundle.picker.id}）`),
-        detailRow('核算基准时刻', fullDate(bundle.asOf)),
-        listWrap,
-        summaryBar,
-        el('div', {
-          className: 'form-tip',
-          text: '确认后在单笔排他写锁事务内原子核销全部已勾选包裹；若期间任意包裹跨过计费边界或状态变动，整批自动回滚并提示刷新。',
-        }),
-      ],
+      bodyNodes,
       onSubmit({ setError, close }) {
         const parcelIds = [];
-        let expectedTotalCents = 0;
+        let rawTotalCents = 0;
         for (const entry of checkboxes) {
           if (entry.cb.checked) {
             parcelIds.push(entry.item.parcelId);
-            expectedTotalCents += entry.item.feeCents;
+            rawTotalCents += entry.item.feeCents;
           }
         }
         if (parcelIds.length === 0) { setError('请至少勾选 1 件可领包裹'); return false; }
+        let waiveCents = 0;
+        const waiveReason = waiveReasonIn.value.trim();
+        if (isAdmin() && waiveIn.value.trim()) {
+          if (!/^[0-9]{1,4}(\.[0-9]{1,2})?$/.test(waiveIn.value.trim())) {
+            setError('减免金额格式不正确（最多两位小数）', waiveIn); return false;
+          }
+          waiveCents = Math.round(parseFloat(waiveIn.value.trim()) * 100);
+          if (waiveCents > rawTotalCents) { setError('减免金额不能超过已勾选包裹的应收总额', waiveIn); return false; }
+          if (waiveCents > 0 && (waiveReason.length < 4 || waiveReason.length > 160)) {
+            setError('执行超期费减免须填写 4 至 160 字原因', waiveReasonIn); return false;
+          }
+        }
+        const expectedTotalCents = rawTotalCents - waiveCents;
+        const payChannel = chSel.value;
         close();
         runMutation(`正在原子合单核销 ${parcelIds.length} 件包裹…`, () => api('api/parcels/checkout-batch', {
           method: 'POST',
-          body: { pickerId: bundle.picker.id, parcelIds, expectedTotalCents },
+          body: { pickerId: bundle.picker.id, parcelIds, expectedTotalCents, payChannel, waiveCents, waiveReason },
         }));
         return false;
       },
@@ -2996,6 +3104,20 @@
     const pickerIn = el('input', { id: 'chkPicker', type: 'text', className: 'text-input', placeholder: '核验学生证上的学号' });
     const codeIn = el('input', { id: 'chkCode', type: 'text', className: 'text-input', value: prefillCode || '', placeholder: '输入 6 位数字取件码', inputmode: 'numeric', maxlength: '6' });
     const amount = p.feeCents;
+    const ownerBal = walletCentsOf(p.studentId);
+    const chSel = buildCounterChannelSelect('chkPayChannel', 'CASH', true, ownerBal);
+    const waiveIn = el('input', { id: 'chkWaiveYuan', type: 'text', className: 'text-input', placeholder: '减免金额（元，如 1.00，选填）' });
+    const waiveReasonIn = el('input', { id: 'chkWaiveReason', type: 'text', className: 'text-input', placeholder: '减免原因（填写减免金额时必填 4 字以上）' });
+    const amtRow = highlightRow('本次应收金额', yuan(amount));
+    const amtValEl = amtRow.querySelector('.highlight-row-val');
+
+    const updateNetHint = () => {
+      if (!isAdmin() || amount <= 0 || !amtValEl) return;
+      const s = waiveIn.value.trim();
+      const wc = (/^[0-9]{1,4}(\.[0-9]{1,2})?$/.test(s)) ? Math.min(amount, Math.round(parseFloat(s) * 100)) : 0;
+      amtValEl.textContent = wc > 0 ? `${yuan(amount - wc)}（已减 ${yuan(wc)}）` : yuan(amount);
+    };
+    waiveIn.addEventListener('input', updateNetHint);
 
     const quickFillRow = el('div', { className: 'quick-fill-row' },
       el('button', {
@@ -3017,11 +3139,11 @@
       el('div', { className: 'modal3-col-tag', text: '包裹核对信息' }),
       detailRow('运单号', p.tracking),
       detailRow('货位 / 类型', `${p.slotId} · ${kindOf(p.kindId)}`),
-      detailRow('收件人', whoOf(p.studentId)),
+      detailRow('收件人', `${whoOf(p.studentId)}（余额 ${yuan(ownerBal)}）`),
       detailRow('代取授权', delStateText),
       detailRow('免费截止', fullDate(p.deadline)),
       detailRow('收费标准', `免费 ${p.freeHours} 小时 · 超期 ${yuan(p.dailyCents)}/天`),
-      highlightRow('本次应收金额', yuan(amount))
+      amtRow
     );
 
     const rightInput = el('div', { className: 'modal3-right' },
@@ -3029,11 +3151,23 @@
       formField({ label: '实际取件人学号', input: pickerIn, required: true }),
       quickFillRow,
       formField({ label: '6 位有效取件码', input: codeIn, required: true }),
+      amount > 0 ? formField({ label: '收款渠道（校园余额按取件人扣款）', input: chSel }) : null,
       el('div', {
         className: 'form-tip',
         text: '请当面核对取件人学生证学号及应收费用。若为代取出库，系统将自动进入“待拍照交付”环节并生成 4 位当面交接码发给收件人。',
       })
     );
+
+    const bodyNodes = [el('div', { className: 'modal3-split' }, leftVoucher, rightInput)];
+    if (amount > 0 && isAdmin()) {
+      bodyNodes.push(el('div', { className: 'waive-box' },
+        el('div', { style: { fontSize: '12.5px', fontWeight: '700' }, text: '管理员专属 · 超期保管费减免（选填）' }),
+        el('div', { className: 'form-grid-2' },
+          formField({ label: '减免金额（元）', input: waiveIn }),
+          formField({ label: '减免原因（4–160 字）', input: waiveReasonIn })
+        )
+      ));
+    }
 
     openModal({
       title: '核验出库',
@@ -3041,7 +3175,7 @@
       cancelText: '取消',
       wide: true,
       primaryAccent: true,
-      bodyNodes: [el('div', { className: 'modal3-split' }, leftVoucher, rightInput)],
+      bodyNodes,
       onSubmit({ setError, close }) {
         const pickerId = pickerIn.value.trim();
         const code = codeIn.value.trim();
@@ -3056,10 +3190,24 @@
         if (!/^[0-9]{6}$/.test(code)) {
           setError('请填写 6 位数字取件码', codeIn); return false;
         }
+        let waiveCents = 0;
+        const waiveReason = waiveReasonIn.value.trim();
+        if (amount > 0 && isAdmin() && waiveIn.value.trim()) {
+          if (!/^[0-9]{1,4}(\.[0-9]{1,2})?$/.test(waiveIn.value.trim())) {
+            setError('减免金额格式不正确（最多两位小数）', waiveIn); return false;
+          }
+          waiveCents = Math.round(parseFloat(waiveIn.value.trim()) * 100);
+          if (waiveCents > amount) { setError(`减免金额不能超过本次应收 ${yuan(amount)}`, waiveIn); return false; }
+          if (waiveCents > 0 && (waiveReason.length < 4 || waiveReason.length > 160)) {
+            setError('执行超期费减免须填写 4 至 160 字原因', waiveReasonIn); return false;
+          }
+        }
+        const expectedCents = amount - waiveCents;
+        const payChannel = chSel.value;
         close();
         runMutation('正在提交…', () => api('api/parcels/checkout', {
           method: 'POST',
-          body: { tracking: p.tracking, code, pickerId, expectedCents: amount },
+          body: { tracking: p.tracking, code, pickerId, expectedCents, payChannel, waiveCents, waiveReason },
         }));
         return false;
       },
@@ -4985,6 +5133,975 @@
         runMutation('正在调整学生信用分…', () => api('api/credits/adjust', {
           method: 'POST',
           body: { studentId: u.id, delta, reason },
+        }));
+        return false;
+      },
+    });
+  }
+
+  // ==================== v6 Pages & Modals: Outbound Shipping, Campus Wallet & Alipay Sandbox ====================
+  const PROVINCES = [
+    '河南省', '北京市', '上海市', '江苏省', '浙江省', '广东省', '山东省', '湖北省',
+    '陕西省', '四川省', '湖南省', '河北省', '安徽省', '福建省', '重庆市', '天津市',
+    '新疆维吾尔自治区', '西藏自治区', '青海省', '海南省', '内蒙古自治区',
+  ];
+  const CARRIERS = ['顺丰速运', '中通快递', '圆通速递', '韵达快递', '申通快递', '京东快递', '邮政EMS'];
+
+  function buildCounterChannelSelect(id, selected = 'CASH', includeWallet = true, walletCents = null) {
+    const opts = [];
+    if (includeWallet) {
+      const balTip = walletCents == null ? '' : `（当前余额 ${yuan(walletCents)}）`;
+      opts.push({ value: 'WALLET', text: `校园余额实时扣款${balTip}` });
+    }
+    opts.push(
+      { value: 'WECHAT_COUNTER', text: '柜台微信扫码' },
+      { value: 'ALIPAY_COUNTER', text: '柜台支付宝扫码' },
+      { value: 'CAMPUS_CARD', text: '校园一卡通' },
+      { value: 'CASH', text: '现金' }
+    );
+    return el('select', { id, className: 'select-input' },
+      opts.map((o) => el('option', { value: o.value, text: o.text, selected: o.value === selected }))
+    );
+  }
+
+  function buildSelectOptions(id, values, selected) {
+    return el('select', { id, className: 'select-input' },
+      values.map((v) => el('option', { value: v, text: v, selected: v === selected }))
+    );
+  }
+
+  function renderOutboundPage(container) {
+    const snap = state.snapshot;
+    const student = isStudent();
+    const list = snap.outbounds || [];
+    const rule = snap.shippingRule || '省内首重 ¥8+¥2/kg · 跨省首重 ¥12+¥4/kg · 偏远首重 ¥18+¥6/kg · 顺丰 +¥6 / EMS +¥2 · 可选保价 +¥2';
+
+    const banner = el('div', { className: 'pool-privacy-banner' },
+      el('span', { text: student
+        ? `在线寄件流程：在线预约下单 → 带件至驿站开箱验视称重 → 校园余额 / 支付宝沙箱扫码支付 → 签发运单号与离线二维码面单 → 快递员揽收`
+        : `出站寄件台账：待验视 ${list.filter((o) => o.status === 'CREATED').length} 单 · 待支付 ${list.filter((o) => o.status === 'WEIGHED').length} 单 · 待揽收 ${list.filter((o) => o.status === 'PAID').length} 单` }),
+      el('span', { className: 'cell-num', text: student ? `当前余额 ${yuan(walletCentsOf(snap.actor.id))}` : `总计 ${list.length} 单` })
+    );
+    container.appendChild(banner);
+
+    const columns = [
+      '寄件单号',
+      student ? '出站运单号' : '寄件学生',
+      '快递',
+      '收件人 / 目的省',
+      '物品 / 重量',
+      '核定运费',
+      '支付渠道',
+      '状态',
+    ];
+    const rows = list.map((o) => {
+      const wt = o.actualWeightGrams > 0
+        ? `${(o.actualWeightGrams / 1000).toFixed(2)}kg(实称)`
+        : `${(o.estWeightGrams / 1000).toFixed(2)}kg(预估)`;
+      const cells = [
+        o.orderNo,
+        student ? (o.trackingNo || '支付后签发') : nameOf(o.studentId),
+        o.carrier,
+        `${o.recipientName} · ${o.destProvince}`,
+        `${o.itemCategory} · ${wt}`,
+        yuan(o.feeCents),
+        o.payChannelLabel || '—',
+        o.statusLabel,
+      ];
+      const searchText = [
+        ...cells, o.trackingNo, whoOf(o.studentId), o.recipientPhone, o.destAddress, o.studentNote, o.courierNote,
+      ].join(' ').toLowerCase();
+      return { key: String(o.id), item: o, cells, searchText };
+    });
+
+    const actions = student
+      ? [
+          { label: '在线下单寄件', glyph: 'plus', primary: true, requiresRecord: false, run: openCreateOutboundDialog },
+          { label: '运费试算', requiresRecord: false, run: openEstimateShippingDialog },
+          { label: '钱包充值', requiresRecord: false, run: openRechargeWalletDialog },
+        ]
+      : [
+          { label: '运费试算', requiresRecord: false, run: openEstimateShippingDialog },
+          { label: '导出 CSV', glyph: 'export', requiresRecord: false, run: (getVis) => exportTableCsv('出站寄件台账', columns, getVis()) },
+        ];
+
+    buildDataTable(container, {
+      pageKey: 'OUTBOUND',
+      hint: '搜寄件单号、出站运单号、寄件人、收件人、目的省份或快递公司',
+      columns,
+      statusCol: 7,
+      options: ['全部状态', '待验视称重', '已核价·待支付', '已支付·待揽收', '快递员已揽收', '已取消'],
+      rows,
+      actions,
+      rowClass: (o) => (o.status === 'WEIGHED' ? 'is-warn' : ''),
+      onDetail: openOutboundDetailDialog,
+      rowActions: (o) => {
+        const acts = [];
+        if (student) {
+          if (o.status === 'WEIGHED') {
+            acts.push({ label: '立即支付', kind: 'accent', run: openPayOutboundDialog });
+            acts.push({ label: '取消', run: openCancelOutboundDialog });
+          } else if (o.status === 'CREATED') {
+            acts.push({ label: '取消预约', run: openCancelOutboundDialog });
+          } else if (o.status === 'PAID') {
+            acts.push({ label: '打印面单', kind: 'primary', run: openOutboundWaybillDialog });
+            acts.push({ label: '取消退款', run: openCancelOutboundDialog });
+          } else if (o.status === 'SHIPPED') {
+            acts.push({ label: '打印面单', kind: 'primary', run: openOutboundWaybillDialog });
+          }
+        } else {
+          if (o.status === 'CREATED') {
+            acts.push({ label: '验视核价', kind: 'accent', run: openWeighOutboundDialog });
+            acts.push({ label: '取消', run: openCancelOutboundDialog });
+          } else if (o.status === 'WEIGHED') {
+            acts.push({ label: '柜台收款', kind: 'accent', run: openPayOutboundDialog });
+            acts.push({ label: '重称', run: openWeighOutboundDialog });
+            acts.push({ label: '取消', run: openCancelOutboundDialog });
+          } else if (o.status === 'PAID') {
+            acts.push({ label: '快递揽收', kind: 'primary', run: openDispatchOutboundDialog });
+            acts.push({ label: '面单', run: openOutboundWaybillDialog });
+            acts.push({ label: '取消退款', run: openCancelOutboundDialog });
+          } else if (o.status === 'SHIPPED') {
+            acts.push({ label: '打印面单', run: openOutboundWaybillDialog });
+          }
+        }
+        acts.push({ label: '详情', run: openOutboundDetailDialog });
+        return acts;
+      },
+      emptyMessage: student
+        ? '点击右上角「在线下单寄件」预约寄递，到站验视称重后即可余额或支付宝沙箱结算。'
+        : '暂无学生寄件预约单；学生在线预约后将出现在此台账待开箱验视与称重核价。',
+    });
+
+    container.appendChild(el('div', {
+      className: 'page-footnote',
+      text: `运费计价规则（ShippingFeePolicy）：${rule} · 取消已支付未揽收寄件单自动原路退回校园余额。`,
+    }));
+  }
+
+  function renderWalletPage(container) {
+    const snap = state.snapshot;
+    const student = isStudent();
+    const payments = snap.payments || [];
+    const alipay = snap.alipayStatus || { configured: false, summary: '未配置（柜台审核降级模式）' };
+
+    if (student) {
+      const bal = walletCentsOf(snap.actor.id);
+      const pendingCount = payments.filter((p) => p.pending).length;
+      const hero = el('div', { className: 'wallet-hero' },
+        el('div', null,
+          el('div', { style: { fontSize: '12px', fontWeight: '700' }, text: `我的校园驿站余额（${snap.actor.name} · ${snap.actor.id}）` }),
+          el('div', { className: 'wallet-balance-big', text: yuan(bal) })
+        ),
+        el('div', { style: { textAlign: 'right' } },
+          el('span', { className: 'credit-tier-badge', text: alipay.configured ? '支付宝官方沙箱已连通' : '支付宝沙箱未配 · 柜台审核降级' }),
+          el('div', { style: { fontSize: '12px', fontWeight: '700', marginTop: '4px' }, text: `待支付订单 ${pendingCount} 笔 · 支持超期费实时扣款与寄件秒付` })
+        )
+      );
+      container.appendChild(hero);
+    } else {
+      const pendingList = payments.filter((p) => p.pending);
+      const paidList = payments.filter((p) => p.paid);
+      const paidTotal = paidList.reduce((acc, p) => acc + (p.amountCents || 0), 0);
+      const rechargeTotal = paidList.filter((p) => p.bizType === 'RECHARGE').reduce((acc, p) => acc + (p.amountCents || 0), 0);
+      const shipPickupTotal = paidList.filter((p) => p.bizType !== 'RECHARGE').reduce((acc, p) => acc + (p.amountCents || 0), 0);
+      const totalStudentWallet = (snap.users || []).filter((u) => u.role === 'STUDENT').reduce((acc, u) => acc + (u.walletCents || 0), 0);
+
+      const grid = el('div', { className: 'finance-kpi-grid' },
+        el('div', { className: 'finance-kpi-card' + (pendingList.length > 0 ? ' is-warn' : '') },
+          el('div', { className: 'finance-kpi-label', text: '待审核 / 待支付单' }),
+          el('div', { className: 'finance-kpi-val' + (pendingList.length > 0 ? ' is-alert' : ''), text: `${pendingList.length} 笔` }),
+          el('div', { className: 'finance-kpi-sub', text: '柜台核验收款后即时幂等入账' })
+        ),
+        el('div', { className: 'finance-kpi-card is-hi' },
+          el('div', { className: 'finance-kpi-label', text: '累计实收总额' }),
+          el('div', { className: 'finance-kpi-val', text: yuan(paidTotal) }),
+          el('div', { className: 'finance-kpi-sub', text: `充值 ${yuan(rechargeTotal)} · 寄件/超期 ${yuan(shipPickupTotal)}` })
+        ),
+        el('div', { className: 'finance-kpi-card' },
+          el('div', { className: 'finance-kpi-label', text: '全校学生余额沉淀' }),
+          el('div', { className: 'finance-kpi-val', text: yuan(totalStudentWallet) }),
+          el('div', { className: 'finance-kpi-sub', text: `共 ${(snap.walletLogs || []).length} 条不可篡改资金流水` })
+        ),
+        el('div', { className: 'finance-kpi-card' },
+          el('div', { className: 'finance-kpi-label', text: '支付宝官方沙箱通道' }),
+          el('div', { className: 'finance-kpi-val', style: { fontSize: '14px' }, text: alipay.configured ? '已配置 RSA2 网关' : '柜台审核降级' }),
+          el('div', { className: 'finance-kpi-sub', text: alipay.configured ? `AppID ${alipay.appId || '已设'}` : '管理员可配置个人免费沙箱' })
+        )
+      );
+      container.appendChild(grid);
+    }
+
+    const columns = ['支付单号', '学生', '业务类型', '金额', '支付渠道', '状态', '摘要说明', '创建时间'];
+    const rows = payments.map((po) => {
+      const cells = [
+        po.outTradeNo,
+        nameOf(po.studentId),
+        po.bizTypeLabel,
+        yuan(po.amountCents),
+        po.channelLabel,
+        po.statusLabel,
+        po.subject,
+        shortDate(po.createdAt),
+      ];
+      const searchText = [...cells, whoOf(po.studentId), po.gatewayTradeNo, po.note, po.qrCode].join(' ').toLowerCase();
+      return { key: po.outTradeNo, item: po, cells, searchText };
+    });
+
+    const actions = student
+      ? [
+          { label: '在线余额充值', glyph: 'plus', primary: true, requiresRecord: false, run: openRechargeWalletDialog },
+          { label: '余额流水明细', requiresRecord: false, run: () => openWalletLedgerDialog(snap.actor.id) },
+        ]
+      : [
+          { label: '柜台余额充值', glyph: 'plus', primary: true, requiresRecord: false, run: () => openCounterTopUpDialog(null) },
+          { label: '余额流水总账', requiresRecord: false, run: () => openWalletLedgerDialog(null) },
+          ...(isAdmin() ? [{ label: '支付宝沙箱配置', glyph: 'edit', requiresRecord: false, run: openAlipayConfigDialog }] : []),
+          { label: '导出 CSV', glyph: 'export', requiresRecord: false, run: (getVis) => exportTableCsv('钱包收银对账单', columns, getVis()) },
+        ];
+
+    const detail = (po) => showInfoDialog(`支付单详情 · ${po.outTradeNo}`, [
+      '商户支付单号', po.outTradeNo,
+      '学生账号', whoOf(po.studentId),
+      '业务类型', po.bizTypeLabel,
+      '交易金额', yuan(po.amountCents),
+      '支付渠道', po.channelLabel,
+      '当前状态', po.statusLabel,
+      '支付宝交易号', po.gatewayTradeNo || '—',
+      '摘要说明', po.subject,
+      '备注', po.note || '—',
+      '创建 / 入账时间', `${fullDate(po.createdAt)}  /  ${fullDate(po.paidAt)}`,
+    ]);
+
+    buildDataTable(container, {
+      pageKey: 'WALLET',
+      hint: '搜支付单号、学生学号/姓名、业务类型、渠道或说明',
+      columns,
+      statusCol: 5,
+      options: ['全部状态', '待支付/待确认', '已支付入账', '已取消', '已原路退款'],
+      rows,
+      actions,
+      rowClass: (po) => (po.pending ? 'is-warn' : ''),
+      onDetail: detail,
+      rowActions: (po) => {
+        const acts = [];
+        if (po.pending) {
+          if (student) {
+            acts.push({ label: '付款码', kind: 'accent', run: openPaymentQrDialog });
+            if (po.channel === 'ALIPAY_SANDBOX') {
+              acts.push({ label: '查单', kind: 'primary', run: pollPaymentOrder });
+            }
+            acts.push({ label: '取消', run: openCancelPaymentDialog });
+          } else {
+            acts.push({ label: '核验收款', kind: 'accent', run: openConfirmPaymentDialog });
+            if (po.channel === 'ALIPAY_SANDBOX' && alipay.configured) {
+              acts.push({ label: '查单', run: pollPaymentOrder });
+            }
+            acts.push({ label: '取消', run: openCancelPaymentDialog });
+          }
+        }
+        acts.push({ label: '详情', run: detail });
+        return acts;
+      },
+      emptyMessage: student
+        ? '暂无充值或消费支付单；点击「在线余额充值」可通过支付宝官方沙箱或柜台审核入账。'
+        : '暂无待审核或历史收银单；可点击「柜台余额充值」为学生即时入账。',
+    });
+
+    container.appendChild(el('div', {
+      className: 'page-footnote',
+      text: `支付宝通道状态：${alipay.summary} · 支持支付宝官方沙箱当面付 RSA2 验签回调与柜台全渠道幂等对账。`,
+    }));
+  }
+
+  function openEstimateShippingDialog() {
+    const provSel = buildSelectOptions('estProv', PROVINCES, '北京市');
+    const carrierSel = buildSelectOptions('estCarrier', CARRIERS, '中通快递');
+    const gramsIn = el('input', { id: 'estGrams', type: 'number', min: 1, max: 50000, className: 'text-input', value: '1500' });
+    const insChk = el('input', { type: 'checkbox', checked: false });
+    const amtSpan = el('span', { className: 'fee-live-amt', text: '计算中…' });
+
+    const recalc = async () => {
+      const w = parseInt(gramsIn.value, 10);
+      if (!Number.isFinite(w) || w < 1 || w > 50000) { amtSpan.textContent = '重量须 1–50000g'; return; }
+      try {
+        const res = await api('api/outbound/estimate', {
+          method: 'POST',
+          body: { destProvince: provSel.value, weightGrams: w, carrier: carrierSel.value, insured: insChk.checked },
+        });
+        amtSpan.textContent = yuan(res.feeCents);
+      } catch {
+        amtSpan.textContent = '试算失败';
+      }
+    };
+    provSel.addEventListener('change', recalc);
+    carrierSel.addEventListener('change', recalc);
+    insChk.addEventListener('change', recalc);
+    gramsIn.addEventListener('input', recalc);
+    recalc();
+
+    openModal({
+      title: '出站寄件运费试算（ShippingFeePolicy）',
+      primaryText: '关闭',
+      bodyNodes: [
+        formField({ label: '目的省份', input: provSel }),
+        formField({ label: '承运快递公司', input: carrierSel }),
+        formField({ label: '物品重量（克，如 1500 = 1.5kg）', input: gramsIn }),
+        el('label', { className: 'checkbox-row' }, insChk, el('span', { text: '附加基础保价服务（+¥2.00）' })),
+        el('div', { className: 'fee-live-bar' }, el('span', { text: '阶梯核定预估运费' }), amtSpan),
+        el('div', { className: 'form-tip', text: state.snapshot.shippingRule || '省内首重 ¥8+¥2/kg · 跨省首重 ¥12+¥4/kg · 偏远首重 ¥18+¥6/kg · 顺丰 +¥6 / EMS +¥2 · 可选保价 +¥2' }),
+      ],
+      onSubmit({ close }) { close(); return false; },
+    });
+  }
+
+  function openCreateOutboundDialog() {
+    const rNameIn = el('input', { id: 'obName', type: 'text', className: 'text-input', placeholder: '收件人真实姓名' });
+    const rPhoneIn = el('input', { id: 'obPhone', type: 'tel', className: 'text-input', placeholder: '收件人 11 位手机号' });
+    const provSel = buildSelectOptions('obProv', PROVINCES, '北京市');
+    const addrIn = el('input', { id: 'obAddr', type: 'text', className: 'text-input', placeholder: '精确到市/区/街道/门牌号' });
+    const catIn = el('input', { id: 'obCat', type: 'text', className: 'text-input', value: '教材/图书', placeholder: '如：教材图书 / 换季衣物 / 数码配件' });
+    const carrierSel = buildSelectOptions('obCarrier', CARRIERS, '中通快递');
+    const gramsIn = el('input', { id: 'obGrams', type: 'number', min: 1, max: 50000, className: 'text-input', value: '1200' });
+    const insChk = el('input', { type: 'checkbox', checked: false });
+    const noteIn = el('input', { id: 'obNote', type: 'text', className: 'text-input', placeholder: '寄件备注（选填，如：轻拿轻放 / 需要纸箱）' });
+    const amtSpan = el('span', { className: 'fee-live-amt', text: '¥16.00' });
+
+    let estTimer = null;
+    const recalc = () => {
+      clearTimeout(estTimer);
+      estTimer = setTimeout(async () => {
+        const w = parseInt(gramsIn.value, 10);
+        if (!Number.isFinite(w) || w < 1 || w > 50000) { amtSpan.textContent = '—'; return; }
+        try {
+          const res = await api('api/outbound/estimate', {
+            method: 'POST',
+            body: { destProvince: provSel.value, weightGrams: w, carrier: carrierSel.value, insured: insChk.checked },
+          });
+          amtSpan.textContent = yuan(res.feeCents);
+        } catch { /* ignore */ }
+      }, 80);
+    };
+    provSel.addEventListener('change', recalc);
+    carrierSel.addEventListener('change', recalc);
+    insChk.addEventListener('change', recalc);
+    gramsIn.addEventListener('input', recalc);
+    recalc();
+
+    openModal({
+      title: '学生在线寄件预约下单',
+      primaryText: '提交寄件预约',
+      cancelText: '取消',
+      wide: true,
+      primaryAccent: true,
+      bodyNodes: [
+        el('div', { className: 'form-grid-2' },
+          formField({ label: '收件人姓名', input: rNameIn, required: true }),
+          formField({ label: '收件人电话', input: rPhoneIn, required: true })
+        ),
+        el('div', { className: 'form-grid-2' },
+          formField({ label: '目的省份', input: provSel }),
+          formField({ label: '承运快递', input: carrierSel })
+        ),
+        formField({ label: '详细收件地址', input: addrIn, required: true }),
+        el('div', { className: 'form-grid-2' },
+          formField({ label: '物品类别', input: catIn, required: true }),
+          formField({ label: '预估重量（克，1–50000）', input: gramsIn, required: true })
+        ),
+        el('label', { className: 'checkbox-row' }, insChk, el('span', { text: '附加基础保价服务（+¥2.00）' })),
+        formField({ label: '寄件备注（选填）', input: noteIn }),
+        el('div', { className: 'fee-live-bar' },
+          el('span', { text: '实时预估阶梯运费（到站以实称重量为准）' }),
+          amtSpan
+        ),
+        el('div', { className: 'form-tip', text: '下单后请携带未封口物品到驿站柜台，由站员完成违禁品开箱验视与实称核价，随后可使用校园余额或支付宝沙箱付款并打印热敏面单。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const recipientName = rNameIn.value.trim();
+        const recipientPhone = rPhoneIn.value.trim();
+        const destAddress = addrIn.value.trim();
+        const itemCategory = catIn.value.trim();
+        const estWeightGrams = parseInt(gramsIn.value, 10);
+        const studentNote = noteIn.value.trim();
+        if (!recipientName || recipientName.length > 40) { setError('请填写 1 至 40 字的收件人姓名', rNameIn); return false; }
+        if (!/^[0-9-]{7,20}$/.test(recipientPhone)) { setError('请填写有效的收件人联系电话（7–20 位数字）', rPhoneIn); return false; }
+        if (!destAddress || destAddress.length > 180) { setError('请填写详细收件地址（最多 180 字）', addrIn); return false; }
+        if (!itemCategory || itemCategory.length > 40) { setError('请填写物品类别', catIn); return false; }
+        if (!Number.isFinite(estWeightGrams) || estWeightGrams < 1 || estWeightGrams > 50000) {
+          setError('预估重量须在 1 至 50000 克之间', gramsIn); return false;
+        }
+        if (studentNote.length > 160) { setError('寄件备注不能超过 160 字', noteIn); return false; }
+        close();
+        runMutation('正在提交寄件预约单…', () => api('api/outbound/create', {
+          method: 'POST',
+          body: {
+            recipientName, recipientPhone, destProvince: provSel.value, destAddress,
+            itemCategory, carrier: carrierSel.value, estWeightGrams, insured: insChk.checked, studentNote,
+          },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openWeighOutboundDialog(o) {
+    const carrierSel = buildSelectOptions('wCarrier', CARRIERS, o.carrier);
+    const gramsIn = el('input', { id: 'wGrams', type: 'number', min: 1, max: 50000, className: 'text-input', value: String(o.actualWeightGrams > 0 ? o.actualWeightGrams : o.estWeightGrams) });
+    const insChk = el('input', { type: 'checkbox', checked: Boolean(o.insured) });
+    const inspChk = el('input', { type: 'checkbox', checked: Boolean(o.inspected) });
+    const amtSpan = el('span', { className: 'fee-live-amt', text: yuan(o.feeCents) });
+
+    const recalc = async () => {
+      const w = parseInt(gramsIn.value, 10);
+      if (!Number.isFinite(w) || w < 1 || w > 50000) { amtSpan.textContent = '—'; return; }
+      try {
+        const res = await api('api/outbound/estimate', {
+          method: 'POST',
+          body: { destProvince: o.destProvince, weightGrams: w, carrier: carrierSel.value, insured: insChk.checked },
+        });
+        amtSpan.textContent = yuan(res.feeCents);
+      } catch { /* ignore */ }
+    };
+    carrierSel.addEventListener('change', recalc);
+    insChk.addEventListener('change', recalc);
+    gramsIn.addEventListener('input', recalc);
+    recalc();
+
+    openModal({
+      title: `柜台开箱验视与实称核价 · ${o.orderNo}`,
+      primaryText: '确认验视并核价',
+      cancelText: '取消',
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('寄件学生', whoOf(o.studentId)),
+        detailRow('收件人 / 目的省', `${o.recipientName}（${o.recipientPhone}） · ${o.destProvince}`),
+        detailRow('物品 / 预估重量', `${o.itemCategory} · ${o.estWeightGrams}g`),
+        formField({ label: '承运快递', input: carrierSel }),
+        formField({ label: '电子秤实称重量（克）', input: gramsIn, required: true }),
+        el('label', { className: 'checkbox-row' }, insChk, el('span', { text: '附加基础保价服务（+¥2.00）' })),
+        el('label', { className: 'checkbox-row', style: { color: '#9B1C1C' } }, inspChk, el('span', { text: '【强制合规】已完成开箱安全验视，确认无易燃易爆/管制违禁品' })),
+        el('div', { className: 'fee-live-bar' }, el('span', { text: '核定实收运费' }), amtSpan),
+      ],
+      onSubmit({ setError, close }) {
+        const actualWeightGrams = parseInt(gramsIn.value, 10);
+        if (!Number.isFinite(actualWeightGrams) || actualWeightGrams < 1 || actualWeightGrams > 50000) {
+          setError('实称重量须在 1 至 50000 克之间', gramsIn); return false;
+        }
+        if (!inspChk.checked) {
+          setError('根据寄递安全规范，必须先完成违禁品开箱验视并勾选确认', inspChk); return false;
+        }
+        close();
+        runMutation('正在核价并通知学生支付…', () => api('api/outbound/weigh', {
+          method: 'POST',
+          body: {
+            orderId: o.id,
+            actualWeightGrams,
+            inspected: true,
+            carrier: carrierSel.value,
+            insured: insChk.checked,
+          },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openPayOutboundDialog(o) {
+    const bal = walletCentsOf(o.studentId);
+    const alipayLive = Boolean(state.snapshot.alipayStatus?.configured);
+    const opts = [
+      { value: 'WALLET', text: `校园余额实时扣款（当前余额 ${yuan(bal)}）` },
+      { value: 'ALIPAY_SANDBOX', text: alipayLive ? '支付宝官方沙箱扫码支付（实时验签出单）' : '支付宝沙箱/扫码支付单（未配密钥自动降级柜台审核）' },
+    ];
+    if (!isStudent()) {
+      opts.push(
+        { value: 'WECHAT_COUNTER', text: '柜台微信扫码已收款' },
+        { value: 'ALIPAY_COUNTER', text: '柜台支付宝扫码已收款' },
+        { value: 'CAMPUS_CARD', text: '校园一卡通已扣款' },
+        { value: 'CASH', text: '现金已收款' }
+      );
+    }
+    const chSel = el('select', { id: 'obPayCh', className: 'select-input' },
+      opts.map((x) => el('option', { value: x.value, text: x.text }))
+    );
+
+    openModal({
+      title: `支付寄件运费 · ${o.orderNo}`,
+      primaryText: '确认支付',
+      cancelText: '取消',
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('寄件人 / 校园余额', `${whoOf(o.studentId)} · ${yuan(bal)}`),
+        detailRow('承运快递 / 目的省', `${o.carrier} · ${o.destProvince}（实称 ${o.actualWeightGrams}g）`),
+        highlightRow('核定应付运费', yuan(o.feeCents)),
+        formField({ label: '支付方式', input: chSel }),
+        el('div', { className: 'form-tip', text: '使用校园余额或柜台收款确认后立即签发标准出站运单号（ZZUS...）并可打印离线二维码热敏面单；取消未揽收寄件自动原路退回钱包。' }),
+      ],
+      onSubmit({ close }) {
+        const channel = chSel.value;
+        close();
+        setBusy(true, '正在处理寄件支付…');
+        api('api/outbound/pay', { method: 'POST', body: { orderId: o.id, channel } })
+          .then((data) => {
+            setBusy(false);
+            if (data.snapshot) {
+              indexSnapshot(data.snapshot);
+              renderShell();
+            }
+            if (data.payment && data.payment.pending) {
+              openPaymentQrDialog(data.payment);
+            } else {
+              showMessage('支付成功', data.message || '寄件运费已结算并签发出站单号。');
+            }
+          })
+          .catch((err) => {
+            setBusy(false);
+            showMessage('支付提示', err.message || '支付失败，请重试');
+          });
+        return false;
+      },
+    });
+  }
+
+  function openDispatchOutboundDialog(o) {
+    const noteIn = el('input', {
+      id: 'obDispNote',
+      type: 'text',
+      className: 'text-input',
+      value: `${o.carrier}驻校揽收员已扫描揽收出站`,
+      placeholder: '填写快递员姓名或揽收批次备注（2–160 字）',
+    });
+    openModal({
+      title: `交接快递员揽收出站 · ${o.trackingNo}`,
+      primaryText: '确认已揽收出站',
+      cancelText: '取消',
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('寄件单号 / 出站运单', `${o.orderNo} · ${o.trackingNo}`),
+        detailRow('承运快递 / 目的省', `${o.carrier} · ${o.destProvince}`),
+        formField({ label: '揽收交接备注', input: noteIn, required: true }),
+      ],
+      onSubmit({ setError, close }) {
+        const courierNote = noteIn.value.trim();
+        if (courierNote.length < 2 || courierNote.length > 160) { setError('请填写 2 至 160 字的揽收交接备注', noteIn); return false; }
+        close();
+        runMutation('正在登记快递员揽收…', () => api('api/outbound/dispatch', {
+          method: 'POST',
+          body: { orderId: o.id, courierNote },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openCancelOutboundDialog(o) {
+    const reasonIn = el('input', {
+      id: 'obCancelReason',
+      type: 'text',
+      className: 'text-input',
+      value: '暂不寄递，申请取消订单',
+      placeholder: '取消原因（选填，最多 160 字）',
+    });
+    const paidRefundTip = o.status === 'PAID'
+      ? el('div', {
+          className: 'pool-privacy-banner',
+          text: (o.payChannel === 'WALLET' || o.payChannel === 'ALIPAY_SANDBOX')
+            ? `自动原路退款：取消后实付运费 ${yuan(o.feeCents)} 将原子退回学生校园余额并记入 REFUND 流水。`
+            : `线下退款提示：该单通过「${o.payChannelLabel}」收款，取消后请在柜台办理原渠道线下退款 ${yuan(o.feeCents)}。`,
+        })
+      : null;
+
+    openModal({
+      title: `取消寄件单 · ${o.orderNo}`,
+      primaryText: o.status === 'PAID' ? '确认取消并退款' : '确认取消',
+      cancelText: '返回',
+      bodyNodes: [
+        detailRow('当前状态', o.statusLabel),
+        paidRefundTip,
+        formField({ label: '取消原因', input: reasonIn }),
+      ],
+      onSubmit({ setError, close }) {
+        const reason = reasonIn.value.trim();
+        if (reason.length > 160) { setError('取消原因不能超过 160 字', reasonIn); return false; }
+        close();
+        runMutation('正在取消寄件单…', () => api('api/outbound/cancel', {
+          method: 'POST',
+          body: { orderId: o.id, reason },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openOutboundDetailDialog(o) {
+    showInfoDialog(`出站寄件单详情 · ${o.orderNo}`, [
+      '寄件单号', o.orderNo,
+      '出站运单号', o.trackingNo || '支付后签发',
+      '当前状态', o.statusLabel,
+      '寄件学生', whoOf(o.studentId),
+      '承运快递', o.carrier + (o.insured ? '（含保价）' : ''),
+      '收件人', `${o.recipientName}（${o.recipientPhone}）`,
+      '目的地址', `${o.destProvince} ${o.destAddress}`,
+      '物品类别', o.itemCategory,
+      '预估 / 实称重量', `${o.estWeightGrams}g  /  ${o.actualWeightGrams > 0 ? o.actualWeightGrams + 'g' : '待称重'}`,
+      '开箱验视', o.inspected ? '已通过违禁品开箱验视' : '待柜台验视',
+      '核定运费', yuan(o.feeCents),
+      '支付渠道', o.payChannelLabel || '—',
+      '寄件备注', o.studentNote || '—',
+      '揽收/取消备注', o.courierNote || '—',
+      '下单 / 核价时间', `${fullDate(o.createdAt)}  /  ${fullDate(o.weighedAt)}`,
+      '支付 / 揽收时间', `${fullDate(o.paidAt)}  /  ${fullDate(o.shippedAt)}`,
+    ]);
+  }
+
+  function openOutboundWaybillDialog(o) {
+    setBusy(true, '正在生成离线二维码热敏面单…');
+    api(`api/outbound/waybill?id=${encodeURIComponent(o.id)}`)
+      .then((data) => {
+        setBusy(false);
+        const html = data.html || '';
+        const iframe = el('iframe', {
+          className: 'waybill-preview-frame',
+          title: `出站电子面单 · ${o.trackingNo || o.orderNo}`,
+          sandbox: 'allow-same-origin allow-modals',
+        });
+        iframe.srcdoc = html;
+        openModal({
+          title: `离线二维码热敏寄件面单 · ${o.trackingNo || o.orderNo}`,
+          primaryText: '立即打印热敏面单',
+          cancelText: '关闭',
+          wide: true,
+          primaryAccent: true,
+          bodyNodes: [
+            iframe,
+            el('div', { className: 'form-tip', text: `纯 JDK 离线生成 100×150mm 热敏面单，内嵌标准 ISO/IEC 18004 二维码（ZZUOUT|V1|${o.trackingNo}|${o.orderNo}）与开箱验视章，零外链依赖。` }),
+          ],
+          onSubmit() {
+            try {
+              if (iframe.contentWindow) {
+                iframe.contentWindow.focus();
+                iframe.contentWindow.print();
+                return false;
+              }
+            } catch { /* fallback */ }
+            const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            window.open(url, '_blank');
+            setTimeout(() => URL.revokeObjectURL(url), 15000);
+            return false;
+          },
+        });
+      })
+      .catch((err) => {
+        setBusy(false);
+        showMessage('面单生成失败', err.message || '无法生成出站寄件面单');
+      });
+  }
+
+  function openRechargeWalletDialog() {
+    const amtIn = el('input', { id: 'rechAmt', type: 'text', className: 'text-input', value: '20.00', placeholder: '充值金额（¥1.00 至 ¥2000.00）' });
+    const chips = el('div', { className: 'quick-chips-row' },
+      ['10.00', '20.00', '50.00', '100.00'].map((v) => el('button', {
+        type: 'button',
+        className: 'quick-chip',
+        text: `¥${v}`,
+        onClick: () => { amtIn.value = v; amtIn.focus(); },
+      }))
+    );
+    const alipayLive = Boolean(state.snapshot.alipayStatus?.configured);
+    const chSel = el('select', { id: 'rechCh', className: 'select-input' },
+      el('option', { value: 'ALIPAY_SANDBOX', text: alipayLive ? '支付宝官方沙箱扫码（真实当面付 precreate + 查单/回调）' : '支付宝沙箱/扫码充值单（未配密钥自动降级柜台审核）' }),
+      el('option', { value: 'WECHAT_COUNTER', text: '柜台微信扫码充值（站员核验入账）' }),
+      el('option', { value: 'ALIPAY_COUNTER', text: '柜台支付宝扫码充值（站员核验入账）' }),
+      el('option', { value: 'CAMPUS_CARD', text: '校园一卡通柜台充值' }),
+      el('option', { value: 'CASH', text: '柜台现金充值' })
+    );
+    const noteIn = el('input', { id: 'rechNote', type: 'text', className: 'text-input', placeholder: '充值备注（选填，最多 160 字）' });
+
+    openModal({
+      title: '校园余额钱包在线充值',
+      primaryText: '生成付款二维码',
+      cancelText: '取消',
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('当前可用余额', yuan(walletCentsOf(state.snapshot.actor.id))),
+        formField({ label: '充值金额（元）', input: amtIn, required: true }),
+        chips,
+        formField({ label: '充值支付方式', input: chSel }),
+        formField({ label: '备注（选填）', input: noteIn }),
+        el('div', { className: 'form-tip', text: '管理员配置支付宝个人沙箱密钥后，系统实时向 openapi-sandbox.dl.alipaydev.com 申请官方当面付二维码；未配置密钥时自动生成站内凭证码供站员柜台核验入账。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const raw = amtIn.value.trim();
+        if (!/^[0-9]{1,4}(\.[0-9]{1,2})?$/.test(raw)) { setError('请输入有效金额（最多两位小数）', amtIn); return false; }
+        const amountCents = Math.round(parseFloat(raw) * 100);
+        if (amountCents < 100 || amountCents > 200000) { setError('单次充值金额须在 ¥1.00 至 ¥2000.00 之间', amtIn); return false; }
+        const channel = chSel.value;
+        const note = noteIn.value.trim();
+        close();
+        setBusy(true, '正在向网关申请付款二维码…');
+        api('api/wallet/recharge', { method: 'POST', body: { amountCents, channel, note } })
+          .then((data) => {
+            setBusy(false);
+            if (data.snapshot) {
+              indexSnapshot(data.snapshot);
+              renderShell();
+            }
+            if (data.payment) openPaymentQrDialog(data.payment);
+            else showMessage('充值单已创建', data.message || '请前往钱包收银查看。');
+          })
+          .catch((err) => {
+            setBusy(false);
+            showMessage('充值单创建失败', err.message || '无法创建充值单');
+          });
+        return false;
+      },
+    });
+  }
+
+  function openPaymentQrDialog(po) {
+    const isLiveAlipay = Boolean(po.qrCode && /^https?:\/\//i.test(po.qrCode));
+    const qrBox = el('div', { className: 'pay-qr-box' });
+    if (po.qrSvg) {
+      qrBox.innerHTML = po.qrSvg;
+    } else {
+      qrBox.appendChild(el('span', { style: { fontSize: '12px', textAlign: 'center' }, text: po.qrCode || '无二维码载荷' }));
+    }
+    const copyFeedback = el('div', { className: 'otp-status' });
+    const btnBar = el('div', { className: 'photo-upload-bar' },
+      po.pending && po.channel === 'ALIPAY_SANDBOX' ? el('button', {
+        type: 'button',
+        className: 'btn btn-crimson',
+        text: '我已支付 · 主动查单入账',
+        onClick: () => {
+          if (modalDialog.open) modalDialog.close();
+          pollPaymentOrder(po);
+        },
+      }) : null,
+      el('button', {
+        type: 'button',
+        className: 'btn',
+        text: '复制支付单号',
+        onClick: async () => {
+          try {
+            await navigator.clipboard.writeText(po.outTradeNo);
+            copyFeedback.textContent = `已复制支付单号：${po.outTradeNo}`;
+          } catch {
+            copyFeedback.textContent = po.outTradeNo;
+          }
+        },
+      })
+    );
+
+    openModal({
+      title: `扫码支付与核验凭证 · ${po.outTradeNo}`,
+      primaryText: '关闭',
+      wide: true,
+      bodyNodes: [
+        detailRow('商户支付单号', po.outTradeNo),
+        detailRow('业务类型 / 渠道', `${po.bizTypeLabel} · ${po.channelLabel}`),
+        highlightRow('待付金额', yuan(po.amountCents)),
+        el('div', { className: 'pay-qr-stage' },
+          qrBox,
+          el('div', { className: 'pay-qr-meta' },
+            el('span', { className: 'pay-qr-badge', text: isLiveAlipay ? '支付宝官方沙箱当面付 QR' : '柜台核验降级付款凭证 QR' }),
+            el('div', {
+              text: isLiveAlipay
+                ? '请打开 Android 端「支付宝沙箱版」App 扫描左侧二维码付款；支付成功后可点击下方「我已支付 · 主动查单入账」或等待 RSA2 异步回调自动入账。'
+                : `当前未配置支付宝沙箱密钥或选择了柜台渠道：请向值班站员出示单号 ${po.outTradeNo} 完成线下支付，站员在「钱包收银」点击核验收款即刻幂等入账。`,
+            }),
+            el('div', { className: 'qr-payload-code', text: po.qrCode || po.outTradeNo })
+          )
+        ),
+        btnBar,
+        copyFeedback,
+        po.note ? el('div', { className: 'form-tip', text: po.note }) : null,
+      ],
+      onSubmit({ close }) { close(); return false; },
+    });
+  }
+
+  function openCounterTopUpDialog(preselect) {
+    const dlId = 'topUpStudentList';
+    const stuIn = el('input', { id: 'topUpStu', type: 'text', list: dlId, className: 'text-input', value: preselect ? preselect.id : '', placeholder: '输入学生学号或姓名（如 20250001）' });
+    const amtIn = el('input', { id: 'topUpAmt', type: 'text', className: 'text-input', value: '50.00', placeholder: '充值金额（¥1.00 至 ¥2000.00）' });
+    const chSel = buildCounterChannelSelect('topUpCh', 'WECHAT_COUNTER', false);
+    const noteIn = el('input', { id: 'topUpNote', type: 'text', className: 'text-input', value: '柜台扫码收款充值', placeholder: '充值备注（选填，最多 160 字）' });
+
+    openModal({
+      title: '柜台为学生校园钱包充值',
+      primaryText: '确认收款并入账',
+      cancelText: '取消',
+      primaryAccent: true,
+      bodyNodes: [
+        formField({ label: '收款学生（学号或姓名）', input: stuIn, required: true }),
+        buildStudentDatalist(dlId),
+        formField({ label: '充值金额（元）', input: amtIn, required: true }),
+        formField({ label: '柜台收款渠道', input: chSel }),
+        formField({ label: '充值备注（选填）', input: noteIn }),
+        el('div', { className: 'form-tip', text: '确认后在写锁事务内原子增加学生校园余额、写入不可篡改 wallet_ledger 资金流水并向学生发送站内到账通知。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const stu = resolveActiveStudent(stuIn.value);
+        if (!stu) { setError('请填写有效的活跃学生学号或唯一姓名', stuIn); return false; }
+        const raw = amtIn.value.trim();
+        if (!/^[0-9]{1,4}(\.[0-9]{1,2})?$/.test(raw)) { setError('请输入有效金额（最多两位小数）', amtIn); return false; }
+        const amountCents = Math.round(parseFloat(raw) * 100);
+        if (amountCents < 100 || amountCents > 200000) { setError('单次充值须在 ¥1.00 至 ¥2000.00 之间', amtIn); return false; }
+        const channel = chSel.value;
+        const note = noteIn.value.trim();
+        close();
+        runMutation('正在柜台入账充值…', () => api('api/wallet/topup', {
+          method: 'POST',
+          body: { studentId: stu.id, amountCents, channel, note },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openConfirmPaymentDialog(po) {
+    const chSel = buildCounterChannelSelect('cfmPayCh', 'WECHAT_COUNTER', false);
+    const noteIn = el('input', { id: 'cfmPayNote', type: 'text', className: 'text-input', value: '柜台核验实收无误', placeholder: '收款核验备注（选填，最多 160 字）' });
+    openModal({
+      title: `柜台核验收款确认 · ${po.outTradeNo}`,
+      primaryText: '确认已收款并入账',
+      cancelText: '取消',
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('支付单号 / 学生', `${po.outTradeNo} · ${whoOf(po.studentId)}`),
+        detailRow('业务类型 / 摘要', `${po.bizTypeLabel} · ${po.subject}`),
+        highlightRow('待确认收款金额', yuan(po.amountCents)),
+        formField({ label: '实际收款渠道', input: chSel }),
+        formField({ label: '核验备注（选填）', input: noteIn }),
+        el('div', { className: 'form-tip', text: '幂等防重：每笔待支付单仅可确认入账一次；确认后充值单立即入账校园余额，寄件单立即签发标准出站单号。' }),
+      ],
+      onSubmit({ close }) {
+        const channel = chSel.value;
+        const note = noteIn.value.trim();
+        close();
+        runMutation('正在核验并幂等入账…', () => api('api/pay/confirm', {
+          method: 'POST',
+          body: { outTradeNo: po.outTradeNo, channel, note },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openCancelPaymentDialog(po) {
+    openModal({
+      title: `取消待支付订单 · ${po.outTradeNo}`,
+      primaryText: '确认取消',
+      cancelText: '返回',
+      bodyNodes: [
+        detailRow('支付单号', po.outTradeNo),
+        detailRow('金额 / 摘要', `${yuan(po.amountCents)} · ${po.subject}`),
+      ],
+      onSubmit({ close }) {
+        close();
+        runMutation('正在取消支付单…', () => api('api/pay/cancel', {
+          method: 'POST',
+          body: { outTradeNo: po.outTradeNo },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function pollPaymentOrder(po) {
+    runMutation('正在向支付宝官方沙箱主动查单…', () => api('api/pay/poll', {
+      method: 'POST',
+      body: { outTradeNo: po.outTradeNo },
+    }));
+  }
+
+  function openWalletLedgerDialog(studentId) {
+    const logs = (state.snapshot.walletLogs || [])
+      .filter((r) => !studentId || r.studentId === studentId)
+      .slice(0, 30);
+    const listBox = el('div', { className: 'credit-log-list', style: { maxHeight: '340px' } });
+    if (!logs.length) {
+      listBox.appendChild(el('div', { className: 'credit-log-row', text: '暂无校园钱包资金变动流水。' }));
+    } else {
+      for (const r of logs) {
+        const sign = r.deltaCents >= 0 ? `+${yuan(r.deltaCents)}` : `-${yuan(Math.abs(r.deltaCents))}`;
+        listBox.appendChild(el('div', { className: 'credit-log-row' },
+          el('span', { className: 'credit-delta ' + (r.deltaCents >= 0 ? 'is-pos' : 'is-neg'), style: { minWidth: '72px' }, text: sign }),
+          el('span', { style: { flex: '1' }, text: `${studentId ? '' : `[${r.studentId}] `}${r.bizTypeLabel}（${r.channelLabel}）· ${r.note || r.refNo} → 余额 ${yuan(r.balanceAfter)}` }),
+          el('span', { className: 'cell-num', style: { fontSize: '12px' }, text: shortDate(r.createdAt) })
+        ));
+      }
+    }
+    const nodes = [];
+    if (studentId) {
+      nodes.push(highlightRow('当前校园钱包可用余额', yuan(walletCentsOf(studentId))));
+    }
+    nodes.push(listBox);
+    nodes.push(el('div', { className: 'form-tip', text: '所有充值、超期费余额扣款、寄件运费结算与退单退款均以分为单位整数记账并留存不可篡改流水。' }));
+    openModal({
+      title: studentId ? '我的校园钱包余额流水' : '全站校园钱包资金流水总账',
+      primaryText: '关闭',
+      wide: true,
+      bodyNodes: nodes,
+      onSubmit({ close }) { close(); return false; },
+    });
+  }
+
+  function openAlipayConfigDialog() {
+    const cur = state.snapshot.alipayStatus || {};
+    const gwIn = el('input', { id: 'aliGw', type: 'text', className: 'text-input', value: cur.gatewayUrl || 'https://openapi-sandbox.dl.alipaydev.com/gateway.do' });
+    const appIdIn = el('input', { id: 'aliAppId', type: 'text', className: 'text-input', value: cur.appId || '', placeholder: '支付宝开放平台沙箱 AppID（如 90210001xxxxxxxx）' });
+    const notifyIn = el('input', { id: 'aliNotify', type: 'text', className: 'text-input', value: cur.notifyUrl || '', placeholder: '公网回调 URL（选填，如 https://你的域名/express/api/pay/alipay/notify）' });
+    const privIn = el('textarea', {
+      id: 'aliPriv',
+      className: 'batch-textarea',
+      style: { minHeight: '72px' },
+      placeholder: cur.hasPrivateKey ? '已配置应用私钥（留空保持不变，输入新私钥则覆盖）' : '粘贴支付宝开放平台沙箱「应用私钥（PKCS8 RSA2）」',
+    });
+    const pubIn = el('textarea', {
+      id: 'aliPub',
+      className: 'batch-textarea',
+      style: { minHeight: '72px' },
+      placeholder: cur.hasPublicKey ? '已配置支付宝公钥（留空保持不变，输入新公钥则覆盖）' : '粘贴支付宝开放平台沙箱「支付宝公钥（RSA2 X509）」',
+    });
+    const sbChk = el('input', { type: 'checkbox', checked: cur.sandbox !== false });
+    const persistChk = el('input', { type: 'checkbox', checked: false });
+
+    openModal({
+      title: '支付宝官方沙箱（纯 JDK RSA2）通道配置',
+      primaryText: '保存通道配置',
+      cancelText: '取消',
+      wide: true,
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('当前通道状态', cur.summary || '未配置'),
+        formField({ label: '开放平台网关地址', input: gwIn, required: true }),
+        el('div', { className: 'form-grid-2' },
+          formField({ label: '应用 AppID', input: appIdIn }),
+          formField({ label: '异步回调地址（选填）', input: notifyIn })
+        ),
+        formField({ label: '应用 RSA2 私钥（PKCS8，绝不落库/不回显）', input: privIn }),
+        formField({ label: '支付宝 RSA2 公钥（X509，用于回调验签）', input: pubIn }),
+        el('label', { className: 'checkbox-row' }, sbChk, el('span', { text: '沙箱测试环境（openapi-sandbox.dl.alipaydev.com）' })),
+        el('label', { className: 'checkbox-row' }, persistChk, el('span', { text: '同步持久化至本机用户目录私有配置（~/.campus-express-alipay.properties，严禁提交仓库）' })),
+        el('div', { className: 'form-tip', text: '个人开发者零营业执照即可在支付宝开放平台免费开通沙箱：复制 AppID、应用私钥（PKCS8）与支付宝公钥填入此处，即可使用「支付宝沙箱版」App 真实扫码付款并验签入账。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const gatewayUrl = gwIn.value.trim();
+        if (!gatewayUrl) { setError('请填写支付宝开放平台网关地址', gwIn); return false; }
+        close();
+        runMutation('正在保存支付宝沙箱通道配置…', () => api('api/pay/alipay-config', {
+          method: 'POST',
+          body: {
+            gatewayUrl,
+            appId: appIdIn.value.trim(),
+            notifyUrl: notifyIn.value.trim(),
+            appPrivateKey: privIn.value.trim(),
+            alipayPublicKey: pubIn.value.trim(),
+            sandbox: sbChk.checked,
+            persistLocal: persistChk.checked,
+          },
         }));
         return false;
       },

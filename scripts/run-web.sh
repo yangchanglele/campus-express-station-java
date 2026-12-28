@@ -14,6 +14,11 @@ javac --release 17 -encoding UTF-8 -cp "lib/*" -d classes-web \
   src/station/FeePolicy.java \
   src/station/StartedDayFee.java \
   src/station/CappedDayFee.java \
+  src/station/ShippingFeePolicy.java \
+  src/station/TieredWeightShippingFee.java \
+  src/station/AlipayConfig.java \
+  src/station/PaymentGateway.java \
+  src/station/AlipaySandboxGateway.java \
   src/station/MailConfig.java \
   src/station/MailTransport.java \
   src/station/QqSmtpTransport.java \

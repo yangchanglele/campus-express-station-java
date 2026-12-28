@@ -48,34 +48,55 @@ public final class StationService implements AutoCloseable {
     private final Db db;
     private final SlotStrategy allocation;
     private final FeePolicy fees;
+    private final ShippingFeePolicy shippingFees;
     private final MailTransport mailTransport;
     private volatile MailConfig mailConfig;
+    private final PaymentGateway paymentGateway;
+    private volatile AlipayConfig alipayConfig;
     private final ExpiryReminderEngine reminderEngine;
     private final EmailVerificationService verification;
     private final SecureRandom random = new SecureRandom();
     private final List<WeakReference<User>> sessions = new ArrayList<>();
 
     public StationService(Db db) {
-        this(db, new LeastLoadedZone(), new StartedDayFee(), new QqSmtpTransport(), MailConfig.fromEnvironment(), new EmailVerificationService());
+        this(db, new LeastLoadedZone(), new StartedDayFee(), new TieredWeightShippingFee(),
+                new QqSmtpTransport(), MailConfig.fromEnvironment(),
+                new AlipaySandboxGateway(), AlipayConfig.fromEnvironment(), new EmailVerificationService());
     }
 
     public StationService(Db db, SlotStrategy allocation, FeePolicy fees) {
-        this(db, allocation, fees, new QqSmtpTransport(), MailConfig.fromEnvironment(), new EmailVerificationService());
+        this(db, allocation, fees, new TieredWeightShippingFee(),
+                new QqSmtpTransport(), MailConfig.fromEnvironment(),
+                new AlipaySandboxGateway(), AlipayConfig.fromEnvironment(), new EmailVerificationService());
     }
 
     public StationService(Db db, SlotStrategy allocation, FeePolicy fees,
                           MailTransport mailTransport, MailConfig mailConfig) {
-        this(db, allocation, fees, mailTransport, mailConfig, new EmailVerificationService());
+        this(db, allocation, fees, new TieredWeightShippingFee(),
+                mailTransport, mailConfig,
+                new AlipaySandboxGateway(), AlipayConfig.fromEnvironment(), new EmailVerificationService());
     }
 
     StationService(Db db, SlotStrategy allocation, FeePolicy fees,
                    MailTransport mailTransport, MailConfig mailConfig,
                    EmailVerificationService verification) {
+        this(db, allocation, fees, new TieredWeightShippingFee(),
+                mailTransport, mailConfig,
+                new AlipaySandboxGateway(), AlipayConfig.fromEnvironment(), verification);
+    }
+
+    StationService(Db db, SlotStrategy allocation, FeePolicy fees, ShippingFeePolicy shippingFees,
+                   MailTransport mailTransport, MailConfig mailConfig,
+                   PaymentGateway paymentGateway, AlipayConfig alipayConfig,
+                   EmailVerificationService verification) {
         this.db = Objects.requireNonNull(db);
         this.allocation = Objects.requireNonNull(allocation);
         this.fees = Objects.requireNonNull(fees);
+        this.shippingFees = Objects.requireNonNull(shippingFees);
         this.mailTransport = Objects.requireNonNull(mailTransport);
         this.mailConfig = Objects.requireNonNull(mailConfig);
+        this.paymentGateway = Objects.requireNonNull(paymentGateway);
+        this.alipayConfig = Objects.requireNonNull(alipayConfig);
         this.verification = Objects.requireNonNull(verification);
         this.reminderEngine = new ExpiryReminderEngine(this, this.mailTransport);
         if (this.mailConfig.autoEnabled() && this.mailConfig.isConfigured()) {
@@ -90,9 +111,24 @@ public final class StationService implements AutoCloseable {
         return parcel.fee(now, fees);
     }
 
+    /** 出站寄件运费实时试算（与入库计费对称，支持自定义 ShippingFeePolicy 替换）。 */
+    public int estimateShippingFee(String destProvince, int weightGrams, String carrier, boolean insured) {
+        return shippingFees.calculate(destProvince, weightGrams, carrier, insured);
+    }
+
+    public String describeShippingFee() {
+        return "省内首重 ¥8+¥2/kg · 跨省首重 ¥12+¥4/kg · 偏远首重 ¥18+¥6/kg · 顺丰 +¥6 / EMS +¥2 · 可选保价 +¥2";
+    }
+
+    public String describeShippingFee(String destProvince, int weightGrams, String carrier, boolean insured) {
+        return shippingFees.describe(destProvince, weightGrams, carrier, insured);
+    }
+
     public SlotStrategy slotStrategy() { return allocation; }
     public FeePolicy feePolicy() { return fees; }
+    public ShippingFeePolicy shippingFeePolicy() { return shippingFees; }
     public MailConfig getMailConfig() { return mailConfig; }
+    public AlipayConfig getAlipayConfig() { return alipayConfig; }
     public ExpiryReminderEngine.EngineStatus reminderEngineStatus() { return reminderEngine.status(); }
 
     public void startReminderDaemon() { reminderEngine.start(); }
@@ -295,10 +331,11 @@ public final class StationService implements AutoCloseable {
                     SELECT id,name,role,
                            CASE WHEN id=? THEN phone ELSE '' END AS phone,
                            CASE WHEN id=? THEN email ELSE '' END AS email,
-                           active
+                           active,
+                           CASE WHEN id=? THEN wallet_cents ELSE 0 END AS wallet_cents
                     FROM users WHERE active=TRUE AND role='STUDENT' ORDER BY id
-                    """, StationService::readUser, actor.id(), actor.id())
-                : list(c, "SELECT id,name,role,phone,email,active FROM users ORDER BY id", StationService::readUser);
+                    """, StationService::readUser, actor.id(), actor.id(), actor.id())
+                : list(c, "SELECT id,name,role,phone,email,active,wallet_cents FROM users ORDER BY id", StationService::readUser);
             List<Kind> kinds = list(c, "SELECT * FROM kinds ORDER BY id", StationService::readKind);
             List<Slot> slots = student ? List.of() :
                 list(c, "SELECT * FROM slots ORDER BY zone,id", StationService::readSlot);
@@ -417,8 +454,27 @@ public final class StationService implements AutoCloseable {
             } else {
                 parcels = rawParcels;
             }
+            List<OutboundOrder> outbounds = student
+                ? list(c, "SELECT * FROM outbound_orders WHERE student_id=? ORDER BY id DESC",
+                       StationService::readOutboundOrder, actor.id())
+                : list(c, "SELECT * FROM outbound_orders ORDER BY CASE WHEN status IN ('CREATED','WEIGHED','PAID') THEN 0 ELSE 1 END, id DESC",
+                       StationService::readOutboundOrder);
+
+            List<PaymentOrder> payments = student
+                ? list(c, "SELECT * FROM payment_orders WHERE student_id=? ORDER BY id DESC",
+                       StationService::readPaymentOrder, actor.id())
+                : list(c, "SELECT * FROM payment_orders ORDER BY CASE WHEN status='PENDING' THEN 0 ELSE 1 END, id DESC",
+                       StationService::readPaymentOrder);
+
+            List<WalletRecord> walletLogs = student
+                ? list(c, "SELECT * FROM wallet_ledger WHERE student_id=? ORDER BY id DESC",
+                       StationService::readWalletRecord, actor.id())
+                : list(c, "SELECT * FROM wallet_ledger ORDER BY id DESC",
+                       StationService::readWalletRecord);
+
             return new Snapshot(users, kinds, slots, parcels, notices, events, reminders,
-                    delegations, cases, poolOrders, credits, creditLogs, now());
+                    delegations, cases, poolOrders, credits, creditLogs,
+                    outbounds, payments, walletLogs, now());
         }, "ADMIN", "STAFF", "STUDENT");
     }
 
@@ -447,6 +503,8 @@ public final class StationService implements AutoCloseable {
                                     id, id), "该生尚有未完结的代取交接或异常申诉，请先结单后再停用");
                     require(!exists(c, "SELECT 1 FROM delegation_pool WHERE live_parcel_id IS NOT NULL AND owner_id=?",
                                     id), "该生尚有公开代取广场待抢挂单，请先撤单后再停用");
+                    require(!exists(c, "SELECT 1 FROM outbound_orders WHERE student_id=? AND status IN ('CREATED','WEIGHED','PAID')",
+                                    id), "该生尚有未揽收的在线寄件单，请先完成揽收或取消后再停用");
                 }
                 update(c, "UPDATE users SET name=?,phone=?,email=?,active=? WHERE id=?",
                        name, phone, email, student.active(), id);
@@ -1001,13 +1059,28 @@ public final class StationService implements AutoCloseable {
     }
 
     /**
-     * 工作人员现场核验学生证后录入学号。金额须与确认弹窗一致，跨计费边界时退回重试。
-     * 安全防线：若为代取出库，强制要求受托人已确认接单（ACCEPTED），出库后自动进入 PICKED 待交接留证阶段并生成 4 位当面交接码。
+     * 工作人员现场核验学生证后录入学号（兼容五参数重载，默认现金收款且无减免）。
      */
     public int checkout(User actor, String tracking, String code, String pickerId, int expectedCents) {
+        return checkout(actor, tracking, code, pickerId, expectedCents, "CASH", 0, "");
+    }
+
+    /**
+     * 工作人员现场核验学生证后录入学号（支持校园余额扣款、微信/支付宝/一卡通/现金多渠道收款登记及管理员专属超期费减免）。
+     * 安全防线：若为代取出库，强制要求受托人已确认接单（ACCEPTED），出库后自动进入 PICKED 待交接留证阶段并生成 4 位当面交接码。
+     */
+    public int checkout(User actor, String tracking, String code, String pickerId, int expectedCents,
+                        String rawPayChannel, int waiveCents, String rawWaiveReason) {
         String waybill = trackingId(tracking);
         String picker = identifier(pickerId, "取件人学号", 32);
         String submittedCode = text(code, "取件码", 12);
+        String channel = normalizeCounterPayChannel(rawPayChannel);
+        require(waiveCents >= 0, "减免金额不能为负数");
+        String waiveReason = optionalText(rawWaiveReason, "减免原因", 160);
+        if (waiveCents > 0) {
+            require(actor != null && actor.isAdmin(), "仅管理员有权执行超期保管费减免");
+            require(waiveReason.length() >= 4, "执行超期费减免须填写至少 4 个字的原因");
+        }
         return as(actor, true, c -> {
             Parcel parcel = byTracking(c, waybill);
             require(parcel != null, "未找到该运单");
@@ -1027,12 +1100,28 @@ public final class StationService implements AutoCloseable {
                     "该包裹处于破损/异常挂起状态，请先现场验货解除挂起或办理拒收退件");
 
             LocalDateTime picked = now();
-            int amount = fees.calculate(parcel.deadline(), picked, parcel.dailyCents());
-            require(amount >= 0 && amount == expectedCents, "当前应收 " + yuan(amount) + " 元，请刷新后重新确认");
+            int rawAmount = fees.calculate(parcel.deadline(), picked, parcel.dailyCents());
+            require(rawAmount >= 0 && waiveCents <= rawAmount, "减免金额不能超过当前实时应收费用");
+            int payable = rawAmount - waiveCents;
+            require(payable == expectedCents, "当前应收 " + yuan(payable) + " 元，请刷新后重新确认");
+            String finalChannel = payable == 0 ? (waiveCents > 0 ? "WAIVED" : channel) : channel;
+
+            if (payable > 0 && "WALLET".equals(finalChannel)) {
+                debitWallet(c, actual, payable, "PICKUP_FEE", waybill, actor.id(),
+                        "包裹 " + waybill + " 超期保管费余额扣款", picked);
+            }
+            if (payable > 0) {
+                recordPaidCounterOrder(c, actual, "PICKUP", parcel.id(), payable, finalChannel,
+                        "包裹 " + waybill + " 超期保管费",
+                        waiveCents > 0 ? ("管理员减免 " + yuan(waiveCents) + " 元：" + waiveReason) : "",
+                        actor.id(), picked);
+            }
+
             int changed = update(c, """
-                UPDATE parcels SET picked=?,picker_id=?,paid_cents=?,disposal='PICKED',live_slot=NULL,live_code=NULL
+                UPDATE parcels SET picked=?,picker_id=?,paid_cents=?,disposal='PICKED',
+                    pay_channel=?,waived_cents=?,waive_reason=?,live_slot=NULL,live_code=NULL
                 WHERE id=? AND picked IS NULL
-                """, Timestamp.valueOf(picked), actual, amount, parcel.id());
+                """, Timestamp.valueOf(picked), actual, payable, finalChannel, waiveCents, waiveReason, parcel.id());
             require(changed == 1, "包裹状态已变化，请刷新");
             if (openCase != null && openCase.isReturnRequest()) {
                 update(c, "UPDATE parcel_cases SET status='CANCELLED', handled_by=?, handle_note='收件人改为正常取件，拒收申请自动撤回', handled_at=?, live_parcel_id=NULL WHERE id=?",
@@ -1041,31 +1130,33 @@ public final class StationService implements AutoCloseable {
             update(c, "UPDATE delegation_pool SET status='EXPIRED', closed_at=?, live_parcel_id=NULL WHERE live_parcel_id=?",
                     Timestamp.valueOf(picked), parcel.id());
 
+            String payNote = payable > 0 ? ("（" + Models.channelLabel(finalChannel) + "）")
+                    : (waiveCents > 0 ? ("（已减免 " + yuan(waiveCents) + " 元）") : "");
             if (self) {
                 if (activeDel != null) {
                     update(c, "UPDATE delegations SET status='SELF_PICKED', live_parcel_id=NULL WHERE id=?", activeDel.id());
                 }
-                String message = "包裹 " + waybill + " 已由本人领取，实收 " + yuan(amount) + " 元。";
+                String message = "包裹 " + waybill + " 已由本人领取，实收 " + yuan(payable) + " 元" + payNote + "。";
                 notifyStudent(c, parcel.studentId(), message);
                 if (parcel.delegateId() != null) {
                     notifyStudent(c, parcel.delegateId(), "包裹 " + waybill + " 已由收件人本人领取，代取委托自动结束。");
                 }
                 log(c, actor, "本人取件", waybill + " · 取件人 " + actual
-                    + " · 实收 " + yuan(amount) + " 元 · 释放货位 " + parcel.slotId());
+                    + " · 实收 " + yuan(payable) + " 元" + payNote + " · 释放货位 " + parcel.slotId());
             } else {
                 String handoverCode = newHandoverCode();
                 update(c, "UPDATE delegations SET status='PICKED', handover_code=?, picked_at=? WHERE id=?",
                        handoverCode, Timestamp.valueOf(picked), activeDel.id());
                 notifyStudent(c, parcel.studentId(), "包裹 " + waybill + " 已由代取人 " + actual
-                        + " 核验出库（实收 " + yuan(amount) + " 元），正在转交途中。当面交接核验码：" + handoverCode
+                        + " 核验出库（实收 " + yuan(payable) + " 元" + payNote + "），正在转交途中。当面交接核验码：" + handoverCode
                         + "；如约定放置指定地点请等待对方拍照留证。");
-                notifyStudent(c, actual, "您已代取包裹 " + waybill + "（实收 " + yuan(amount)
-                        + " 元），请按约定交付至【" + activeDel.targetLocation()
+                notifyStudent(c, actual, "您已代取包裹 " + waybill + "（实收 " + yuan(payable)
+                        + " 元" + payNote + "），请按约定交付至【" + activeDel.targetLocation()
                         + "】，并在「代取任务」上传现场照片与放置位置（或核验收件人 4 位交接码）完成交接。");
                 log(c, actor, "代取出库", waybill + " · 取件人 " + actual
-                    + " · 实收 " + yuan(amount) + " 元 · 释放货位 " + parcel.slotId() + " · 待交接留证");
+                    + " · 实收 " + yuan(payable) + " 元" + payNote + " · 释放货位 " + parcel.slotId() + " · 待交接留证");
             }
-            return amount;
+            return payable;
         }, "ADMIN", "STAFF");
     }
 
@@ -1442,13 +1533,26 @@ public final class StationService implements AutoCloseable {
         }, "ADMIN", "STAFF");
     }
 
-    /**
-     * 同人多件单事务原子打包核销：
-     * 在单行协调锁 station_lock 下按统一时刻重算每件应收并校验总金额 expectedTotalCents，
-     * 任一包裹状态冲突、存在破损挂起、代取未接单或跨计费边界导致总金额变动时，整批原子回滚。
-     */
+    /** 同人多件单事务原子打包核销（兼容四参数重载，默认现金收款且无减免）。 */
     public BatchCheckoutResult checkoutBatch(User actor, String pickerId, List<Long> rawParcelIds, int expectedTotalCents) {
+        return checkoutBatch(actor, pickerId, rawParcelIds, expectedTotalCents, "CASH", 0, "");
+    }
+
+    /**
+     * 同人多件单事务原子打包核销（支持校园余额一键扣款、多渠道收款登记及管理员超期费减免）：
+     * 在单行协调锁 station_lock 下按统一时刻重算每件应收并校验净应收总额 expectedTotalCents，
+     * 任一包裹状态冲突、存在破损挂起、代取未接单、余额不足或跨计费边界导致总金额变动时，整批原子回滚。
+     */
+    public BatchCheckoutResult checkoutBatch(User actor, String pickerId, List<Long> rawParcelIds, int expectedTotalCents,
+                                             String rawPayChannel, int waiveCents, String rawWaiveReason) {
         String picker = identifier(pickerId, "取件人学号", 32);
+        String channel = normalizeCounterPayChannel(rawPayChannel);
+        require(waiveCents >= 0, "减免金额不能为负数");
+        String waiveReason = optionalText(rawWaiveReason, "减免原因", 160);
+        if (waiveCents > 0) {
+            require(actor != null && actor.isAdmin(), "仅管理员有权执行合单超期费减免");
+            require(waiveReason.length() >= 4, "执行超期费减免须填写至少 4 个字的原因");
+        }
         require(rawParcelIds != null && !rawParcelIds.isEmpty(), "请至少勾选 1 件待核销包裹");
         List<Long> uniqueIds = new ArrayList<>();
         Set<Long> seen = new HashSet<>();
@@ -1490,18 +1594,40 @@ public final class StationService implements AutoCloseable {
                 feeMap.put(p.id(), fee);
             }
 
-            require(actualTotal == expectedTotalCents,
-                    "当前合单合计应收 " + yuan(actualTotal) + " 元（原确认 " + yuan(expectedTotalCents) + " 元），请刷新后重新确认");
+            require(waiveCents <= actualTotal, "减免金额不能超过合单实时应收总额");
+            int netTotal = actualTotal - waiveCents;
+            require(netTotal == expectedTotalCents,
+                    "当前合单合计应收 " + yuan(netTotal) + " 元（原确认 " + yuan(expectedTotalCents) + " 元），请刷新后重新确认");
+            String finalChannel = netTotal == 0 ? (waiveCents > 0 ? "WAIVED" : channel) : channel;
 
+            if (netTotal > 0 && "WALLET".equals(finalChannel)) {
+                debitWallet(c, actual, netTotal, "PICKUP_FEE",
+                        targets.get(0).tracking() + (targets.size() > 1 ? "+" + (targets.size() - 1) : ""),
+                        actor.id(), "合单 " + targets.size() + " 件超期费余额扣款", picked);
+            }
+            if (netTotal > 0) {
+                recordPaidCounterOrder(c, actual, "PICKUP", targets.get(0).id(), netTotal, finalChannel,
+                        "合单 " + targets.size() + " 件超期保管费",
+                        waiveCents > 0 ? ("管理员减免 " + yuan(waiveCents) + " 元：" + waiveReason) : "",
+                        actor.id(), picked);
+            }
+
+            int remainingWaive = waiveCents;
             List<String> trackings = new ArrayList<>(targets.size());
             int selfCount = 0, delegateCount = 0;
             for (Parcel p : targets) {
-                int amount = feeMap.get(p.id());
+                int rawFee = feeMap.get(p.id());
+                int itemWaive = Math.min(rawFee, remainingWaive);
+                remainingWaive -= itemWaive;
+                int amount = rawFee - itemWaive;
+                String itemCh = amount == 0 && itemWaive > 0 ? "WAIVED" : finalChannel;
                 boolean self = actual.equals(p.studentId());
                 int changed = update(c, """
-                    UPDATE parcels SET picked=?,picker_id=?,paid_cents=?,disposal='PICKED',live_slot=NULL,live_code=NULL
+                    UPDATE parcels SET picked=?,picker_id=?,paid_cents=?,disposal='PICKED',
+                        pay_channel=?,waived_cents=?,waive_reason=?,live_slot=NULL,live_code=NULL
                     WHERE id=? AND picked IS NULL
-                    """, Timestamp.valueOf(picked), actual, amount, p.id());
+                    """, Timestamp.valueOf(picked), actual, amount, itemCh, itemWaive,
+                        itemWaive > 0 ? waiveReason : "", p.id());
                 require(changed == 1, "包裹 " + p.tracking() + " 状态已变化，整批核销已回滚");
 
                 ParcelCase openCase = caseMap.get(p.id());
@@ -1536,9 +1662,9 @@ public final class StationService implements AutoCloseable {
             }
 
             log(c, actor, "合单批量出库", "取件人 " + actual + " · 共 " + targets.size() + " 件（自取 "
-                    + selfCount + " / 代取 " + delegateCount + "） · 实收 " + yuan(actualTotal)
-                    + " 元 · " + String.join(",", trackings));
-            return new BatchCheckoutResult(actual, trackings, selfCount, delegateCount, actualTotal);
+                    + selfCount + " / 代取 " + delegateCount + "） · 实收 " + yuan(netTotal)
+                    + " 元（" + Models.channelLabel(finalChannel) + "） · " + String.join(",", trackings));
+            return new BatchCheckoutResult(actual, trackings, selfCount, delegateCount, netTotal);
         }, "ADMIN", "STAFF");
     }
 
@@ -2213,6 +2339,610 @@ public final class StationService implements AutoCloseable {
                 mine);
     }
 
+    // ==================== 校园钱包充值、支付宝官方沙箱直连与学生在线寄件（v6） ====================
+
+    /** 管理员专属：更新支付宝官方沙箱配置（密钥仅保存在内存或本机私有文件，严禁入库或暴露私钥）。 */
+    public void updateAlipayConfig(User actor, AlipayConfig next, boolean persistLocal) {
+        require(next != null, "请填写支付宝沙箱配置");
+        AlipayConfig merged = new AlipayConfig(
+                next.gatewayUrl(),
+                next.appId(),
+                next.appPrivateKey().isEmpty() ? this.alipayConfig.appPrivateKey() : next.appPrivateKey(),
+                next.alipayPublicKey().isEmpty() ? this.alipayConfig.alipayPublicKey() : next.alipayPublicKey(),
+                next.notifyUrl(),
+                next.sandbox());
+        as(actor, true, c -> {
+            this.alipayConfig = merged;
+            if (persistLocal) {
+                try {
+                    AlipayConfig.saveLocal(merged);
+                } catch (IOException e) {
+                    throw new IllegalStateException("写入本机私有支付宝配置失败：" + e.getMessage(), e);
+                }
+            }
+            log(c, actor, "更新支付宝配置", merged.maskedSummary());
+            return null;
+        }, "ADMIN");
+    }
+
+    /** 站员/管理员柜台收款直接为学生校园钱包充值（支持现金、校园一卡通、柜台微信、柜台支付宝）。 */
+    public WalletRecord counterTopUp(User actor, String rawStudentId, int amountCents, String rawChannel, String rawNote) {
+        String sid = identifier(rawStudentId, "学生学号", 32);
+        require(amountCents >= 100 && amountCents <= 200_000, "单次充值金额须在 ¥1.00 至 ¥2000.00 之间");
+        String channel = normalizeTopUpChannel(rawChannel);
+        String note = optionalText(rawNote, "充值备注", 160);
+        if (note.isEmpty()) note = Models.channelLabel(channel) + "柜台入账";
+        final String finalNote = note;
+        return as(actor, true, c -> {
+            User stu = activeStudent(c, sid);
+            LocalDateTime ts = now();
+            String tradeNo = nextTradeNo("PAY");
+            update(c, """
+                INSERT INTO payment_orders(out_trade_no,student_id,biz_type,amount_cents,channel,status,subject,note,created_by,confirmed_by,created_at,paid_at)
+                VALUES(?,?,'RECHARGE',?,?,'PAID',?,?,?,?,?,?)
+                """, tradeNo, stu.id(), amountCents, channel,
+                    "校园余额柜台充值 ¥" + yuan(amountCents), finalNote, actor.id(), actor.id(),
+                    Timestamp.valueOf(ts), Timestamp.valueOf(ts));
+            WalletRecord wr = creditWallet(c, stu.id(), amountCents, "RECHARGE", channel, tradeNo, actor.id(), finalNote, ts);
+            notifyStudent(c, stu.id(), "您的校园驿站钱包已通过【" + Models.channelLabel(channel)
+                    + "】充值 ¥" + yuan(amountCents) + "，当前可用余额 ¥" + yuan((int) wr.balanceAfter()) + "。");
+            log(c, actor, "柜台余额充值", stu.id() + "（" + stu.name() + "） +" + yuan(amountCents)
+                    + " 元 · " + Models.channelLabel(channel) + " · 余额 " + yuan((int) wr.balanceAfter()) + " 元");
+            return wr;
+        }, "ADMIN", "STAFF");
+    }
+
+    /**
+     * 学生发起在线余额充值单：
+     * - 若管理员已配置支付宝官方沙箱密钥且选择 ALIPAY_SANDBOX，则在数据库锁外调用真实 alipay.trade.precreate 获取官方 qr_code；
+     * - 若未配置沙箱密钥或选择柜台方式，则自动降级为 PENDING 柜台审核单并签发内部凭证码 ZZUPAY|V1|<outTradeNo>|<cents>。
+     */
+    public PaymentOrder createRechargeOrder(User actor, int amountCents, String rawChannel, String rawNote) {
+        verifySessionAndRole(actor, "STUDENT");
+        require(amountCents >= 100 && amountCents <= 200_000, "单次充值金额须在 ¥1.00 至 ¥2000.00 之间");
+        String channel = normalizeOnlineOrCounterChannel(rawChannel);
+        String note = optionalText(rawNote, "充值备注", 160);
+        String outTradeNo = nextTradeNo("PAY");
+        String subject = "校园快递驿站余额充值 ¥" + yuan(amountCents);
+
+        String qrCode = "ZZUPAY|V1|" + outTradeNo + "|" + amountCents;
+        String finalNote = note;
+        AlipayConfig cfg = this.alipayConfig;
+        if ("ALIPAY_SANDBOX".equals(channel) && cfg.isConfigured()) {
+            try {
+                PaymentGateway.PrecreateResult pr = paymentGateway.precreate(cfg, outTradeNo, amountCents, subject);
+                if (pr.liveGateway() && !pr.qrCode().isEmpty()) {
+                    qrCode = pr.qrCode();
+                    finalNote = finalNote.isEmpty() ? pr.message() : finalNote;
+                }
+            } catch (IOException e) {
+                throw new IllegalStateException(e.getMessage(), e);
+            }
+        } else if ("ALIPAY_SANDBOX".equals(channel)) {
+            finalNote = finalNote.isEmpty()
+                    ? "当前未配置支付宝沙箱密钥，已自动降级为柜台收款审核模式（出示二维码由站员核验入账）"
+                    : finalNote;
+        }
+
+        final String savedQr = qrCode;
+        final String savedNote = finalNote;
+        return as(actor, true, c -> {
+            LocalDateTime ts = now();
+            update(c, """
+                INSERT INTO payment_orders(out_trade_no,student_id,biz_type,amount_cents,channel,status,qr_code,subject,note,created_by,created_at)
+                VALUES(?,?,'RECHARGE',?,?,'PENDING',?,?,?,?,?)
+                """, outTradeNo, actor.id(), amountCents, channel, savedQr, subject, savedNote, actor.id(), Timestamp.valueOf(ts));
+            log(c, actor, "发起余额充值", outTradeNo + " · ¥" + yuan(amountCents) + " · " + Models.channelLabel(channel));
+            return findPaymentByTradeNo(c, outTradeNo);
+        }, "STUDENT");
+    }
+
+    /** 站员/管理员在柜台核验收款后确认待支付订单（充值单入账余额 / 寄件单转已支付并签发出站单号），严格幂等防重复入账。 */
+    public PaymentOrder confirmPaymentOrder(User actor, String rawOutTradeNo, String rawChannel, String rawNote) {
+        String tradeNo = identifier(rawOutTradeNo, "支付单号", 64).toUpperCase(Locale.ROOT);
+        String channel = (rawChannel == null || rawChannel.isBlank()) ? "" : normalizeTopUpChannel(rawChannel);
+        String note = optionalText(rawNote, "收款备注", 160);
+        return as(actor, true, c -> {
+            PaymentOrder po = findPaymentByTradeNo(c, tradeNo);
+            require(po != null, "未找到对应的支付单");
+            require(po.isPending(), "该支付单状态为【" + po.statusLabel() + "】，请勿重复入账");
+            String finalChannel = channel.isEmpty() ? po.channel() : channel;
+            return settlePendingPaymentInTx(c, po, finalChannel, "", actor.id(),
+                    note.isEmpty() ? ("柜台核验确认（" + Models.channelLabel(finalChannel) + "）") : note);
+        }, "ADMIN", "STAFF");
+    }
+
+    /** 取消尚未支付的待处理支付单（本人或站方）。 */
+    public void cancelPaymentOrder(User actor, String rawOutTradeNo) {
+        String tradeNo = identifier(rawOutTradeNo, "支付单号", 64).toUpperCase(Locale.ROOT);
+        as(actor, true, c -> {
+            PaymentOrder po = findPaymentByTradeNo(c, tradeNo);
+            require(po != null, "未找到对应的支付单");
+            if (actor.isStudent()) require(actor.id().equals(po.studentId()), "只能取消本人的支付单");
+            require(po.isPending(), "仅待支付订单可取消");
+            int changed = update(c, "UPDATE payment_orders SET status='CANCELLED' WHERE out_trade_no=? AND status='PENDING'", tradeNo);
+            require(changed == 1, "支付单状态已变化，请刷新");
+            log(c, actor, "取消支付单", tradeNo + " · ¥" + yuan(po.amountCents()));
+            return null;
+        }, "ADMIN", "STAFF", "STUDENT");
+    }
+
+    /** 主动向支付宝官方沙箱查单（alipay.trade.query，网络请求严格在写锁外执行），已付款则自动幂等入账。 */
+    public PaymentOrder pollAlipayOrder(User actor, String rawOutTradeNo) {
+        String tradeNo = identifier(rawOutTradeNo, "支付单号", 64).toUpperCase(Locale.ROOT);
+        PaymentOrder pre = as(actor, false, c -> {
+            PaymentOrder po = findPaymentByTradeNo(c, tradeNo);
+            require(po != null, "未找到对应的支付单");
+            if (actor.isStudent()) require(actor.id().equals(po.studentId()), "只能查询本人的支付单");
+            return po;
+        }, "ADMIN", "STAFF", "STUDENT");
+        if (pre.isPaid()) return pre;
+        require(pre.isPending(), "该支付单已取消或已退款，无需查单");
+        AlipayConfig cfg = this.alipayConfig;
+        require(cfg.isConfigured(), "当前尚未配置支付宝官方沙箱密钥；请由管理员配置沙箱参数，或直接请站员在柜台核验确认入账");
+
+        PaymentGateway.QueryResult qr;
+        try {
+            qr = paymentGateway.query(cfg, tradeNo);
+        } catch (IOException e) {
+            throw new IllegalStateException("查询支付宝沙箱订单失败：" + e.getMessage(), e);
+        }
+        if (!qr.isPaid()) {
+            throw new IllegalArgumentException(qr.message() + "（尚未付款，请先用沙箱版支付宝完成扫码支付）");
+        }
+        if (qr.totalCents() > 0) {
+            require(qr.totalCents() == pre.amountCents(), "支付宝实付金额与本系统订单金额不一致，已拦截入账");
+        }
+        return as(actor, true, c -> {
+            PaymentOrder cur = findPaymentByTradeNo(c, tradeNo);
+            require(cur != null, "支付单不存在");
+            if (cur.isPaid()) return cur; // 幂等防重复入账
+            require(cur.isPending(), "支付单状态已变更");
+            return settlePendingPaymentInTx(c, cur, "ALIPAY_SANDBOX", qr.gatewayTradeNo(),
+                    actor.id(), "支付宝沙箱主动查单确认入账");
+        }, "ADMIN", "STAFF", "STUDENT");
+    }
+
+    /**
+     * 支付宝官方异步回调验签与幂等入账入口（POST /api/pay/alipay/notify）：
+     * 严格核验 RSA2 签名、app_id、trade_status 及 total_amount 精确一致，重复通知幂等返回不重复加钱。
+     */
+    public String handleAlipayNotify(Map<String, String> params) {
+        AlipayConfig cfg = this.alipayConfig;
+        require(cfg.isConfigured(), "支付宝沙箱通道未配置");
+        require(paymentGateway.verifyCallbackSignature(cfg, params), "RSA2 回调签名校验失败");
+        String appId = trim(params.get("app_id"));
+        require(cfg.appId().equals(appId), "回调 app_id 不匹配");
+        String tradeStatus = trim(params.get("trade_status"));
+        if (!"TRADE_SUCCESS".equals(tradeStatus) && !"TRADE_FINISHED".equals(tradeStatus)) {
+            return "ignored";
+        }
+        String outTradeNo = identifier(params.get("out_trade_no"), "商户订单号", 64).toUpperCase(Locale.ROOT);
+        String gatewayTradeNo = optionalText(params.get("trade_no"), "支付宝交易号", 80);
+        int notifyCents = AlipaySandboxGateway.parseYuanToCents(params.get("total_amount"));
+        require(notifyCents > 0, "回调金额无效");
+
+        return transaction(true, c -> {
+            PaymentOrder po = findPaymentByTradeNo(c, outTradeNo);
+            require(po != null, "未找到商户订单：" + outTradeNo);
+            require(po.amountCents() == notifyCents, "回调实付金额与系统订单不一致");
+            if (po.isPaid()) return "success"; // 幂等：重复回调直接返回 success，绝不重复入账
+            require(po.isPending(), "订单状态不允许回调入账");
+            settlePendingPaymentInTx(c, po, "ALIPAY_SANDBOX", gatewayTradeNo,
+                    "admin", "支付宝官方沙箱 RSA2 异步回调验签入账");
+            return "success";
+        });
+    }
+
+    /** 学生在线提交寄件预约单（创建 CREATED 订单，待到站开箱验视与称重核价）。 */
+    public OutboundOrder createOutboundOrder(User actor, String rawRecipientName, String rawRecipientPhone,
+                                             String rawDestProvince, String rawDestAddress,
+                                             String rawItemCategory, String rawCarrier,
+                                             int estWeightGrams, boolean insured, String rawNote) {
+        String rName = text(rawRecipientName, "收件人姓名", 40);
+        String rPhone = trim(rawRecipientPhone);
+        require(rPhone.matches("[0-9-]{7,20}"), "请填写有效的收件人联系电话（7–20 位数字）");
+        String prov = text(rawDestProvince, "目的省份", 32);
+        String addr = text(rawDestAddress, "详细收件地址", 180);
+        String cat = text(rawItemCategory, "寄递物品类别", 40);
+        String carrier = normalizeCarrier(rawCarrier);
+        require(estWeightGrams >= 1 && estWeightGrams <= 50_000, "预估重量须在 1g 至 50000g（50 kg）之间");
+        String note = optionalText(rawNote, "寄件备注", 160);
+        int estFee = shippingFees.calculate(prov, estWeightGrams, carrier, insured);
+
+        return as(actor, true, c -> {
+            LocalDateTime ts = now();
+            String orderNo = nextTradeNo("OUT");
+            update(c, """
+                INSERT INTO outbound_orders(order_no,student_id,recipient_name,recipient_phone,dest_province,dest_address,
+                    item_category,carrier,insured,est_weight_g,actual_weight_g,inspected,fee_cents,status,student_note,created_at)
+                VALUES(?,?,?,?,?,?,?,?,?,?,0,FALSE,?,'CREATED',?,?)
+                """, orderNo, actor.id(), rName, rPhone, prov, addr, cat, carrier, insured, estWeightGrams,
+                    estFee, note, Timestamp.valueOf(ts));
+            notifyStudent(c, actor.id(), "寄件预约单 " + orderNo + " 已提交（" + carrier + " → " + prov
+                    + "，预估运费 ¥" + yuan(estFee) + "），请携带物品到驿站柜台完成开箱验视与称重核价。");
+            log(c, actor, "在线寄件下单", orderNo + " · " + carrier + " → " + prov + " · 预估 " + estWeightGrams + "g");
+            return findOutboundByNo(c, orderNo);
+        }, "STUDENT");
+    }
+
+    /** 站员/管理员柜台开箱验视与实称核价：强制校验违禁品验视勾选，按 ShippingFeePolicy 固化精准运费并进入 WEIGHED 待支付。 */
+    public OutboundOrder weighOutboundOrder(User actor, long orderId, int actualWeightGrams,
+                                            boolean inspected, String rawCarrier, boolean insured) {
+        require(inspected, "根据寄递安全规范，必须先完成违禁品开箱验视并勾选确认后方可称重核价");
+        require(actualWeightGrams >= 1 && actualWeightGrams <= 50_000, "实称重量须在 1g 至 50000g（50 kg）之间");
+        return as(actor, true, c -> {
+            OutboundOrder o = findOutboundById(c, orderId);
+            require(o != null, "未找到对应的寄件单");
+            require(o.isCreated() || o.isWeighed(), "仅待验视或待支付的寄件单可称重核价");
+            String carrier = (rawCarrier == null || rawCarrier.isBlank()) ? o.carrier() : normalizeCarrier(rawCarrier);
+            int fee = shippingFees.calculate(o.destProvince(), actualWeightGrams, carrier, insured);
+            LocalDateTime ts = now();
+            update(c, """
+                UPDATE outbound_orders
+                SET actual_weight_g=?, inspected=TRUE, carrier=?, insured=?, fee_cents=?,
+                    status='WEIGHED', staff_id=?, weighed_at=?
+                WHERE id=? AND status IN ('CREATED','WEIGHED')
+                """, actualWeightGrams, carrier, insured, fee, actor.id(), Timestamp.valueOf(ts), orderId);
+            notifyStudent(c, o.studentId(), "寄件单 " + o.orderNo() + " 已完成开箱验视与称重（"
+                    + actualWeightGrams + "g · " + carrier + "），核定运费 ¥" + yuan(fee)
+                    + "，请使用校园余额或支付宝沙箱扫码支付。");
+            log(c, actor, "寄件验视核价", o.orderNo() + " · " + actualWeightGrams + "g · " + carrier + " · ¥" + yuan(fee));
+            return findOutboundById(c, orderId);
+        }, "ADMIN", "STAFF");
+    }
+
+    /**
+     * 支付寄件运费（返回生成的支付单）：
+     * - WALLET（学生或站方）：在写锁内原子扣减寄件学生余额并立刻转 PAID + 签发出站运单号 ZZUS...；
+     * - ALIPAY_SANDBOX（学生或站方）：在锁外调支付宝沙箱预下单（未配密钥自动降级柜台审核单），扫码/确认后自动转 PAID；
+     * - 柜台渠道（WECHAT_COUNTER / ALIPAY_COUNTER / CAMPUS_CARD / CASH，仅管理员/站员）：直接收款转 PAID + 签发出站运单号。
+     */
+    public PaymentOrder payOutboundOrder(User actor, long orderId, String rawChannel) {
+        String channel = normalizeOutboundPayChannel(rawChannel);
+        OutboundOrder pre = as(actor, false, c -> {
+            OutboundOrder o = findOutboundById(c, orderId);
+            require(o != null, "未找到对应的寄件单");
+            if (actor.isStudent()) {
+                require(actor.id().equals(o.studentId()), "只能支付本人提交的寄件单");
+                require("WALLET".equals(channel) || "ALIPAY_SANDBOX".equals(channel),
+                        "学生在线支付仅支持「校园余额」或「支付宝沙箱扫码」；其他方式请在柜台由站员收款确认");
+            }
+            require(o.isWeighed() && o.inspected() && o.feeCents() > 0, "请先由站员完成开箱验视与称重核价后再支付运费");
+            return o;
+        }, "ADMIN", "STAFF", "STUDENT");
+
+        if ("ALIPAY_SANDBOX".equals(channel)) {
+            String outTradeNo = nextTradeNo("PAY");
+            String subject = "校园驿站寄件运费 " + pre.orderNo() + "（" + pre.carrier() + "）";
+            String qrCode = "ZZUPAY|V1|" + outTradeNo + "|" + pre.feeCents();
+            String note = "当前未配置支付宝沙箱密钥，已自动降级为柜台审核支付单";
+            AlipayConfig cfg = this.alipayConfig;
+            if (cfg.isConfigured()) {
+                try {
+                    PaymentGateway.PrecreateResult pr = paymentGateway.precreate(cfg, outTradeNo, pre.feeCents(), subject);
+                    if (pr.liveGateway() && !pr.qrCode().isEmpty()) {
+                        qrCode = pr.qrCode();
+                        note = pr.message();
+                    }
+                } catch (IOException e) {
+                    throw new IllegalStateException(e.getMessage(), e);
+                }
+            }
+            final String savedQr = qrCode;
+            final String savedNote = note;
+            return as(actor, true, c -> {
+                OutboundOrder cur = findOutboundById(c, orderId);
+                require(cur != null && cur.isWeighed(), "寄件单状态已变更，无需重复发起支付");
+                LocalDateTime ts = now();
+                update(c, """
+                    INSERT INTO payment_orders(out_trade_no,student_id,biz_type,biz_ref_id,amount_cents,channel,status,qr_code,subject,note,created_by,created_at)
+                    VALUES(?,?,'SHIPPING',?,?,?,'PENDING',?,?,?,?,?)
+                    """, outTradeNo, cur.studentId(), cur.id(), cur.feeCents(), channel, savedQr,
+                        subject, savedNote, actor.id(), Timestamp.valueOf(ts));
+                log(c, actor, "发起寄件扫码付", cur.orderNo() + " · " + outTradeNo + " · ¥" + yuan(cur.feeCents()));
+                return findPaymentByTradeNo(c, outTradeNo);
+            }, "ADMIN", "STAFF", "STUDENT");
+        }
+
+        return as(actor, true, c -> {
+            OutboundOrder cur = findOutboundById(c, orderId);
+            require(cur != null && cur.isWeighed() && cur.inspected() && cur.feeCents() > 0,
+                    "寄件单状态已变化，请刷新后再试");
+            LocalDateTime ts = now();
+            String tradeNo = nextTradeNo("PAY");
+            if ("WALLET".equals(channel)) {
+                debitWallet(c, cur.studentId(), cur.feeCents(), "SHIPPING_FEE", cur.orderNo(), actor.id(),
+                        "寄件单 " + cur.orderNo() + "（" + cur.carrier() + "）运费余额扣款", ts);
+            }
+            String trackingNo = nextOutboundTracking(c);
+            int changed = update(c, """
+                UPDATE outbound_orders
+                SET status='PAID', tracking_no=?, pay_channel=?, paid_at=?, staff_id=COALESCE(staff_id,?)
+                WHERE id=? AND status='WEIGHED'
+                """, trackingNo, channel, Timestamp.valueOf(ts), actor.id(), cur.id());
+            require(changed == 1, "寄件单状态已变化，请刷新");
+            update(c, """
+                INSERT INTO payment_orders(out_trade_no,student_id,biz_type,biz_ref_id,amount_cents,channel,status,subject,note,created_by,confirmed_by,created_at,paid_at)
+                VALUES(?,?,'SHIPPING',?,?,?,'PAID',?,?,?,?,?,?)
+                """, tradeNo, cur.studentId(), cur.id(), cur.feeCents(), channel,
+                    "寄件运费 " + cur.orderNo() + "（" + cur.carrier() + "）",
+                    Models.channelLabel(channel) + "实时结算，出站单号 " + trackingNo,
+                    actor.id(), actor.id(), Timestamp.valueOf(ts), Timestamp.valueOf(ts));
+            update(c, "UPDATE payment_orders SET status='CANCELLED' WHERE biz_type='SHIPPING' AND biz_ref_id=? AND status='PENDING'", cur.id());
+            notifyStudent(c, cur.studentId(), "寄件单 " + cur.orderNo() + " 已支付 ¥" + yuan(cur.feeCents())
+                    + "（" + Models.channelLabel(channel) + "），出站运单号：" + trackingNo + "，等待快递员揽收。");
+            log(c, actor, "寄件收款出单", cur.orderNo() + " → " + trackingNo + " · ¥" + yuan(cur.feeCents())
+                    + "（" + Models.channelLabel(channel) + "）");
+            return findPaymentByTradeNo(c, tradeNo);
+        }, "ADMIN", "STAFF", "STUDENT");
+    }
+
+    /** 站员/管理员交接快递员揽收出站（PAID -> SHIPPED）。 */
+    public OutboundOrder dispatchOutboundOrder(User actor, long orderId, String rawCourierNote) {
+        String note = text(rawCourierNote, "揽收交接备注", 160);
+        require(note.length() >= 2, "请填写快递员姓名或揽收批次备注");
+        return as(actor, true, c -> {
+            OutboundOrder cur = findOutboundById(c, orderId);
+            require(cur != null, "未找到对应的寄件单");
+            require(cur.isPaid(), "仅已支付待揽收的寄件单可执行快递员揽收交接");
+            LocalDateTime ts = now();
+            int changed = update(c, "UPDATE outbound_orders SET status='SHIPPED', courier_note=?, shipped_at=? WHERE id=? AND status='PAID'",
+                    note, Timestamp.valueOf(ts), orderId);
+            require(changed == 1, "寄件单状态已变化，请刷新");
+            notifyStudent(c, cur.studentId(), "您的寄件 " + cur.orderNo() + "（" + cur.carrier() + " · 运单号 "
+                    + cur.trackingNo() + "）已交接快递员揽收发出：" + note);
+            log(c, actor, "寄件揽收出站", cur.orderNo() + " · " + cur.trackingNo() + " · " + note);
+            return findOutboundById(c, orderId);
+        }, "ADMIN", "STAFF");
+    }
+
+    /** 取消未揽收寄件单（若已通过校园余额或支付宝沙箱支付，原子原路退回至学生校园余额并写 REFUND 流水）。 */
+    public OutboundOrder cancelOutboundOrder(User actor, long orderId, String rawReason) {
+        String reason = optionalText(rawReason, "取消原因", 160);
+        if (reason.isEmpty()) reason = "寄件人取消寄递";
+        final String finalReason = reason;
+        return as(actor, true, c -> {
+            OutboundOrder cur = findOutboundById(c, orderId);
+            require(cur != null, "未找到对应的寄件单");
+            if (actor.isStudent()) require(actor.id().equals(cur.studentId()), "只能取消本人提交的寄件单");
+            require(!cur.isShipped(), "该寄件已由快递员揽收发出，无法取消");
+            require(!cur.isCancelled(), "该寄件单已取消，请勿重复操作");
+
+            LocalDateTime ts = now();
+            int changed = update(c, "UPDATE outbound_orders SET status='CANCELLED', courier_note=?, cancelled_at=? WHERE id=? AND status IN ('CREATED','WEIGHED','PAID')",
+                    finalReason, Timestamp.valueOf(ts), orderId);
+            require(changed == 1, "寄件单状态已变化，请刷新");
+            update(c, "UPDATE payment_orders SET status='CANCELLED' WHERE biz_type='SHIPPING' AND biz_ref_id=? AND status='PENDING'", orderId);
+
+            String refundTip = "";
+            if (cur.isPaid() && cur.feeCents() > 0) {
+                if ("WALLET".equals(cur.payChannel()) || "ALIPAY_SANDBOX".equals(cur.payChannel())) {
+                    WalletRecord wr = creditWallet(c, cur.studentId(), cur.feeCents(), "REFUND", "WALLET",
+                            cur.orderNo(), actor.id(), "取消已付寄件单 " + cur.orderNo() + " 自动原路退回校园余额", ts);
+                    update(c, "UPDATE payment_orders SET status='REFUNDED' WHERE biz_type='SHIPPING' AND biz_ref_id=? AND status='PAID'", orderId);
+                    refundTip = "，实付运费 ¥" + yuan(cur.feeCents()) + " 已自动退回校园余额（当前余额 ¥" + yuan((int) wr.balanceAfter()) + "）";
+                } else {
+                    refundTip = "，请于柜台办理原渠道（" + cur.payChannelLabel() + "）线下退款 ¥" + yuan(cur.feeCents());
+                }
+            }
+            notifyStudent(c, cur.studentId(), "寄件单 " + cur.orderNo() + " 已取消（" + finalReason + "）" + refundTip + "。");
+            log(c, actor, "取消寄件单", cur.orderNo() + " · " + finalReason + refundTip);
+            return findOutboundById(c, orderId);
+        }, "ADMIN", "STAFF", "STUDENT");
+    }
+
+    /** 为已支付寄件单生成离线可打印纯黑白热敏二维码面单 HTML。 */
+    public String outboundWaybillHtml(User actor, long orderId) {
+        return as(actor, false, c -> {
+            OutboundOrder o = findOutboundById(c, orderId);
+            require(o != null, "未找到对应的寄件单");
+            if (actor.isStudent()) require(actor.id().equals(o.studentId()), "只能打印本人寄件面单");
+            require(o.isPaid() || o.isShipped(), "寄件单完成支付并生成运单号后方可打印面单");
+            User sender = findUser(c, o.studentId());
+            return QrCode.buildOutboundWaybillHtml(o, sender == null ? o.studentId() : sender.name());
+        }, "ADMIN", "STAFF", "STUDENT");
+    }
+
+    private PaymentOrder settlePendingPaymentInTx(Connection c, PaymentOrder po, String finalChannel,
+                                                  String gatewayTradeNo, String actorId, String note) throws SQLException {
+        LocalDateTime ts = now();
+        int changed = update(c, """
+            UPDATE payment_orders
+            SET status='PAID', channel=?, gateway_trade_no=?, confirmed_by=?, note=?, paid_at=?
+            WHERE out_trade_no=? AND status='PENDING'
+            """, finalChannel, safeClip(gatewayTradeNo, 80), actorId, safeClip(note, 180),
+                Timestamp.valueOf(ts), po.outTradeNo());
+        require(changed == 1, "该支付单已处理完成，请勿重复入账");
+
+        if ("RECHARGE".equals(po.bizType())) {
+            WalletRecord wr = creditWallet(c, po.studentId(), po.amountCents(), "RECHARGE", finalChannel,
+                    po.outTradeNo(), actorId, note, ts);
+            notifyStudent(c, po.studentId(), "充值单 " + po.outTradeNo() + "（¥" + yuan(po.amountCents())
+                    + " · " + Models.channelLabel(finalChannel) + "）已确认入账，当前可用余额 ¥"
+                    + yuan((int) wr.balanceAfter()) + "。");
+            update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES(?,?,?,?)",
+                    actorId, "确认余额充值", safeClip(po.outTradeNo() + " · " + po.studentId() + " +¥"
+                            + yuan(po.amountCents()) + " · " + Models.channelLabel(finalChannel), 255),
+                    Timestamp.valueOf(ts));
+        } else if ("SHIPPING".equals(po.bizType()) && po.bizRefId() != null) {
+            OutboundOrder o = findOutboundById(c, po.bizRefId());
+            require(o != null && o.isWeighed(), "关联寄件单状态已变更，无法结算");
+            String trackingNo = nextOutboundTracking(c);
+            int up = update(c, """
+                UPDATE outbound_orders SET status='PAID', tracking_no=?, pay_channel=?, paid_at=?
+                WHERE id=? AND status='WEIGHED'
+                """, trackingNo, finalChannel, Timestamp.valueOf(ts), o.id());
+            require(up == 1, "关联寄件单状态已变化");
+            update(c, "UPDATE payment_orders SET status='CANCELLED' WHERE biz_type='SHIPPING' AND biz_ref_id=? AND status='PENDING' AND out_trade_no<>?",
+                    o.id(), po.outTradeNo());
+            notifyStudent(c, po.studentId(), "寄件单 " + o.orderNo() + " 已通过【" + Models.channelLabel(finalChannel)
+                    + "】完成支付 ¥" + yuan(po.amountCents()) + "，出站运单号：" + trackingNo + "，等待快递员揽收。");
+            update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES(?,?,?,?)",
+                    actorId, "寄件收款出单", safeClip(o.orderNo() + " → " + trackingNo + " · ¥"
+                            + yuan(po.amountCents()) + " · " + Models.channelLabel(finalChannel), 255),
+                    Timestamp.valueOf(ts));
+        }
+        return findPaymentByTradeNo(c, po.outTradeNo());
+    }
+
+    private WalletRecord creditWallet(Connection c, String studentId, int amountCents, String bizType,
+                                      String channel, String refNo, String actorId, String note,
+                                      LocalDateTime ts) throws SQLException {
+        require(amountCents > 0, "入账金额须大于 0");
+        Long cur = first(c, "SELECT wallet_cents FROM users WHERE id=?", r -> r.getLong(1), studentId);
+        require(cur != null, "未找到学生账户");
+        long after = Math.addExact(cur, amountCents);
+        update(c, "UPDATE users SET wallet_cents=? WHERE id=?", after, studentId);
+        update(c, """
+            INSERT INTO wallet_ledger(student_id,delta_cents,balance_after,biz_type,channel,ref_no,actor_id,note,created_at)
+            VALUES(?,?,?,?,?,?,?,?,?)
+            """, studentId, amountCents, after, bizType, channel, safeClip(refNo, 64),
+                actorId, safeClip(note, 180), Timestamp.valueOf(ts));
+        return first(c, "SELECT * FROM wallet_ledger WHERE student_id=? ORDER BY id DESC LIMIT 1",
+                StationService::readWalletRecord, studentId);
+    }
+
+    private WalletRecord debitWallet(Connection c, String studentId, int amountCents, String bizType,
+                                     String refNo, String actorId, String note, LocalDateTime ts) throws SQLException {
+        require(amountCents > 0, "扣款金额须大于 0");
+        Long cur = first(c, "SELECT wallet_cents FROM users WHERE id=?", r -> r.getLong(1), studentId);
+        require(cur != null, "未找到学生账户");
+        require(cur >= amountCents, "校园余额不足（当前 ¥" + yuan(cur.intValue()) + "，需支付 ¥"
+                + yuan(amountCents) + "），请先在线充值或选择柜台收款方式");
+        long after = cur - amountCents;
+        int changed = update(c, "UPDATE users SET wallet_cents=? WHERE id=? AND wallet_cents>=?",
+                after, studentId, amountCents);
+        require(changed == 1, "余额扣款冲突，请刷新重试");
+        update(c, """
+            INSERT INTO wallet_ledger(student_id,delta_cents,balance_after,biz_type,channel,ref_no,actor_id,note,created_at)
+            VALUES(?,?,?,?,'WALLET',?,?,?,?)
+            """, studentId, -amountCents, after, bizType, safeClip(refNo, 64),
+                actorId, safeClip(note, 180), Timestamp.valueOf(ts));
+        return first(c, "SELECT * FROM wallet_ledger WHERE student_id=? ORDER BY id DESC LIMIT 1",
+                StationService::readWalletRecord, studentId);
+    }
+
+    private void recordPaidCounterOrder(Connection c, String studentId, String bizType, Long bizRefId,
+                                        int amountCents, String channel, String subject, String note,
+                                        String actorId, LocalDateTime ts) throws SQLException {
+        String tradeNo = nextTradeNo("PAY");
+        update(c, """
+            INSERT INTO payment_orders(out_trade_no,student_id,biz_type,biz_ref_id,amount_cents,channel,status,subject,note,created_by,confirmed_by,created_at,paid_at)
+            VALUES(?,?,?,?,?,?,'PAID',?,?,?,?,?,?)
+            """, tradeNo, studentId, bizType, bizRefId, amountCents, channel,
+                safeClip(subject, 120), safeClip(note, 180), actorId, actorId,
+                Timestamp.valueOf(ts), Timestamp.valueOf(ts));
+    }
+
+    private String nextTradeNo(String prefix) {
+        String stamp = java.time.format.DateTimeFormatter.ofPattern("yyMMddHHmmss").format(now());
+        int rnd = 1000 + random.nextInt(9000);
+        return prefix + stamp + rnd;
+    }
+
+    private String nextOutboundTracking(Connection c) throws SQLException {
+        String stamp = java.time.format.DateTimeFormatter.ofPattern("yyMMdd").format(now());
+        for (int trial = 0; trial < 32; trial++) {
+            String trk = "ZZUS" + stamp + String.format(Locale.ROOT, "%04d", random.nextInt(10000));
+            if (!exists(c, "SELECT 1 FROM outbound_orders WHERE tracking_no=?", trk)) return trk;
+        }
+        throw new IllegalStateException("暂时无法生成唯一出站运单号");
+    }
+
+    private static String normalizeCounterPayChannel(String raw) {
+        String s = trim(raw).toUpperCase(Locale.ROOT);
+        if (s.isEmpty()) return "CASH";
+        return switch (s) {
+            case "WALLET", "WECHAT_COUNTER", "ALIPAY_COUNTER", "CAMPUS_CARD", "CASH" -> s;
+            default -> throw new IllegalArgumentException("不支持的柜台收款方式：" + raw);
+        };
+    }
+
+    private static String normalizeTopUpChannel(String raw) {
+        String s = trim(raw).toUpperCase(Locale.ROOT);
+        if (s.isEmpty()) return "CASH";
+        return switch (s) {
+            case "WECHAT_COUNTER", "ALIPAY_COUNTER", "CAMPUS_CARD", "CASH" -> s;
+            default -> throw new IllegalArgumentException("柜台充值仅支持现金、校园一卡通、柜台微信或柜台支付宝");
+        };
+    }
+
+    private static String normalizeOnlineOrCounterChannel(String raw) {
+        String s = trim(raw).toUpperCase(Locale.ROOT);
+        if (s.isEmpty()) return "ALIPAY_SANDBOX";
+        return switch (s) {
+            case "ALIPAY_SANDBOX", "WECHAT_COUNTER", "ALIPAY_COUNTER", "CAMPUS_CARD", "CASH" -> s;
+            default -> throw new IllegalArgumentException("不支持的充值渠道：" + raw);
+        };
+    }
+
+    private static String normalizeOutboundPayChannel(String raw) {
+        String s = trim(raw).toUpperCase(Locale.ROOT);
+        if (s.isEmpty()) return "WALLET";
+        return switch (s) {
+            case "WALLET", "ALIPAY_SANDBOX", "WECHAT_COUNTER", "ALIPAY_COUNTER", "CAMPUS_CARD", "CASH" -> s;
+            default -> throw new IllegalArgumentException("不支持的寄件支付渠道：" + raw);
+        };
+    }
+
+    private static String normalizeCarrier(String raw) {
+        String s = text(raw, "承运快递公司", 32);
+        return switch (s.toUpperCase(Locale.ROOT)) {
+            case "SF" -> "顺丰速运";
+            case "EMS" -> "邮政EMS";
+            case "ZTO" -> "中通快递";
+            case "YTO" -> "圆通快递";
+            case "YD" -> "韵达快递";
+            case "STO" -> "申通快递";
+            default -> s;
+        };
+    }
+
+    private static PaymentOrder findPaymentByTradeNo(Connection c, String outTradeNo) throws SQLException {
+        return first(c, "SELECT * FROM payment_orders WHERE out_trade_no=?", StationService::readPaymentOrder, outTradeNo);
+    }
+
+    private static OutboundOrder findOutboundById(Connection c, long id) throws SQLException {
+        return first(c, "SELECT * FROM outbound_orders WHERE id=?", StationService::readOutboundOrder, id);
+    }
+
+    private static OutboundOrder findOutboundByNo(Connection c, String orderNo) throws SQLException {
+        return first(c, "SELECT * FROM outbound_orders WHERE order_no=?", StationService::readOutboundOrder, orderNo);
+    }
+
+    private static WalletRecord readWalletRecord(ResultSet r) throws SQLException {
+        return new WalletRecord(
+                r.getLong("id"), r.getString("student_id"), r.getInt("delta_cents"), r.getLong("balance_after"),
+                r.getString("biz_type"), r.getString("channel"), r.getString("ref_no"),
+                r.getString("actor_id"), r.getString("note"), time(r, "created_at"));
+    }
+
+    private static PaymentOrder readPaymentOrder(ResultSet r) throws SQLException {
+        long refVal = r.getLong("biz_ref_id");
+        Long bizRefId = r.wasNull() ? null : refVal;
+        return new PaymentOrder(
+                r.getLong("id"), r.getString("out_trade_no"), r.getString("student_id"),
+                r.getString("biz_type"), bizRefId, r.getInt("amount_cents"),
+                r.getString("channel"), r.getString("status"), r.getString("qr_code"),
+                r.getString("gateway_trade_no"), r.getString("subject"), r.getString("note"),
+                r.getString("created_by"), r.getString("confirmed_by"),
+                time(r, "created_at"), time(r, "paid_at"));
+    }
+
+    private static OutboundOrder readOutboundOrder(ResultSet r) throws SQLException {
+        return new OutboundOrder(
+                r.getLong("id"), r.getString("order_no"), r.getString("tracking_no"), r.getString("student_id"),
+                r.getString("recipient_name"), r.getString("recipient_phone"),
+                r.getString("dest_province"), r.getString("dest_address"),
+                r.getString("item_category"), r.getString("carrier"), r.getBoolean("insured"),
+                r.getInt("est_weight_g"), r.getInt("actual_weight_g"), r.getBoolean("inspected"),
+                r.getInt("fee_cents"), r.getString("pay_channel"), r.getString("status"),
+                r.getString("student_note"), r.getString("staff_id"), r.getString("courier_note"),
+                time(r, "created_at"), time(r, "weighed_at"), time(r, "paid_at"),
+                time(r, "shipped_at"), time(r, "cancelled_at"));
+    }
+
     private static ParcelCase findOpenCase(Connection c, long parcelId) throws SQLException {
         return first(c, """
             SELECT pc.*, p.tracking, p.student_id
@@ -2315,7 +3045,7 @@ public final class StationService implements AutoCloseable {
     }
 
     private static User findUser(Connection c, String id) throws SQLException {
-        return first(c, "SELECT id,name,role,phone,email,active FROM users WHERE LOWER(id)=LOWER(?)",
+        return first(c, "SELECT id,name,role,phone,email,active,wallet_cents FROM users WHERE LOWER(id)=LOWER(?)",
                      StationService::readUser, id);
     }
 
@@ -2372,8 +3102,10 @@ public final class StationService implements AutoCloseable {
     }
 
     private static User readUser(ResultSet r) throws SQLException {
+        long wallet = 0L;
+        try { wallet = r.getLong("wallet_cents"); } catch (SQLException ignored) {}
         return new User(r.getString("id"), r.getString("name"), r.getString("role"),
-                        r.getString("phone"), r.getString("email"), r.getBoolean("active"));
+                        r.getString("phone"), r.getString("email"), r.getBoolean("active"), wallet);
     }
 
     private static Slot readSlot(ResultSet r) throws SQLException {
@@ -2387,11 +3119,17 @@ public final class StationService implements AutoCloseable {
 
     private static Parcel readParcel(ResultSet r) throws SQLException {
         String disposal = "NONE";
+        String payChannel = "CASH";
+        int waivedCents = 0;
+        String waiveReason = "";
         try { disposal = r.getString("disposal"); } catch (SQLException ignored) {}
+        try { payChannel = r.getString("pay_channel"); } catch (SQLException ignored) {}
+        try { waivedCents = r.getInt("waived_cents"); } catch (SQLException ignored) {}
+        try { waiveReason = r.getString("waive_reason"); } catch (SQLException ignored) {}
         return new Parcel(r.getLong("id"), r.getString("tracking"), r.getString("student_id"),
                           r.getString("kind_id"), r.getString("slot_id"), r.getString("code"), time(r, "arrived"),
                           r.getInt("free_hours"), r.getInt("daily_cents"), r.getString("delegate_id"), time(r, "picked"),
-                          r.getString("picker_id"), r.getInt("paid_cents"), disposal);
+                          r.getString("picker_id"), r.getInt("paid_cents"), disposal, payChannel, waivedCents, waiveReason);
     }
 
     private static Notice readNotice(ResultSet r) throws SQLException {

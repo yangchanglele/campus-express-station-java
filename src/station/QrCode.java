@@ -453,6 +453,51 @@ public final class QrCode {
         return sb.toString();
     }
 
+    /** 生成标准出站电子面单二维码负载字符串（ZZUOUT|V1|<tracking>|<orderNo>）。 */
+    static String outboundWaybillPayload(String trackingNo, String orderNo) {
+        String code = (trackingNo == null || trackingNo.isBlank()) ? orderNo : trackingNo;
+        return "ZZUOUT|V1|" + code + "|" + orderNo;
+    }
+
+    /** 为已支付出站寄件单生成 100% 离线可打印纯黑白热敏寄件面单（含标准 ISO/IEC 18004 二维码与验视章）。 */
+    public static String buildOutboundWaybillHtml(Models.OutboundOrder o, String senderName) {
+        String code = o.trackingNo().isEmpty() ? o.orderNo() : o.trackingNo();
+        String payload = outboundWaybillPayload(code, o.orderNo());
+        String svg = toSvg(payload, 4, 2);
+        String yuan = java.math.BigDecimal.valueOf(o.feeCents(), 2).toPlainString();
+        StringBuilder sb = new StringBuilder(4096);
+        sb.append("<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"UTF-8\">")
+          .append("<title>出站寄件面单 · ").append(escHtml(code)).append("</title>")
+          .append("<style>")
+          .append("*{box-sizing:border-box}body{margin:0;padding:14px;background:#fff;color:#000;font-family:'PingFang SC','Microsoft YaHei',sans-serif}")
+          .append(".wb{max-width:460px;margin:0 auto;border:2px solid #000;padding:12px 14px}")
+          .append(".hd{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:8px}")
+          .append(".hd b{font-size:20px}.hd span{font-family:Consolas,monospace;font-size:13px;font-weight:700}")
+          .append(".trk{font-family:Consolas,monospace;font-size:22px;font-weight:800;letter-spacing:1.5px;padding:6px 8px;border:1.5px solid #000;background:#fff3a1;margin-bottom:8px;text-align:center}")
+          .append(".mid{display:grid;grid-template-columns:1fr 124px;gap:10px;align-items:center;border-bottom:1.5px solid #000;padding-bottom:8px;margin-bottom:8px}")
+          .append(".meta{font-size:13px;line-height:1.6}.qr{text-align:center}.qr svg{width:118px;height:118px;border:1px solid #000;display:block;margin:0 auto}")
+          .append(".stamp{display:inline-block;border:1.5px solid #000;padding:2px 8px;font-weight:800;font-size:12px;margin-top:4px}")
+          .append(".ft{font-size:12px;display:flex;justify-content:space-between;line-height:1.5}")
+          .append("@media print{body{padding:0}@page{size:100mm 150mm;margin:4mm}}")
+          .append("</style></head><body><section class=\"wb\">")
+          .append("<div class=\"hd\"><b>").append(escHtml(o.carrier())).append(" · 校园驿站寄件面单</b>")
+          .append("<span>").append(escHtml(o.orderNo())).append("</span></div>")
+          .append("<div class=\"trk\">").append(escHtml(code)).append("</div>")
+          .append("<div class=\"mid\"><div class=\"meta\">")
+          .append("<b>收件人：</b>").append(escHtml(o.recipientName())).append("（").append(escHtml(o.recipientPhone())).append("）<br>")
+          .append("<b>目的地：</b>").append(escHtml(o.destProvince())).append(" ").append(escHtml(o.destAddress())).append("<br>")
+          .append("<b>寄件人：</b>").append(escHtml(senderName == null || senderName.isEmpty() ? o.studentId() : senderName + "（" + o.studentId() + "）")).append("<br>")
+          .append("<b>物品 / 实重：</b>").append(escHtml(o.itemCategory())).append(" · ")
+          .append(o.actualWeightGrams() > 0 ? o.actualWeightGrams() : o.estWeightGrams()).append("g")
+          .append(o.insured() ? " · 保价" : "").append("<br>")
+          .append("<span class=\"stamp\">").append(o.inspected() ? "✓ 已开箱验视 · 准予寄递" : "待验视").append("</span>")
+          .append("</div><div class=\"qr\">").append(svg).append("<div style=\"font-size:10px;font-family:Consolas,monospace;margin-top:3px\">ZZUOUT · V1</div></div></div>")
+          .append("<div class=\"ft\"><span>实付运费：<b>¥").append(yuan).append("</b>（").append(escHtml(o.payChannelLabel())).append("）</span>")
+          .append("<span>郑州大学校园快递驿站</span></div>")
+          .append("</section></body></html>");
+        return sb.toString();
+    }
+
     private static String escHtml(String s) {
         if (s == null || s.isEmpty()) return "";
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");

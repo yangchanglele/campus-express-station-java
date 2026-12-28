@@ -18,7 +18,7 @@ import static station.Sql.*;
  */
 final class Bootstrap {
     private Bootstrap() {}
-    private static final int CURRENT_REVISION = 5;
+    private static final int CURRENT_REVISION = 6;
 
     private static final String EMAIL_REMINDERS_DDL = """
         CREATE TABLE IF NOT EXISTS email_reminders(
@@ -175,6 +175,86 @@ final class Bootstrap {
             CHECK(score_after >= 0 AND score_after <= 200))
         """;
 
+    private static final String WALLET_LEDGER_DDL = """
+        CREATE TABLE IF NOT EXISTS wallet_ledger(
+            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+            student_id VARCHAR(32) NOT NULL,
+            delta_cents INT NOT NULL,
+            balance_after BIGINT NOT NULL,
+            biz_type VARCHAR(24) NOT NULL,
+            channel VARCHAR(24) NOT NULL,
+            ref_no VARCHAR(64) NOT NULL DEFAULT '',
+            actor_id VARCHAR(32) NOT NULL,
+            note VARCHAR(180) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL,
+            FOREIGN KEY(student_id) REFERENCES users(id),
+            FOREIGN KEY(actor_id) REFERENCES users(id),
+            CHECK(balance_after >= 0),
+            CHECK(biz_type IN ('RECHARGE','PICKUP_FEE','SHIPPING_FEE','REFUND','ADMIN_ADJUST')))
+        """;
+
+    private static final String PAYMENT_ORDERS_DDL = """
+        CREATE TABLE IF NOT EXISTS payment_orders(
+            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+            out_trade_no VARCHAR(64) NOT NULL UNIQUE,
+            student_id VARCHAR(32) NOT NULL,
+            biz_type VARCHAR(24) NOT NULL,
+            biz_ref_id BIGINT,
+            amount_cents INT NOT NULL,
+            channel VARCHAR(24) NOT NULL,
+            status VARCHAR(24) NOT NULL,
+            qr_code VARCHAR(255) NOT NULL DEFAULT '',
+            gateway_trade_no VARCHAR(80) NOT NULL DEFAULT '',
+            subject VARCHAR(120) NOT NULL DEFAULT '',
+            note VARCHAR(180) NOT NULL DEFAULT '',
+            created_by VARCHAR(32) NOT NULL,
+            confirmed_by VARCHAR(32),
+            created_at DATETIME NOT NULL,
+            paid_at DATETIME,
+            FOREIGN KEY(student_id) REFERENCES users(id),
+            FOREIGN KEY(created_by) REFERENCES users(id),
+            FOREIGN KEY(confirmed_by) REFERENCES users(id),
+            CHECK(amount_cents > 0),
+            CHECK(biz_type IN ('RECHARGE','SHIPPING','PICKUP')),
+            CHECK(channel IN ('WALLET','ALIPAY_SANDBOX','WECHAT_COUNTER','ALIPAY_COUNTER','CAMPUS_CARD','CASH')),
+            CHECK(status IN ('PENDING','PAID','CANCELLED','REFUNDED')))
+        """;
+
+    private static final String OUTBOUND_ORDERS_DDL = """
+        CREATE TABLE IF NOT EXISTS outbound_orders(
+            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+            order_no VARCHAR(40) NOT NULL UNIQUE,
+            tracking_no VARCHAR(40) UNIQUE,
+            student_id VARCHAR(32) NOT NULL,
+            recipient_name VARCHAR(40) NOT NULL,
+            recipient_phone VARCHAR(24) NOT NULL,
+            dest_province VARCHAR(32) NOT NULL,
+            dest_address VARCHAR(180) NOT NULL,
+            item_category VARCHAR(40) NOT NULL,
+            carrier VARCHAR(32) NOT NULL,
+            insured BOOLEAN NOT NULL DEFAULT FALSE,
+            est_weight_g INT NOT NULL,
+            actual_weight_g INT NOT NULL DEFAULT 0,
+            inspected BOOLEAN NOT NULL DEFAULT FALSE,
+            fee_cents INT NOT NULL DEFAULT 0,
+            pay_channel VARCHAR(24) NOT NULL DEFAULT '',
+            status VARCHAR(24) NOT NULL,
+            student_note VARCHAR(160) NOT NULL DEFAULT '',
+            staff_id VARCHAR(32),
+            courier_note VARCHAR(160) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL,
+            weighed_at DATETIME,
+            paid_at DATETIME,
+            shipped_at DATETIME,
+            cancelled_at DATETIME,
+            FOREIGN KEY(student_id) REFERENCES users(id),
+            FOREIGN KEY(staff_id) REFERENCES users(id),
+            CHECK(est_weight_g > 0 AND est_weight_g <= 50000),
+            CHECK(actual_weight_g >= 0 AND actual_weight_g <= 50000),
+            CHECK(fee_cents >= 0),
+            CHECK(status IN ('CREATED','WEIGHED','PAID','SHIPPED','CANCELLED')))
+        """;
+
     private static final String[] SCHEMA = {
         """
         CREATE TABLE IF NOT EXISTS station_lock(
@@ -185,7 +265,9 @@ final class Bootstrap {
             id VARCHAR(32) PRIMARY KEY, name VARCHAR(40) NOT NULL, role VARCHAR(12) NOT NULL,
             phone VARCHAR(20) NOT NULL, email VARCHAR(120) NOT NULL DEFAULT '',
             active BOOLEAN NOT NULL, pwd VARCHAR(160) NOT NULL,
-            CHECK(role IN ('ADMIN','STAFF','STUDENT')))
+            wallet_cents BIGINT NOT NULL DEFAULT 0,
+            CHECK(role IN ('ADMIN','STAFF','STUDENT')),
+            CHECK(wallet_cents >= 0))
         """,
         """
         CREATE TABLE IF NOT EXISTS kinds(
@@ -205,11 +287,13 @@ final class Bootstrap {
             code VARCHAR(12) NOT NULL, arrived DATETIME NOT NULL, free_hours INT NOT NULL,
             daily_cents INT NOT NULL, delegate_id VARCHAR(32), picked DATETIME, picker_id VARCHAR(32),
             paid_cents INT NOT NULL DEFAULT 0, disposal VARCHAR(16) NOT NULL DEFAULT 'NONE',
+            pay_channel VARCHAR(24) NOT NULL DEFAULT 'CASH', waived_cents INT NOT NULL DEFAULT 0,
+            waive_reason VARCHAR(160) NOT NULL DEFAULT '',
             live_slot VARCHAR(24) UNIQUE, live_code VARCHAR(12) UNIQUE,
             FOREIGN KEY(student_id) REFERENCES users(id), FOREIGN KEY(delegate_id) REFERENCES users(id),
             FOREIGN KEY(picker_id) REFERENCES users(id), FOREIGN KEY(kind_id) REFERENCES kinds(id),
             FOREIGN KEY(slot_id) REFERENCES slots(id),
-            CHECK(free_hours >= 0 AND daily_cents >= 0 AND paid_cents >= 0),
+            CHECK(free_hours >= 0 AND daily_cents >= 0 AND paid_cents >= 0 AND waived_cents >= 0),
             CHECK(disposal IN ('NONE','PICKED','RETURNED','CLEARED')),
             CHECK(delegate_id IS NULL OR delegate_id <> student_id),
             CHECK((picked IS NULL AND picker_id IS NULL AND live_slot IS NOT NULL AND live_code IS NOT NULL
@@ -234,7 +318,10 @@ final class Bootstrap {
         PARCEL_CASES_DDL,
         PARCEL_CASE_PHOTOS_DDL,
         DELEGATION_POOL_DDL,
-        CREDIT_LEDGER_DDL
+        CREDIT_LEDGER_DDL,
+        WALLET_LEDGER_DDL,
+        PAYMENT_ORDERS_DDL,
+        OUTBOUND_ORDERS_DDL
     };
 
     static void initialize(Db db, boolean demo) throws SQLException {
@@ -250,21 +337,29 @@ final class Bootstrap {
                     migrateV2ToV3(c, st);
                     migrateV3ToV4(c, st, scope);
                     migrateV4ToV5(c, st);
+                    migrateV5ToV6(c, st, scope);
                     return;
                 }
                 if (version != null && version == 2) {
                     migrateV2ToV3(c, st);
                     migrateV3ToV4(c, st, scope);
                     migrateV4ToV5(c, st);
+                    migrateV5ToV6(c, st, scope);
                     return;
                 }
                 if (version != null && version == 3) {
                     migrateV3ToV4(c, st, scope);
                     migrateV4ToV5(c, st);
+                    migrateV5ToV6(c, st, scope);
                     return;
                 }
                 if (version != null && version == 4) {
                     migrateV4ToV5(c, st);
+                    migrateV5ToV6(c, st, scope);
+                    return;
+                }
+                if (version != null && version == 5) {
+                    migrateV5ToV6(c, st, scope);
                     return;
                 }
                 if (version != null) throw new SQLException("不支持的驿站库版本：" + version);
@@ -363,6 +458,35 @@ final class Bootstrap {
         st.execute(CREDIT_LEDGER_DDL);
         c.setAutoCommit(false);
         try {
+            update(c, "UPDATE station_lock SET revision=5 WHERE id=1");
+            c.commit();
+        } catch (SQLException | RuntimeException e) {
+            c.rollback();
+            throw e;
+        } finally {
+            c.setAutoCommit(true);
+        }
+    }
+
+    /** 兼容已有 revision=5 教学/云端库：无损补齐校园钱包余额列、收款渠道/减免列以及寄件出站与支付流水表。 */
+    private static void migrateV5ToV6(Connection c, Statement st, String scope) throws SQLException {
+        if (columnMissing(c, scope, "users", "wallet_cents")) {
+            st.execute("ALTER TABLE users ADD COLUMN wallet_cents BIGINT NOT NULL DEFAULT 0");
+        }
+        if (columnMissing(c, scope, "parcels", "pay_channel")) {
+            st.execute("ALTER TABLE parcels ADD COLUMN pay_channel VARCHAR(24) NOT NULL DEFAULT 'CASH'");
+        }
+        if (columnMissing(c, scope, "parcels", "waived_cents")) {
+            st.execute("ALTER TABLE parcels ADD COLUMN waived_cents INT NOT NULL DEFAULT 0");
+        }
+        if (columnMissing(c, scope, "parcels", "waive_reason")) {
+            st.execute("ALTER TABLE parcels ADD COLUMN waive_reason VARCHAR(160) NOT NULL DEFAULT ''");
+        }
+        st.execute(WALLET_LEDGER_DDL);
+        st.execute(PAYMENT_ORDERS_DDL);
+        st.execute(OUTBOUND_ORDERS_DDL);
+        c.setAutoCommit(false);
+        try {
             update(c, "UPDATE station_lock SET revision=? WHERE id=1", CURRENT_REVISION);
             c.commit();
         } catch (SQLException | RuntimeException e) {
@@ -371,6 +495,12 @@ final class Bootstrap {
         } finally {
             c.setAutoCommit(true);
         }
+    }
+
+    private static boolean columnMissing(Connection c, String scope, String table, String col) throws SQLException {
+        Integer n = first(c, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema="
+                + scope + " AND LOWER(table_name)=? AND LOWER(column_name)=?", r -> r.getInt(1), table, col);
+        return n == null || n == 0;
     }
 
     private static void account(Connection c, String id, String name, String role, String phone, String email, String pass) throws SQLException {
@@ -607,6 +737,47 @@ final class Bootstrap {
                 student(1), Timestamp.valueOf(now.minusDays(4)));
         update(c, "INSERT INTO credit_ledger(student_id,delta,score_after,reason,ref_tracking,created_at) VALUES(?,3,112,'按时完成代取交接签收','HIST80060',?)",
                 student(1), Timestamp.valueOf(now.minusDays(1)));
+
+        // 预置校园钱包初始余额、待审核充值单及 3 笔不同阶段的学生在线寄件示例单
+        long[] initWallets = {3500L, 5000L, 2000L};
+        for (int i = 0; i < names.length; i++) {
+            long bal = i < initWallets.length ? initWallets[i] : 1500L;
+            String sid = student(i);
+            update(c, "UPDATE users SET wallet_cents=? WHERE id=?", bal, sid);
+            update(c, """
+                INSERT INTO wallet_ledger(student_id,delta_cents,balance_after,biz_type,channel,ref_no,actor_id,note,created_at)
+                VALUES(?,?,?,'RECHARGE','CAMPUS_CARD',?,'staff','校园一卡通柜台预充',?)
+                """, sid, (int) bal, bal, "INIT" + sid, Timestamp.valueOf(now.minusDays(6)));
+        }
+        // 1 笔待柜台确认/沙箱支付的学生充值单（20250001 发起 ¥20.00）
+        update(c, """
+            INSERT INTO payment_orders(out_trade_no,student_id,biz_type,amount_cents,channel,status,qr_code,subject,note,created_by,created_at)
+            VALUES('PAY2026122801',?,'RECHARGE',2000,'ALIPAY_SANDBOX','PENDING','ZZUPAY|V1|PAY2026122801|2000',
+                '校园快递驿站余额充值 ¥20.00','待支付宝沙箱扫码或柜台核验入账',?,?)
+            """, student(0), student(0), Timestamp.valueOf(now.minusMinutes(35)));
+        // 3 笔学生在线寄件示例单：WEIGHED(待支付)、CREATED(待验视称重)、PAID(已支付待快递员揽收)
+        update(c, """
+            INSERT INTO outbound_orders(order_no,student_id,recipient_name,recipient_phone,dest_province,dest_address,
+                item_category,carrier,insured,est_weight_g,actual_weight_g,inspected,fee_cents,status,student_note,staff_id,created_at,weighed_at)
+            VALUES('OUT2026122801',?,'张明远','13910008801','北京市','海淀区中关村南大街 28 号院 3 号楼',
+                '教材书籍','顺丰速运',FALSE,1500,1600,TRUE,2200,'WEIGHED','考研复习资料，请套防水袋','staff',?,?)
+            """, student(0), Timestamp.valueOf(now.minusHours(3)), Timestamp.valueOf(now.minusHours(1)));
+        update(c, """
+            INSERT INTO outbound_orders(order_no,student_id,recipient_name,recipient_phone,dest_province,dest_address,
+                item_category,carrier,insured,est_weight_g,actual_weight_g,inspected,fee_cents,status,student_note,created_at)
+            VALUES('OUT2026122802',?,'陈建国','13703796602','河南省','洛阳市涧西区南昌路 16 号小区',
+                '衣物日用','中通快递',FALSE,2200,0,FALSE,0,'CREATED','换季衣物寄回家，到站再称重',?)
+            """, student(1), Timestamp.valueOf(now.minusHours(2)));
+        update(c, """
+            INSERT INTO outbound_orders(order_no,tracking_no,student_id,recipient_name,recipient_phone,dest_province,dest_address,
+                item_category,carrier,insured,est_weight_g,actual_weight_g,inspected,fee_cents,pay_channel,status,student_note,staff_id,created_at,weighed_at,paid_at)
+            VALUES('OUT2026122803','ZZUS26122803',?,'李晓峰','13601887703','上海市','浦东新区张江高科技园区科苑路 88 号',
+                '数码配件','圆通快递',TRUE,850,900,TRUE,1400,'WALLET','PAID','退换机械键盘，已买保价','staff',?,?,?)
+            """, student(2), Timestamp.valueOf(now.minusHours(5)), Timestamp.valueOf(now.minusHours(4)), Timestamp.valueOf(now.minusHours(3)));
+        update(c, """
+            INSERT INTO payment_orders(out_trade_no,student_id,biz_type,biz_ref_id,amount_cents,channel,status,subject,note,created_by,confirmed_by,created_at,paid_at)
+            VALUES('PAY2026122800',?,'SHIPPING',3,1400,'WALLET','PAID','寄件运费 OUT2026122803（圆通快递）','校园余额实时扣款',?,'staff',?,?)
+            """, student(2), student(2), Timestamp.valueOf(now.minusHours(3)), Timestamp.valueOf(now.minusHours(3)));
         update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES('admin','示例初始化',?,?)",
                 "虚构记录 · 历史出库 " + history + " 件，在库 " + ages.length + " 件", now);
     }

@@ -43,6 +43,8 @@ public final class StationTest {
         test.reverseAndExceptionLifecycle();
         test.batchReceiveAndShelfLabels();
         test.publicPoolAndCreditLifecycle();
+        test.outboundAndWalletPaymentLifecycle();
+        test.alipaySandboxLoopbackAndV6Migration();
         System.out.println("PASS  全部通过，共 " + test.checks + " 项断言（H2 内存数据库）");
     }
 
@@ -1363,6 +1365,306 @@ public final class StationTest {
                         && ms.credits().size() == 1 && ms.credits().get(0).score() == StationService.BASE_CREDIT_SCORE,
                         "revision=4 库启动时自动无损升级至 revision=5，新建公开广场与信用流水表且原数据零丢失");
             }
+        }
+    }
+
+    /** 验证出站寄件运费策略、开箱验视强校验、校园余额充值/扣款/取消自动退款、多渠道收款与管理员超期费减免（v6）。 */
+    private void outboundAndWalletPaymentLifecycle() throws Exception {
+        // 1. 对称运费策略 ShippingFeePolicy / TieredWeightShippingFee 阶梯计价
+        ShippingFeePolicy sp = new TieredWeightShippingFee();
+        check(sp.calculate("河南省", 1000, "中通快递", false) == 800
+                && sp.calculate("河南省", 1200, "中通快递", false) == 1000
+                && sp.calculate("北京市", 2300, "圆通速递", false) == 2000
+                && sp.calculate("新疆维吾尔自治区", 1500, "韵达快递", false) == 2400
+                && sp.calculate("广东省", 1000, "顺丰速运", true) == 2000
+                && sp.calculate("广东省", 1000, "邮政EMS", false) == 1400,
+                "TieredWeightShippingFee 省内/跨省/偏远首续重与顺丰+6元/EMS+2元/保价整数分精确计价");
+        reject("寄件运费策略拒绝 0 克或超 50kg 非法重量", () -> sp.calculate("北京市", 0, "中通快递", false));
+
+        try (StationService svc = new StationService(db)) {
+            User adm = svc.login("admin", "Admin123");
+            User stf = svc.login("staff", "Staff123");
+            User stuA = svc.login(A, TEST_PASSWORD);
+            User stuB = svc.login(B, TEST_PASSWORD);
+
+            // 2. 学生在线下单 -> 数据隔离 -> 强制违禁品验视 -> 称重核价
+            OutboundOrder o1 = svc.createOutboundOrder(stuA, "周先生", "13911112222", "北京市",
+                    "海淀区中关村南大街 18 号", "教材图书", "中通快递", 1400, false, "请使用气泡袋");
+            check(o1.isCreated() && o1.feeCents() == 1600 && o1.orderNo().startsWith("OUT"),
+                    "学生在线提交寄件预约单进入 CREATED 状态并按预估重量实时试算运费");
+            check(svc.load(stuB).outbounds().stream().noneMatch(x -> x.id() == o1.id()),
+                    "学生端快照严格隔离他人寄件单，仅可见本人出站订单");
+            reject("柜台称重核价未勾选违禁品开箱验视时被严格拦截",
+                    () -> svc.weighOutboundOrder(stf, o1.id(), 2200, false, "中通快递", false));
+            OutboundOrder weighed1 = svc.weighOutboundOrder(stf, o1.id(), 2200, true, "顺丰速运", true);
+            check(weighed1.isWeighed() && weighed1.inspected() && weighed1.actualWeightGrams() == 2200
+                    && weighed1.feeCents() == 2800,
+                    "站员完成开箱验视并实称 2.2kg（顺丰+6元/保价+2元）后进入 WEIGHED 并精准核定 ¥28.00");
+
+            // 3. 校园余额不足拒绝 -> 柜台多渠道充值 -> 余额原子支付出单号 + 离线热敏二维码面单
+            reject("学生校园余额不足时支付寄件运费被原子拒绝且不透支",
+                    () -> svc.payOutboundOrder(stuA, o1.id(), "WALLET"));
+            reject("学生无权越权直接调用柜台收款渠道支付寄件单",
+                    () -> svc.payOutboundOrder(stuA, o1.id(), "CASH"));
+
+            WalletRecord topUp = svc.counterTopUp(stf, A, 5000, "WECHAT_COUNTER", "柜台微信扫码充值50元");
+            check(topUp.deltaCents() == 5000 && topUp.balanceAfter() == 5000,
+                    "站员柜台微信收款为学生钱包充值 ¥50.00 并写入不可篡改 wallet_ledger");
+
+            PaymentOrder paidPo = svc.payOutboundOrder(stuA, o1.id(), "WALLET");
+            OutboundOrder paidO1 = svc.load(stuA).outbounds().stream().filter(x -> x.id() == o1.id()).findFirst().orElseThrow();
+            long balAfterPay = svc.load(stuA).users().stream().filter(u -> u.id().equals(A)).findFirst().orElseThrow().walletCents();
+            check(paidPo.isPaid() && paidO1.isPaid() && paidO1.trackingNo().startsWith("ZZUS") && balAfterPay == 2200,
+                    "学生使用校园余额支付 ¥28.00 寄件运费成功，原子扣款至 ¥22.00 并签发标准出站单号 " + paidO1.trackingNo());
+
+            String waybillHtml = svc.outboundWaybillHtml(stuA, o1.id());
+            check(waybillHtml.contains("@media print") && waybillHtml.contains(paidO1.trackingNo())
+                    && waybillHtml.contains("<svg ") && waybillHtml.contains("已开箱验视"),
+                    "纯 JDK 离线生成含 ISO/IEC 18004 二维码 SVG 与开箱验视章的 100×150mm 热敏面单");
+            reject("非寄件本人学生无权打印他人出站电子面单", () -> svc.outboundWaybillHtml(stuB, o1.id()));
+
+            // 4. 存在未揽收寄件单的学生禁止停用账号 -> 快递员揽收 -> 揽收后禁止取消
+            User stuAObj = svc.load(adm).users().stream().filter(u -> u.id().equals(A)).findFirst().orElseThrow();
+            reject("存在未揽收在途寄件单的学生账号禁止被停用", () -> svc.saveStudent(
+                    adm, new User(stuAObj.id(), stuAObj.name(), "STUDENT", stuAObj.phone(), stuAObj.email(), false), "", false));
+            OutboundOrder shipped1 = svc.dispatchOutboundOrder(stf, o1.id(), "顺丰驻校王师傅扫描揽收");
+            check(shipped1.isShipped() && shipped1.shippedAt() != null,
+                    "站员交接快递员揽收后寄件单流转至 SHIPPED 终态");
+            reject("快递员已揽收发出的寄件单禁止取消", () -> svc.cancelOutboundOrder(stuA, o1.id(), "反悔取消测试"));
+
+            // 5. 取消已支付未揽收寄件单 -> 运费自动原子原路退回校园余额并写 REFUND 流水
+            OutboundOrder o2 = svc.createOutboundOrder(stuA, "吴女士", "13822223333", "河南省",
+                    "洛阳市涧西区长安路 8 号", "衣物", "韵达快递", 1000, false, "");
+            svc.weighOutboundOrder(stf, o2.id(), 1000, true, "韵达快递", false);
+            svc.payOutboundOrder(stuA, o2.id(), "WALLET"); // ¥8.00 -> 余额 1400
+            svc.cancelOutboundOrder(stuA, o2.id(), "临时改变行程暂不寄出");
+            long balAfterRefund = svc.load(stuA).users().stream().filter(u -> u.id().equals(A)).findFirst().orElseThrow().walletCents();
+            boolean hasRefundLog = svc.load(stuA).walletLogs().stream()
+                    .anyMatch(w -> "REFUND".equals(w.bizType()) && w.deltaCents() == 800 && o2.orderNo().equals(w.refNo()));
+            check(balAfterRefund == 2200 && hasRefundLog,
+                    "取消已余额支付但未揽收的寄件单时，¥8.00 原子退回学生校园余额并记入 REFUND 流水");
+
+            // 6. 柜台超期费多渠道结算（WALLET 扣款）+ 管理员专属超期费减免（拒绝站员越权减免）
+            Parcel late1 = svc.receive(stf, "PAY-LATE-01", A, "NORMAL");
+            Parcel late2 = svc.receive(stf, "PAY-LATE-02", A, "NORMAL");
+            try (Connection c = db.open();
+                 PreparedStatement ps = c.prepareStatement("UPDATE parcels SET arrived=? WHERE tracking IN ('PAY-LATE-01','PAY-LATE-02')")) {
+                ps.setTimestamp(1, Timestamp.valueOf(LocalDateTime.now().minusHours(73))); // 48h免费 + 超期25h = 2天 = 200分/件
+                ps.executeUpdate();
+            }
+            Parcel late1Fresh = svc.lookupWaitingParcel(stf, "PAY-LATE-01");
+            reject("普通站员无权执行超期保管费减免",
+                    () -> svc.checkout(stf, late1Fresh.tracking(), late1Fresh.code(), A, 100, "WALLET", 100, "站员越权减免测试"));
+            int paid1 = svc.checkout(adm, late1Fresh.tracking(), late1Fresh.code(), A, 100, "WALLET", 100, "暴雨闭馆顺延免除首日超期费");
+            Parcel late1Done = svc.load(adm).parcels().stream().filter(p -> "PAY-LATE-01".equals(p.tracking())).findFirst().orElseThrow();
+            long balAfterPickup1 = svc.load(stuA).users().stream().filter(u -> u.id().equals(A)).findFirst().orElseThrow().walletCents();
+            check(paid1 == 100 && "WALLET".equals(late1Done.payChannel()) && late1Done.waivedCents() == 100 && balAfterPickup1 == 2100,
+                    "管理员减免 ¥1.00 超期费并以校园余额扣除余款 ¥1.00 出库成功，余额精准更新为 ¥21.00");
+
+            Parcel late2Fresh = svc.lookupWaitingParcel(stf, "PAY-LATE-02");
+            BatchCheckoutResult br = svc.checkoutBatch(adm, A, List.of(late2Fresh.id()), 100, "WALLET", 100, "合单减免首日超期保管费");
+            long balAfterPickup2 = svc.load(stuA).users().stream().filter(u -> u.id().equals(A)).findFirst().orElseThrow().walletCents();
+            check(br.totalCents() == 100 && balAfterPickup2 == 2000,
+                    "合单核销支持管理员减免与校园余额原子扣款并同步生成收款凭证");
+        }
+    }
+
+    /** 验证纯 JDK 支付宝官方沙箱 RSA2 签名/验签、本地 HTTP 环回预下单/查单/异步回调幂等防重、未配置降级及 v5->v6 无损迁移。 */
+    private void alipaySandboxLoopbackAndV6Migration() throws Exception {
+        // 生成两套真实 2048-bit RSA 密钥对（商户应用密钥对 + 支付宝网关模拟密钥对）
+        java.security.KeyPairGenerator kpg = java.security.KeyPairGenerator.getInstance("RSA");
+        kpg.initialize(2048);
+        java.security.KeyPair appKp = kpg.generateKeyPair();
+        java.security.KeyPair aliKp = kpg.generateKeyPair();
+        String appPrivB64 = Base64.getEncoder().encodeToString(appKp.getPrivate().getEncoded());
+        String aliPubB64 = Base64.getEncoder().encodeToString(aliKp.getPublic().getEncoded());
+
+        java.util.concurrent.atomic.AtomicBoolean gatewayTradePaid = new java.util.concurrent.atomic.AtomicBoolean(false);
+        java.util.concurrent.atomic.AtomicInteger precreateVerifiedCalls = new java.util.concurrent.atomic.AtomicInteger(0);
+        java.util.concurrent.atomic.AtomicReference<String> lastBizOutTradeNo = new java.util.concurrent.atomic.AtomicReference<>("");
+
+        com.sun.net.httpserver.HttpServer mockGateway = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.0.0.1", 0), 8);
+        int port = mockGateway.getAddress().getPort();
+        mockGateway.createContext("/gateway.do", ex -> {
+            byte[] reqBytes = ex.getRequestBody().readAllBytes();
+            String body = new String(reqBytes, java.nio.charset.StandardCharsets.UTF_8);
+            Map<String, String> params = new LinkedHashMap<>();
+            for (String pair : body.split("&")) {
+                int eq = pair.indexOf('=');
+                if (eq > 0) {
+                    params.put(java.net.URLDecoder.decode(pair.substring(0, eq), java.nio.charset.StandardCharsets.UTF_8),
+                            java.net.URLDecoder.decode(pair.substring(eq + 1), java.nio.charset.StandardCharsets.UTF_8));
+                }
+            }
+            // 使用真实商户应用公钥校验请求 RSA2 签名
+            String sign = params.getOrDefault("sign", "");
+            TreeMap<String, String> sorted = new TreeMap<>(params);
+            sorted.remove("sign");
+            StringBuilder toVerify = new StringBuilder();
+            for (var e : sorted.entrySet()) {
+                if (e.getValue() == null || e.getValue().isBlank()) continue;
+                if (toVerify.length() > 0) toVerify.append('&');
+                toVerify.append(e.getKey()).append('=').append(e.getValue());
+            }
+            boolean sigOk = false;
+            try {
+                java.security.Signature v = java.security.Signature.getInstance("SHA256withRSA");
+                v.initVerify(appKp.getPublic());
+                v.update(toVerify.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                sigOk = v.verify(Base64.getDecoder().decode(sign));
+            } catch (Exception ignored) {}
+
+            String method = params.getOrDefault("method", "");
+            String biz = params.getOrDefault("biz_content", "");
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"out_trade_no\"\\s*:\\s*\"([^\"]+)\"").matcher(biz);
+            String outTradeNo = m.find() ? m.group(1) : "UNKNOWN";
+            lastBizOutTradeNo.set(outTradeNo);
+
+            String resp;
+            if (!sigOk) {
+                resp = "{\"alipay_trade_precreate_response\":{\"code\":\"40002\",\"sub_msg\":\"INVALID_SIGNATURE\"}}";
+            } else if ("alipay.trade.precreate".equals(method)) {
+                precreateVerifiedCalls.incrementAndGet();
+                resp = "{\"alipay_trade_precreate_response\":{\"code\":\"10000\",\"msg\":\"Success\",\"out_trade_no\":\""
+                        + outTradeNo + "\",\"qr_code\":\"https://qr.alipay.com/bax_sandbox_" + outTradeNo + "\"}}";
+            } else if ("alipay.trade.query".equals(method)) {
+                if (gatewayTradePaid.get()) {
+                    resp = "{\"alipay_trade_query_response\":{\"code\":\"10000\",\"msg\":\"Success\",\"out_trade_no\":\""
+                            + outTradeNo + "\",\"trade_no\":\"202612282200149988123456\",\"trade_status\":\"TRADE_SUCCESS\",\"total_amount\":\"15.00\"}}";
+                } else {
+                    resp = "{\"alipay_trade_query_response\":{\"code\":\"10000\",\"msg\":\"Success\",\"out_trade_no\":\""
+                            + outTradeNo + "\",\"trade_status\":\"WAIT_BUYER_PAY\"}}";
+                }
+            } else {
+                resp = "{\"error_response\":{\"code\":\"40004\",\"sub_msg\":\"UNSUPPORTED_METHOD\"}}";
+            }
+            byte[] out = resp.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            ex.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+            ex.sendResponseHeaders(200, out.length);
+            try (java.io.OutputStream os = ex.getResponseBody()) { os.write(out); }
+            ex.close();
+        });
+        mockGateway.start();
+
+        try (StationService svc = new StationService(db)) {
+            User adm = svc.login("admin", "Admin123");
+            User stf = svc.login("staff", "Staff123");
+            User stuA = svc.login(A, TEST_PASSWORD);
+
+            // 1. 未配置密钥时的优雅降级（本地二维码 + 柜台审核确认 + 防重入）
+            AlipayConfig emptyCfg = new AlipayConfig(AlipayConfig.DEFAULT_SANDBOX_GATEWAY, "", "", "", "", true);
+            svc.updateAlipayConfig(adm, emptyCfg, false);
+            reject("普通站员无权修改支付宝沙箱密钥配置", () -> svc.updateAlipayConfig(stf, emptyCfg, false));
+            PaymentOrder fallbackPo = svc.createRechargeOrder(stuA, 1000, "ALIPAY_SANDBOX", "未配置降级演示");
+            check(fallbackPo.isPending() && fallbackPo.qrCode().startsWith("ZZUPAY|V1|"),
+                    "未配置支付宝沙箱密钥时自动降级生成柜台核验二维码，保证离线演示零报错");
+            long bal0 = svc.load(stuA).users().stream().filter(u -> u.id().equals(A)).findFirst().orElseThrow().walletCents();
+            svc.confirmPaymentOrder(stf, fallbackPo.outTradeNo(), "ALIPAY_COUNTER", "柜台确认到账");
+            long bal1 = svc.load(stuA).users().stream().filter(u -> u.id().equals(A)).findFirst().orElseThrow().walletCents();
+            check(bal1 == bal0 + 1000, "站员柜台核验确认降级充值单后余额精确入账 +¥10.00");
+            reject("已确认入账的支付单严禁重复确认入账",
+                    () -> svc.confirmPaymentOrder(stf, fallbackPo.outTradeNo(), "ALIPAY_COUNTER", "重复入账测试"));
+
+            // 2. 配置真实 2048-bit RSA2 密钥 + 本地 HTTP 环回网关 -> 真实验签 precreate
+            AlipayConfig liveCfg = new AlipayConfig(
+                    "http://127.0.0.1:" + port + "/gateway.do",
+                    "9021000199887766", appPrivB64, aliPubB64,
+                    "https://example.invalid/express/api/pay/alipay/notify", true);
+            svc.updateAlipayConfig(adm, liveCfg, false);
+            check(svc.getAlipayConfig().isConfigured() && svc.getAlipayConfig().maskedSummary().contains("9021****7766"),
+                    "管理员配置支付宝沙箱密钥后生效，脱敏摘要隐藏敏感位且私钥不入库");
+
+            PaymentOrder livePo = svc.createRechargeOrder(stuA, 2500, "ALIPAY_SANDBOX", "RSA2 真实预下单");
+            check(livePo.isPending() && precreateVerifiedCalls.get() == 1
+                    && livePo.qrCode().equals("https://qr.alipay.com/bax_sandbox_" + livePo.outTradeNo()),
+                    "纯 JDK HttpClient + SHA256withRSA 成功调用环回网关 alipay.trade.precreate 并获取官方 qr_code");
+
+            // 3. 构造真实支付宝 RSA2 异步回调通知：篡改签名拦截 + 合法验签入账 + 重放回调幂等防重复加钱
+            Map<String, String> notifyParams = new TreeMap<>();
+            notifyParams.put("app_id", "9021000199887766");
+            notifyParams.put("out_trade_no", livePo.outTradeNo());
+            notifyParams.put("trade_no", "202612282200140000888888");
+            notifyParams.put("trade_status", "TRADE_SUCCESS");
+            notifyParams.put("total_amount", "25.00");
+            notifyParams.put("sign_type", "RSA2");
+            StringBuilder signContent = new StringBuilder();
+            for (var e : notifyParams.entrySet()) {
+                if ("sign_type".equals(e.getKey())) continue;
+                if (signContent.length() > 0) signContent.append('&');
+                signContent.append(e.getKey()).append('=').append(e.getValue());
+            }
+            java.security.Signature aliSigner = java.security.Signature.getInstance("SHA256withRSA");
+            aliSigner.initSign(aliKp.getPrivate());
+            aliSigner.update(signContent.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            String validSig = Base64.getEncoder().encodeToString(aliSigner.sign());
+            notifyParams.put("sign", validSig);
+
+            Map<String, String> tampered = new TreeMap<>(notifyParams);
+            tampered.put("total_amount", "9999.00");
+            reject("篡改金额的伪造支付宝异步回调被 RSA2 验签严格拦截", () -> svc.handleAlipayNotify(tampered));
+
+            String cb1 = svc.handleAlipayNotify(notifyParams);
+            long bal2 = svc.load(stuA).users().stream().filter(u -> u.id().equals(A)).findFirst().orElseThrow().walletCents();
+            check("success".equals(cb1) && bal2 == bal1 + 2500,
+                    "合法 RSA2 异步回调验签通过并原子入账校园余额 +¥25.00");
+
+            String cb2 = svc.handleAlipayNotify(notifyParams);
+            long bal3 = svc.load(stuA).users().stream().filter(u -> u.id().equals(A)).findFirst().orElseThrow().walletCents();
+            check("success".equals(cb2) && bal3 == bal2,
+                    "重复重放支付宝异步回调幂等返回 success 且余额严格只加一次");
+
+            // 4. 主动查单 alipay.trade.query（未付款拒入账 -> 付款后查单自动幂等入账）
+            PaymentOrder pollPo = svc.createRechargeOrder(stuA, 1500, "ALIPAY_SANDBOX", "主动查单测试");
+            gatewayTradePaid.set(false);
+            reject("支付宝沙箱返回 WAIT_BUYER_PAY 时主动查单拒绝入账", () -> svc.pollAlipayOrder(stuA, pollPo.outTradeNo()));
+            gatewayTradePaid.set(true);
+            PaymentOrder polled = svc.pollAlipayOrder(stuA, pollPo.outTradeNo());
+            long bal4 = svc.load(stuA).users().stream().filter(u -> u.id().equals(A)).findFirst().orElseThrow().walletCents();
+            check(polled.isPaid() && "202612282200149988123456".equals(polled.gatewayTradeNo()) && bal4 == bal3 + 1500,
+                    "支付宝沙箱主动查单 alipay.trade.query 确认 TRADE_SUCCESS 后自动幂等入账 +¥15.00");
+
+            // 还原未配置状态，不影响后续操作
+            svc.updateAlipayConfig(adm, emptyCfg, false);
+        } finally {
+            mockGateway.stop(0);
+        }
+
+        // 5. revision=5 库启动时自动无损升级至 revision=6
+        Db v5Db = new Db("jdbc:h2:mem:legacy_v5;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+        try (Connection c = v5Db.open(); Statement st = c.createStatement()) {
+            st.execute("CREATE TABLE station_lock(id INT PRIMARY KEY, revision INT NOT NULL)");
+            st.execute("CREATE TABLE users(id VARCHAR(32) PRIMARY KEY, name VARCHAR(40) NOT NULL, role VARCHAR(12) NOT NULL, phone VARCHAR(20) NOT NULL, email VARCHAR(120) NOT NULL DEFAULT '', active BOOLEAN NOT NULL, pwd VARCHAR(160) NOT NULL)");
+            st.execute("CREATE TABLE kinds(id VARCHAR(20) PRIMARY KEY, name VARCHAR(30) NOT NULL UNIQUE, free_hours INT NOT NULL, daily_cents INT NOT NULL, active BOOLEAN NOT NULL)");
+            st.execute("CREATE TABLE slots(id VARCHAR(24) PRIMARY KEY, zone VARCHAR(20) NOT NULL, kind_id VARCHAR(20) NOT NULL, active BOOLEAN NOT NULL)");
+            st.execute("CREATE TABLE parcels(id BIGINT AUTO_INCREMENT PRIMARY KEY, tracking VARCHAR(40) NOT NULL UNIQUE, student_id VARCHAR(32) NOT NULL, kind_id VARCHAR(20) NOT NULL, slot_id VARCHAR(24) NOT NULL, code VARCHAR(12) NOT NULL, arrived DATETIME NOT NULL, free_hours INT NOT NULL, daily_cents INT NOT NULL, delegate_id VARCHAR(32), picked DATETIME, picker_id VARCHAR(32), paid_cents INT NOT NULL DEFAULT 0, disposal VARCHAR(16) NOT NULL DEFAULT 'NONE', live_slot VARCHAR(24) UNIQUE, live_code VARCHAR(12) UNIQUE)");
+            st.execute("CREATE TABLE notices(id BIGINT AUTO_INCREMENT PRIMARY KEY, student_id VARCHAR(32) NOT NULL, body VARCHAR(255) NOT NULL, created DATETIME NOT NULL)");
+            st.execute("CREATE TABLE events(id BIGINT AUTO_INCREMENT PRIMARY KEY, actor_id VARCHAR(32) NOT NULL, action VARCHAR(30) NOT NULL, detail VARCHAR(255) NOT NULL, created DATETIME NOT NULL)");
+            st.execute("CREATE TABLE email_reminders(id BIGINT AUTO_INCREMENT PRIMARY KEY, parcel_id BIGINT NOT NULL, tracking VARCHAR(40) NOT NULL, student_id VARCHAR(32) NOT NULL, recipient_email VARCHAR(120) NOT NULL, stage VARCHAR(16) NOT NULL, status VARCHAR(24) NOT NULL, detail VARCHAR(255) NOT NULL, sent_at DATETIME NOT NULL, dedupe_key VARCHAR(64) UNIQUE)");
+            st.execute("CREATE TABLE delegations(id BIGINT AUTO_INCREMENT PRIMARY KEY, parcel_id BIGINT NOT NULL, owner_id VARCHAR(32) NOT NULL, delegate_id VARCHAR(32) NOT NULL, status VARCHAR(24) NOT NULL, delivery_mode VARCHAR(20) NOT NULL DEFAULT 'DROP_OFF', target_location VARCHAR(120) NOT NULL DEFAULT '', owner_note VARCHAR(200) NOT NULL DEFAULT '', fee_note VARCHAR(80) NOT NULL DEFAULT '', share_phone BOOLEAN NOT NULL DEFAULT TRUE, delegate_reply VARCHAR(160) NOT NULL DEFAULT '', handover_code VARCHAR(8), actual_location VARCHAR(120) NOT NULL DEFAULT '', delivery_note VARCHAR(200) NOT NULL DEFAULT '', proof_mime VARCHAR(32) NOT NULL DEFAULT '', proof_sha256 VARCHAR(64) NOT NULL DEFAULT '', proof_size INT NOT NULL DEFAULT 0, created_at DATETIME NOT NULL, accepted_at DATETIME, picked_at DATETIME, delivered_at DATETIME, confirmed_at DATETIME, confirm_note VARCHAR(160) NOT NULL DEFAULT '', dispute_reason VARCHAR(200) NOT NULL DEFAULT '', disputed_at DATETIME, resolved_by VARCHAR(32), resolution_note VARCHAR(200) NOT NULL DEFAULT '', resolved_at DATETIME, live_parcel_id BIGINT UNIQUE)");
+            st.execute("CREATE TABLE delegation_photos(delegation_id BIGINT PRIMARY KEY, mime_type VARCHAR(32) NOT NULL, photo_bytes MEDIUMBLOB NOT NULL, sha256 VARCHAR(64) NOT NULL, size_bytes INT NOT NULL, uploaded_by VARCHAR(32) NOT NULL, uploaded_at DATETIME NOT NULL)");
+            st.execute("CREATE TABLE parcel_cases(id BIGINT AUTO_INCREMENT PRIMARY KEY, parcel_id BIGINT NOT NULL, case_type VARCHAR(24) NOT NULL, status VARCHAR(24) NOT NULL, opened_by VARCHAR(32) NOT NULL, reason VARCHAR(200) NOT NULL DEFAULT '', has_photo BOOLEAN NOT NULL DEFAULT FALSE, proof_mime VARCHAR(32) NOT NULL DEFAULT '', proof_sha256 VARCHAR(64) NOT NULL DEFAULT '', proof_size INT NOT NULL DEFAULT 0, opened_at DATETIME NOT NULL, handled_by VARCHAR(32), handle_note VARCHAR(200) NOT NULL DEFAULT '', handled_at DATETIME, live_parcel_id BIGINT UNIQUE)");
+            st.execute("CREATE TABLE parcel_case_photos(case_id BIGINT PRIMARY KEY, mime_type VARCHAR(32) NOT NULL, photo_bytes MEDIUMBLOB NOT NULL, sha256 VARCHAR(64) NOT NULL, size_bytes INT NOT NULL, uploaded_by VARCHAR(32) NOT NULL, uploaded_at DATETIME NOT NULL)");
+            st.execute("CREATE TABLE delegation_pool(id BIGINT AUTO_INCREMENT PRIMARY KEY, parcel_id BIGINT NOT NULL, owner_id VARCHAR(32) NOT NULL, kind_id VARCHAR(20) NOT NULL, zone_hint VARCHAR(32) NOT NULL DEFAULT '', dorm_area VARCHAR(60) NOT NULL, delivery_mode VARCHAR(20) NOT NULL DEFAULT 'DROP_OFF', target_location VARCHAR(120) NOT NULL, owner_note VARCHAR(200) NOT NULL DEFAULT '', reward_note VARCHAR(80) NOT NULL DEFAULT '', share_phone BOOLEAN NOT NULL DEFAULT TRUE, status VARCHAR(20) NOT NULL, claimed_by VARCHAR(32), created_at DATETIME NOT NULL, claimed_at DATETIME, closed_at DATETIME, live_parcel_id BIGINT UNIQUE)");
+            st.execute("CREATE TABLE credit_ledger(id BIGINT AUTO_INCREMENT PRIMARY KEY, student_id VARCHAR(32) NOT NULL, delta INT NOT NULL, score_after INT NOT NULL, reason VARCHAR(160) NOT NULL, ref_tracking VARCHAR(40) NOT NULL DEFAULT '', created_at DATETIME NOT NULL)");
+            st.execute("INSERT INTO station_lock(id, revision) VALUES(1, 5)");
+            st.execute("INSERT INTO users(id,name,role,phone,email,active,pwd) VALUES('admin','管理员','ADMIN','','',TRUE,'" + Passwords.hash("Admin123") + "')");
+            st.execute("INSERT INTO users(id,name,role,phone,email,active,pwd) VALUES('s1','甲','STUDENT','','',TRUE,'" + Passwords.hash("Student123") + "')");
+            st.execute("INSERT INTO kinds(id,name,free_hours,daily_cents,active) VALUES('NORMAL','普通件',48,100,TRUE)");
+            st.execute("INSERT INTO slots(id,zone,kind_id,active) VALUES('A-01','A 区','NORMAL',TRUE)");
+            st.execute("INSERT INTO parcels(tracking,student_id,kind_id,slot_id,code,arrived,free_hours,daily_cents,live_slot,live_code) VALUES('V5-WAIT','s1','NORMAL','A-01','444555',CURRENT_TIMESTAMP,48,100,'A-01','444555')");
+        }
+        Bootstrap.initialize(v5Db, false);
+        try (StationService v6Svc = new StationService(v5Db)) {
+            User ma = v6Svc.login("admin", "Admin123");
+            Snapshot ms = v6Svc.load(ma);
+            int rev;
+            try (Connection c = v5Db.open(); Statement st = c.createStatement(); var rs = st.executeQuery("SELECT revision FROM station_lock WHERE id=1")) {
+                rev = rs.next() ? rs.getInt(1) : -1;
+            }
+            check(rev == 6 && ms.parcels().size() == 1 && ms.outbounds().isEmpty()
+                    && ms.payments().isEmpty() && ms.walletLogs().isEmpty(),
+                    "revision=5 库启动时自动无损升级至 revision=6，扩展钱包/寄件/支付三张新表且原数据零丢失");
         }
     }
 

@@ -132,4 +132,18 @@
 
 ---
 
+## 10. 学生在线寄件、校园余额钱包与支付宝官方沙箱收银（`v6`）
+
+围绕校园出站寄件与多渠道财务对账，系统在 `revision=6` 下落地对称阶梯运费策略（`ShippingFeePolicy`）、强制违禁品开箱验视与实称核价、纯 JDK 离线 100×150mm 热敏二维码电子面单、校园余额钱包（支持取件超期费扣款、寄件秒付、取消未揽收自动退款与不可篡改流水）、纯 JDK 17 支付宝官方沙箱 RSA2 网关（`precreate` / `query` / 异步回调幂等入账，未配密钥自动降级柜台审核二维码），以及管理员专属超期费减免与四联财务对账看板。
+
+| 学生端 · 在线寄件预约下单与阶梯运费实时核价 | 管理员/学生端 · 离线 ISO/IEC 18004 二维码热敏寄件面单 |
+| :---: | :---: |
+| ![学生在线寄件](../screenshots/web/outbound_student_create.png) | ![离线热敏二维码面单](../screenshots/web/outbound_waybill_qr.png) |
+
+| 学生端 · 校园余额钱包与扫码充值核验凭证弹窗 | 管理员端 · 钱包收银对账看板与支付宝沙箱配置入口 |
+| :---: | :---: |
+| ![校园钱包扫码充值](../screenshots/web/wallet_recharge_qr.png) | ![钱包收银对账看板](../screenshots/web/finance_counter_payments.png) |
+
+---
+
 [返回项目首页](../README.md)

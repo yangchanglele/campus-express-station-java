@@ -26,6 +26,8 @@ public final class StationFrame extends JFrame {
         PARCEL("包裹台账", "台账", "parcel"),
         DELEGATED("代取任务", "代取", "delegation"),
         POOL("代取广场", "广场", "delegation"),
+        OUTBOUND("在线寄件", "寄件", "parcel"),
+        WALLET("钱包收银", "钱包", "type"),
         OVERDUE("超时预警", "预警", "warning"),
         CHART("数据统计", "统计", "chart"),
         NOTICE("站内通知", "通知", "notice"),
@@ -309,12 +311,16 @@ public final class StationFrame extends JFrame {
     }
 
     boolean student() { return actor.isStudent(); }
-    private boolean admin() { return actor.isAdmin(); }
+    boolean admin() { return actor.isAdmin(); }
     int fee(Parcel p) { return service.estimateFee(p, data.now()); }
     String name(String id) { return id == null ? "—" : names.getOrDefault(id, id); }
     String kind(String id) { return types.getOrDefault(id, id); }
     String who(String id) { return id == null ? "—" : names.containsKey(id) ? name(id) + "  " + id : id; }
     static String yuan(int cents) { return "¥" + BigDecimal.valueOf(cents, 2).toPlainString(); }
+    static String yuan(long cents) { return "¥" + BigDecimal.valueOf(cents, 2).toPlainString(); }
+    long walletCentsOf(String userId) {
+        return data.users().stream().filter(u -> u.id().equals(userId)).mapToLong(User::walletCents).findFirst().orElse(0L);
+    }
     private static final DateTimeFormatter FULL = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final DateTimeFormatter SYNC = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss");
     static String date(LocalDateTime value) { return value == null ? "—" : FULL.format(value); }
@@ -322,19 +328,23 @@ public final class StationFrame extends JFrame {
     private String title(Page p) {
         if (student() && p == Page.PARCEL) return "我的包裹";
         if (student() && p == Page.NOTICE) return "我的通知";
+        if (p == Page.OUTBOUND) return student() ? "在线寄件" : "寄件出站";
+        if (p == Page.WALLET) return student() ? "校园钱包" : "钱包收银";
         if (p == Page.STUDENT) return admin() ? "账号管理" : "学生名录";
         return p.label;
     }
 
     private String railLabel(Page p) {
         if (student() && p == Page.PARCEL) return "我的";
+        if (p == Page.WALLET && !student()) return "收银";
         if (p == Page.STUDENT && admin()) return "账号";
         return p.shortLabel;
     }
 
     private record Counts(int today, int pending, int late, int warning, int myOwnPending,
                           int myDelegatedPending, int handoverTodo, int delegateTodo, int disputed,
-                          int openCaseCount, int openPoolCount, List<AnalyticsPanel.Zone> zones) {}
+                          int openCaseCount, int openPoolCount, int pendingOutbound, int pendingPayment,
+                          long myWalletCents, List<AnalyticsPanel.Zone> zones) {}
 
     private Counts liveCounts() {
         int today = 0, pending = 0, late = 0, warning = 0, myOwn = 0, myDel = 0;
@@ -367,6 +377,10 @@ public final class StationFrame extends JFrame {
         }
         int openCaseCount = openCases.size();
         int openPoolCount = (int) data.poolOrders().stream().filter(PoolOrder::isOpen).count();
+        int pendingOutbound = (int) data.outbounds().stream().filter(o ->
+                student() ? (o.isCreated() || o.isWeighed()) : (o.isCreated() || o.isWeighed() || o.isPaid())).count();
+        int pendingPayment = (int) data.payments().stream().filter(PaymentOrder::isPending).count();
+        long myWalletCents = student() ? walletCentsOf(actor.id()) : 0L;
         Map<String, AnalyticsPanel.Zone> areaMap = new TreeMap<>();
         for (Slot s : data.slots()) {
             if (!s.active()) continue;
@@ -374,7 +388,8 @@ public final class StationFrame extends JFrame {
             areaMap.put(s.zone(), new AnalyticsPanel.Zone(s.zone(), cur.occupied() + (occupied.containsKey(s.id()) ? 1 : 0), cur.capacity() + 1));
         }
         return new Counts(today, pending, late, warning, myOwn, myDel, handoverTodo, delegateTodo,
-                disputed, openCaseCount, openPoolCount, List.copyOf(areaMap.values()));
+                disputed, openCaseCount, openPoolCount, pendingOutbound, pendingPayment, myWalletCents,
+                List.copyOf(areaMap.values()));
     }
 
     private void render() {
@@ -402,6 +417,8 @@ public final class StationFrame extends JFrame {
         switch (page) {
             case PARCEL, DELEGATED, OVERDUE -> pageContent.add(parcels());
             case POOL -> pageContent.add(poolPage());
+            case OUTBOUND -> pageContent.add(outboundPage());
+            case WALLET -> pageContent.add(walletPage());
             case CHART -> pageContent.add(analytics());
             case STUDENT -> pageContent.add(students());
             case TYPE -> pageContent.add(kinds());
@@ -421,6 +438,8 @@ public final class StationFrame extends JFrame {
                 case PARCEL -> student() ? "包裹到站后，这里会显示货位和取件码。" : "使用“新件入库上架”或“批量入库”登记包裹。";
                 case DELEGATED -> "收到同学的委托或广场抢单后，可在这里查看取件码与交接状态。";
                 case POOL -> "暂无公开代取广场挂单；学生可在「我的包裹」点击「发至广场」发布顺路代取。";
+                case OUTBOUND -> student() ? "点击右上角「在线下单寄件」预约寄递，到站验视称重后支持校园余额或支付宝沙箱结算。" : "暂无学生寄件预约单；学生下单后可在此完成验视称重、收款出单与快递员揽收。";
+                case WALLET -> student() ? "暂无充值或消费支付单；点击「在线余额充值」可通过支付宝沙箱或柜台审核入账。" : "暂无待审核或历史收款记录；可点击「柜台余额充值」为学生即时入账。";
                 case OVERDUE -> "没有已超时或两小时内到期的在库包裹。";
                 case NOTICE -> "入库、委托和取件后，站内通知会显示在这里。";
                 case LOG -> "完成业务操作后，可在这里查看记录。";
@@ -477,8 +496,8 @@ public final class StationFrame extends JFrame {
 
     private Page[] pages() {
         return student()
-                ? new Page[]{Page.PARCEL, Page.DELEGATED, Page.POOL, Page.NOTICE}
-                : new Page[]{Page.PARCEL, Page.OVERDUE, Page.POOL, Page.CHART, Page.NOTICE, Page.LOG, Page.STUDENT, Page.SLOT, Page.TYPE};
+                ? new Page[]{Page.PARCEL, Page.DELEGATED, Page.POOL, Page.OUTBOUND, Page.WALLET, Page.NOTICE}
+                : new Page[]{Page.PARCEL, Page.OVERDUE, Page.OUTBOUND, Page.WALLET, Page.POOL, Page.CHART, Page.NOTICE, Page.LOG, Page.STUDENT, Page.SLOT, Page.TYPE};
     }
 
     private void navigate(Page target) {
@@ -490,6 +509,17 @@ public final class StationFrame extends JFrame {
 
     private String role() { return actor.roleLabel(); }
 
+    private int pageBadge(Page p, Counts counts) {
+        return switch (p) {
+            case OVERDUE -> counts.warning;
+            case DELEGATED -> counts.delegateTodo;
+            case POOL -> counts.openPoolCount;
+            case OUTBOUND -> counts.pendingOutbound;
+            case WALLET -> counts.pendingPayment;
+            default -> 0;
+        };
+    }
+
     private void showMenu(JButton anchor, Counts counts) {
         JPopupMenu choices = new JPopupMenu();
         choices.setBackground(WHITE);
@@ -500,9 +530,7 @@ public final class StationFrame extends JFrame {
         choices.add(headerItem);
         choices.addSeparator();
         for (Page p : pages()) {
-            int badge = p == Page.OVERDUE ? counts.warning
-                    : p == Page.DELEGATED ? counts.delegateTodo
-                    : p == Page.POOL ? counts.openPoolCount : 0;
+            int badge = pageBadge(p, counts);
             String text = title(p) + (badge > 0 ? "  (" + badge + ")" : "");
             JMenuItem item = new JMenuItem(text);
             item.setFont(font(13, true));
@@ -526,51 +554,50 @@ public final class StationFrame extends JFrame {
 
     /** 左侧 72px 竖直导览栏（徽标、页面切换与底部竖排院训）。 */
     private JPanel navigationRail(Counts counts) {
-        JPanel rail = new JPanel(new BorderLayout(0, 8));
+        JPanel rail = new JPanel(new BorderLayout(0, 6));
         rail.setBackground(CSAI_NAVY);
         rail.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 0, 0, 2, Color.BLACK),
-                gap(10, 6, 14, 6)));
+                gap(8, 6, 10, 6)));
         rail.setPreferredSize(new Dimension(72, 600));
         rail.setMinimumSize(new Dimension(72, 420));
 
-        JPanel top = panel(new BoxLayout(new JPanel(), BoxLayout.Y_AXIS));
-        top = new JPanel();
+        JPanel top = new JPanel();
         top.setOpaque(false);
         top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
 
         // 校徽 + 院徽双圆白底黑框徽标
-        JComponent zzuEmblem = emblemView("zzu-emblem.png", 36, true);
+        JComponent zzuEmblem = emblemView("zzu-emblem.png", 34, true);
         zzuEmblem.setAlignmentX(Component.CENTER_ALIGNMENT);
         zzuEmblem.setToolTipText("郑州大学");
-        JComponent csaiEmblem = emblemView("csai-emblem.png", 36, true);
+        JComponent csaiEmblem = emblemView("csai-emblem.png", 34, true);
         csaiEmblem.setAlignmentX(Component.CENTER_ALIGNMENT);
         csaiEmblem.setToolTipText("计算机与人工智能学院");
         top.add(zzuEmblem);
-        top.add(Box.createVerticalStrut(7));
+        top.add(Box.createVerticalStrut(5));
         top.add(csaiEmblem);
-        top.add(Box.createVerticalStrut(12));
+        top.add(Box.createVerticalStrut(8));
 
         // 精简竖直导航项
-        for (Page target : pages()) {
-            int badgeCount = target == Page.OVERDUE ? counts.warning
-                    : target == Page.DELEGATED ? counts.delegateTodo
-                    : target == Page.POOL ? counts.openPoolCount : 0;
-            JButton item = railButton(target, badgeCount);
+        Page[] list = pages();
+        boolean dense = list.length > 9;
+        for (Page target : list) {
+            int badgeCount = pageBadge(target, counts);
+            JButton item = railButton(target, badgeCount, dense);
             item.setAlignmentX(Component.CENTER_ALIGNMENT);
             top.add(item);
-            top.add(Box.createVerticalStrut(4));
+            top.add(Box.createVerticalStrut(dense ? 2 : 4));
         }
         rail.add(top, BorderLayout.NORTH);
 
         // 底部竖排白色院训（计往开来 智行合一）
-        JPanel mottoWrap = panel(new FlowLayout(FlowLayout.CENTER, 0, 4));
-        mottoWrap.add(mottoView(46));
+        JPanel mottoWrap = panel(new FlowLayout(FlowLayout.CENTER, 0, 2));
+        mottoWrap.add(mottoView(42));
         rail.add(mottoWrap, BorderLayout.SOUTH);
         return rail;
     }
 
-    private JButton railButton(Page target, int badgeCount) {
+    private JButton railButton(Page target, int badgeCount, boolean dense) {
         boolean active = page == target;
         String label = railLabel(target);
         String badge = badgeCount > 0 ? "(" + badgeCount + ")" : "";
@@ -627,7 +654,7 @@ public final class StationFrame extends JFrame {
                 }
             }
         };
-        int h = badge.isEmpty() ? 32 : 44;
+        int h = badge.isEmpty() ? (dense ? 27 : 32) : (dense ? 36 : 42);
         Dimension dim = new Dimension(58, h);
         b.setPreferredSize(dim);
         b.setMinimumSize(dim);
@@ -669,8 +696,11 @@ public final class StationFrame extends JFrame {
             kpi.add(numLabel(Integer.toString(counts.warning), 14f, true, counts.warning > 0 ? ALERT_RED : INK));
             CreditSummary myCredit = creditOf(actor.id());
             kpi.add(text("|", 13f, true, INK));
-            kpi.add(text("代取信用", 13f, true, INK));
+            kpi.add(text("信用", 13f, true, INK));
             kpi.add(numLabel(myCredit.score() + "分", 14f, true, myCredit.canClaimPool() ? FOREST : ALERT_RED));
+            kpi.add(text("|", 13f, true, INK));
+            kpi.add(text("余额", 13f, true, INK));
+            kpi.add(numLabel(yuan(counts.myWalletCents), 14f, true, counts.myWalletCents > 0 ? FOREST : CRIMSON));
         } else {
             kpi.add(text("今日入库", 13f, true, INK));
             kpi.add(numLabel(Integer.toString(counts.today), 14f, true, INK));
@@ -680,6 +710,16 @@ public final class StationFrame extends JFrame {
             kpi.add(text("|", 13f, true, INK));
             kpi.add(text("已超时", 13f, true, INK));
             kpi.add(numLabel(Integer.toString(counts.late), 14f, true, counts.late > 0 ? ALERT_RED : INK));
+            if (counts.pendingOutbound > 0) {
+                kpi.add(text("|", 13f, true, INK));
+                kpi.add(text("待办寄件", 13f, true, INK));
+                kpi.add(numLabel(Integer.toString(counts.pendingOutbound), 14f, true, CSAI_NAVY));
+            }
+            if (counts.pendingPayment > 0) {
+                kpi.add(text("|", 13f, true, INK));
+                kpi.add(text("待审收银", 13f, true, ALERT_RED));
+                kpi.add(numLabel(Integer.toString(counts.pendingPayment), 14f, true, ALERT_RED));
+            }
             if (counts.disputed > 0) {
                 kpi.add(text("|", 13f, true, INK));
                 kpi.add(text("交接异常", 13f, true, ALERT_RED));
@@ -1111,6 +1151,165 @@ public final class StationFrame extends JFrame {
         return stack;
     }
 
+    /** 学生在线寄件 / 站方出站物流全生命周期工作台（预约 → 开箱验视称重核价 → 余额/沙箱/柜台收款出单 → 快递员揽收）。 */
+    private JPanel outboundPage() {
+        JPanel stack = panel(new BorderLayout(0, 8));
+        StationTable<OutboundOrder> t = new StationTable<>(
+                "搜寄件单号、出站运单号、寄件人、收件人、目的省份或快递公司",
+                new String[]{"寄件单号", student() ? "出站运单号" : "寄件学生", "快递", "收件人 / 目的省", "物品 / 重量", "核定运费", "支付渠道", "状态", "快捷操作"},
+                new int[]{122, 118, 66, 148, 126, 80, 96, 108, 186},
+                7,
+                "全部状态", "待验视称重", "已核价·待支付", "已支付·待揽收", "快递员已揽收", "已取消");
+        for (OutboundOrder o : data.outbounds()) {
+            String weightText = o.actualWeightGrams() > 0
+                    ? String.format(Locale.ROOT, "%.2fkg(实称)", o.actualWeightGrams() / 1000.0)
+                    : String.format(Locale.ROOT, "%.2fkg(预估)", o.estWeightGrams() / 1000.0);
+            String extra = o.trackingNo() + " " + who(o.studentId()) + " " + o.recipientPhone()
+                    + " " + o.destAddress() + " " + o.studentNote() + " " + o.courierNote();
+            t.record(o, extra,
+                    o.orderNo(),
+                    student() ? (o.trackingNo().isEmpty() ? "支付后签发" : o.trackingNo()) : name(o.studentId()),
+                    o.carrier(),
+                    o.recipientName() + " · " + o.destProvince(),
+                    o.itemCategory() + " · " + weightText,
+                    yuan(o.feeCents()),
+                    o.payChannelLabel(),
+                    o.statusLabel(),
+                    "");
+        }
+        t.filterRule((o, opt) -> opt.equals(o.statusLabel()));
+        t.rowTint(o -> o.isWeighed() ? ROW_WARN : o.isCreated() ? WHITE : o.isPaid() ? ICE : WHITE);
+        t.rowActions(8, o -> {
+            List<StationTable.RowAction> acts = new ArrayList<>();
+            if (student()) {
+                if (o.isWeighed()) {
+                    acts.add(new StationTable.RowAction("立即支付", true, () -> dialogs.payOutbound(o)));
+                    acts.add(new StationTable.RowAction("取消", false, () -> dialogs.cancelOutbound(o)));
+                } else if (o.isCreated()) {
+                    acts.add(new StationTable.RowAction("取消预约", false, () -> dialogs.cancelOutbound(o)));
+                } else if (o.isPaid()) {
+                    acts.add(new StationTable.RowAction("打印面单", true, () -> dialogs.outboundWaybill(o)));
+                    acts.add(new StationTable.RowAction("取消退款", false, () -> dialogs.cancelOutbound(o)));
+                } else if (o.isShipped()) {
+                    acts.add(new StationTable.RowAction("打印面单", true, () -> dialogs.outboundWaybill(o)));
+                }
+            } else {
+                if (o.isCreated()) {
+                    acts.add(new StationTable.RowAction("验视核价", true, () -> dialogs.weighOutbound(o)));
+                    acts.add(new StationTable.RowAction("取消", false, () -> dialogs.cancelOutbound(o)));
+                } else if (o.isWeighed()) {
+                    acts.add(new StationTable.RowAction("柜台收款", true, () -> dialogs.payOutbound(o)));
+                    acts.add(new StationTable.RowAction("重称", false, () -> dialogs.weighOutbound(o)));
+                    acts.add(new StationTable.RowAction("取消", false, () -> dialogs.cancelOutbound(o)));
+                } else if (o.isPaid()) {
+                    acts.add(new StationTable.RowAction("快递揽收", true, () -> dialogs.dispatchOutbound(o)));
+                    acts.add(new StationTable.RowAction("面单", false, () -> dialogs.outboundWaybill(o)));
+                    acts.add(new StationTable.RowAction("取消退款", false, () -> dialogs.cancelOutbound(o)));
+                } else if (o.isShipped()) {
+                    acts.add(new StationTable.RowAction("打印面单", false, () -> dialogs.outboundWaybill(o)));
+                }
+            }
+            acts.add(new StationTable.RowAction("详情", false, () -> dialogs.outboundDetail(o)));
+            return acts;
+        });
+        t.details(dialogs::outboundDetail);
+        if (student()) {
+            t.addAction("在线下单寄件", "plus", true, false, dialogs::createOutbound);
+            t.addAction("运费试算", null, false, false, dialogs::estimateShipping);
+            t.addAction("钱包充值", null, false, false, dialogs::rechargeWallet);
+        } else {
+            t.addAction("运费试算", null, false, false, dialogs::estimateShipping);
+            t.addAction("导出 CSV", "export", false, false, () -> exportCsv(t, "出站寄件台账"));
+        }
+        table = t;
+        stack.add(t, BorderLayout.CENTER);
+        JLabel foot = text("运费计价规则（ShippingFeePolicy）：" + service.describeShippingFee()
+                + " · 须开箱验视违禁品后核价，取消已付未揽收寄件自动原路退回校园余额。", 12.2f, true, INK);
+        foot.setBorder(gap(2, 2, 0, 2));
+        stack.add(foot, BorderLayout.SOUTH);
+        return stack;
+    }
+
+    /** 校园余额钱包与多渠道收银对账中心（余额充值、支付宝官方沙箱预下单/查单、柜台审核入账与资金流水）。 */
+    private JPanel walletPage() {
+        JPanel stack = panel(new BorderLayout(0, 8));
+        StationTable<PaymentOrder> t = new StationTable<>(
+                "搜支付单号、学生学号/姓名、业务类型、收款渠道或说明",
+                new String[]{"支付单号", "学生", "业务类型", "金额", "支付渠道", "状态", "摘要说明", "创建时间", "操作"},
+                new int[]{132, 110, 86, 78, 108, 96, 178, 126, 160},
+                5,
+                "全部状态", "待支付/待确认", "已支付入账", "已取消", "已原路退款");
+        long paidSum = 0L;
+        int paidCnt = 0;
+        for (PaymentOrder po : data.payments()) {
+            if (po.isPaid()) { paidSum += po.amountCents(); paidCnt++; }
+            String extra = who(po.studentId()) + " " + po.gatewayTradeNo() + " " + po.note() + " " + po.qrCode();
+            t.record(po, extra,
+                    po.outTradeNo(),
+                    name(po.studentId()),
+                    po.bizTypeLabel(),
+                    yuan(po.amountCents()),
+                    po.channelLabel(),
+                    po.statusLabel(),
+                    po.subject(),
+                    date(po.createdAt()),
+                    "");
+        }
+        t.filterRule((po, opt) -> opt.equals(po.statusLabel()));
+        t.rowTint(po -> po.isPending() ? ROW_WARN : WHITE);
+        t.rowActions(8, po -> {
+            List<StationTable.RowAction> acts = new ArrayList<>();
+            if (po.isPending()) {
+                if (student()) {
+                    acts.add(new StationTable.RowAction("付款码", true, () -> dialogs.showPaymentQr(po)));
+                    if ("ALIPAY_SANDBOX".equals(po.channel())) {
+                        acts.add(new StationTable.RowAction("查单", false, () -> dialogs.pollPayment(po)));
+                    }
+                    acts.add(new StationTable.RowAction("取消", false, () -> dialogs.cancelPayment(po)));
+                } else {
+                    acts.add(new StationTable.RowAction("核验收款", true, () -> dialogs.confirmPayment(po)));
+                    if ("ALIPAY_SANDBOX".equals(po.channel()) && service.getAlipayConfig().isConfigured()) {
+                        acts.add(new StationTable.RowAction("查单", false, () -> dialogs.pollPayment(po)));
+                    }
+                    acts.add(new StationTable.RowAction("取消", false, () -> dialogs.cancelPayment(po)));
+                }
+            }
+            acts.add(new StationTable.RowAction("详情", false, () -> dialogs.info(
+                    "支付单详情 · " + po.outTradeNo(),
+                    "商户单号", po.outTradeNo(),
+                    "学生账号", who(po.studentId()),
+                    "业务类型", po.bizTypeLabel(),
+                    "交易金额", yuan(po.amountCents()),
+                    "支付渠道", po.channelLabel(),
+                    "当前状态", po.statusLabel(),
+                    "支付宝交易号", po.gatewayTradeNo().isEmpty() ? "—" : po.gatewayTradeNo(),
+                    "摘要说明", po.subject(),
+                    "备注", po.note().isEmpty() ? "—" : po.note(),
+                    "创建 / 入账", date(po.createdAt()) + "  /  " + date(po.paidAt()))));
+            return acts;
+        });
+        if (student()) {
+            t.addAction("在线余额充值", "plus", true, false, dialogs::rechargeWallet);
+            t.addAction("余额流水明细", null, false, false, () -> dialogs.walletLedger(actor.id()));
+        } else {
+            t.addAction("柜台余额充值", "plus", true, false, () -> dialogs.counterTopUp(null));
+            t.addAction("余额流水总账", null, false, false, () -> dialogs.walletLedger(null));
+            if (admin()) t.addAction("支付宝沙箱配置", "edit", false, false, dialogs::alipayConfig);
+            t.addAction("导出 CSV", "export", false, false, () -> exportCsv(t, "钱包收银对账单"));
+        }
+        table = t;
+        stack.add(t, BorderLayout.CENTER);
+        String footText = student()
+                ? "当前校园钱包可用余额：" + yuan(walletCentsOf(actor.id()))
+                + " · 支付宝沙箱通道：" + (service.getAlipayConfig().isConfigured() ? "已对接官方沙箱当面付" : "柜台审核降级模式")
+                + " · 余额可用于超期费扣款与在线寄件秒付。"
+                : "已确认入账 " + paidCnt + " 笔（合计 " + yuan(paidSum) + "） · 支付宝通道：" + service.getAlipayConfig().maskedSummary();
+        JLabel foot = text(footText, 12.2f, true, INK);
+        foot.setBorder(gap(2, 2, 0, 2));
+        stack.add(foot, BorderLayout.SOUTH);
+        return stack;
+    }
+
     private static String state(boolean active) { return active ? "已启用" : "已停用"; }
 
     private <T> StationTable<T> master(StationTable<T> t, Consumer<T> view, Consumer<T> edit) {
@@ -1141,7 +1340,8 @@ public final class StationFrame extends JFrame {
                     : "已启用".equals(opt) ? u.active()
                     : "已停用".equals(opt) ? !u.active() : true);
             Consumer<User> view = u -> dialogs.info("账号详情", "账号", u.id(), "姓名", u.name(),
-                    "角色", u.roleLabel(), "手机", u.phone(), "提醒邮箱", u.email(), "状态", state(u.active()));
+                    "角色", u.roleLabel(), "手机", u.phone(), "提醒邮箱", u.email(),
+                    "校园余额", u.isStudent() ? yuan(u.walletCents()) : "—", "状态", state(u.active()));
             Consumer<User> edit = u -> {
                 if (u.isStaff()) dialogs.staffAccount(u);
                 else dialogs.student(u);
@@ -1152,6 +1352,10 @@ public final class StationFrame extends JFrame {
             t.action("调信用", null, false, () -> t.selected(u -> {
                 if (u.isStudent()) dialogs.adjustCredit(u);
                 else warn("仅支持对学生账号调整代取信用分。");
+            }));
+            t.action("充值", null, false, () -> t.selected(u -> {
+                if (u.isStudent()) dialogs.counterTopUp(u);
+                else warn("仅支持为学生账号充值校园钱包。");
             }));
             t.addAction("新增学生", "plus", true, false, () -> dialogs.student(null));
             t.addAction("新增站员", "plus", false, false, () -> dialogs.staffAccount(null));

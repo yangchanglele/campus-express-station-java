@@ -22,7 +22,7 @@
 
 ### 2.1 不可变领域模型（`src/station/Models.java`）
 
-核心领域实体使用 20 个 Java 17 `record` 表示：基础 7 类（`User`、`Kind`、`Slot`、`Parcel`、`Notice`、`Event`、`Snapshot`）、邮箱与代取扩展 3 类（`EmailReminder`、`Delegation`、`ProofPhoto`）、扫码合单与逆向异常件扩展 5 类（`ParcelCase`、`CasePhoto`、`BundleItem`、`PickupBundle`、`BatchCheckoutResult`）以及批量入库、公开代取广场与信用体系扩展 5 类（`BatchReceiveRequest`、`BatchReceiveResult`、`PoolOrder`、`CreditSummary`、`CreditRecord`）。
+核心领域实体使用 23 个 Java 17 `record` 表示：基础 7 类（`User`、`Kind`、`Slot`、`Parcel`、`Notice`、`Event`、`Snapshot`）、邮箱与代取扩展 3 类（`EmailReminder`、`Delegation`、`ProofPhoto`）、扫码合单与逆向异常件扩展 5 类（`ParcelCase`、`CasePhoto`、`BundleItem`、`PickupBundle`、`BatchCheckoutResult`）、批量入库与公开代取广场信用体系扩展 5 类（`BatchReceiveRequest`、`BatchReceiveResult`、`PoolOrder`、`CreditSummary`、`CreditRecord`），以及在线寄件、校园钱包与支付网关扩展 3 类（`WalletRecord`、`PaymentOrder`、`OutboundOrder`）。
 
 - `Snapshot` 在紧凑构造器中对全部集合执行 `List.copyOf()` 冻结，`ProofPhoto` 与 `CasePhoto` 对原始图片字节执行防御性拷贝，避免表现层意外修改共享数据；
 - `Parcel` 通过收件人、代取人与实取人三个学号字段关联 `User`，并新增 `disposal` 枚举列区分正常出库（`PICKED`）、拒收退回（`RETURNED`）与滞留清架（`CLEARED`）；`Delegation` 与 `ParcelCase` 分别独立承载代取交接与逆向/异常件处置生命周期；
@@ -32,6 +32,7 @@
 
 - **货位分配策略（`SlotStrategy`）**：默认实现 `LeastLoadedZone` 仅筛选匹配快件类型且启用的货位，使用 `long` 型交叉相乘（`occA * capB` 与 `occB * capA`）比较各区负载率，消除浮点误差，同负载率按货位编号字典序取最小。
 - **超期计费策略（`FeePolicy`）**：`StartedDayFee` 按免费截止时间起每连续 24 小时向上取整一天，并在乘法前做上界防溢出校验；`CappedDayFee` 作为装饰器包装任意基础 `FeePolicy`，在不改动 `StationService` 调用点的前提下增加封顶天数约束。
+- **出站寄件运费策略与支付网关策略（`ShippingFeePolicy` / `PaymentGateway`）**：`TieredWeightShippingFee` 以全整型“分”精度执行省内/跨省/偏远首续重 + 顺丰/EMS 附加 + 可选保价计算；`AlipaySandboxGateway` 以纯 JDK 17 `SHA256withRSA` + `HttpClient` 实现 `precreate` / `query` / `verifyCallbackSignature`，零第三方 SDK 依赖且支持后续无缝替换其他支付实现。
 
 ### 2.3 泛型表格与模板方法图表
 
@@ -50,7 +51,7 @@
 
 ## 3. 数据库不变量与并发控制
 
-底层在 `revision=5` 下共包含 13 张业务表（`users`、`kinds`、`slots`、`parcels`、`notices`、`events`、`email_reminders`、`delegations`、`delegation_photos`、`parcel_cases`、`parcel_case_photos`、`delegation_pool`、`credit_ledger`）与 1 张单行协调锁表（`station_lock`），H2（MySQL 兼容模式）与 MySQL 8.0 共用同一套建表、平滑迁移（`v1 → v2 → v3 → v4 → v5`）与查询 SQL。
+底层在 `revision=6` 下共包含 16 张业务表（`users`、`kinds`、`slots`、`parcels`、`notices`、`events`、`email_reminders`、`delegations`、`delegation_photos`、`parcel_cases`、`parcel_case_photos`、`delegation_pool`、`credit_ledger`、`wallet_ledger`、`payment_orders`、`outbound_orders`）与 1 张单行协调锁表（`station_lock`），H2（MySQL 兼容模式）与 MySQL 8.0 共用同一套建表、平滑迁移（`v1 → v2 → v3 → v4 → v5 → v6`）与查询 SQL。
 
 ### 3.1 可空唯一列与双向 `CHECK` 约束
 
@@ -70,6 +71,7 @@
 - **逆向退件、破损拍照挂起与滞留清架**：学生可在线申请或撤回拒收退件，站员核验退回快递员后标记 `disposal='RETURNED'` 并释位免责；站员登记破损件须拍照存证（魔数校验 + SHA-256 + 4 方 RBAC）并阻断直接/合单出库，支持学生看图转拒收或站方解挂；管理员专属支持清架超期满 72 小时的长期滞留件（`disposal='CLEARED'`）；
 - **早高峰批量入库与离线二维码货架贴纸**：`receiveBatch` 在单次 `station_lock` 写事务内支持最多 50 件多类型包裹原子导入，预检全部运单唯一性、学号有效性及货位余量并动态刷新内存占用集合驱动 `LeastLoadedZone` 均衡分流，任一行不合法整批零残留回滚；`QrCode.buildShelfLabelSheetHtml` 离线输出纯黑白 `@media print` A4/热敏贴纸，Swing 端同步支持 `PrinterJob` 原生打印；
 - **校内公开代取广场与代取信用体系**：`delegation_pool` 在 `OPEN` 阶段对非发单学生严格隐去 `parcelId`、运单号、发单学号/姓名与精确门牌，仅展示宿舍片区、货区、快件类型与酬谢；`claimPoolOrder` 在 `station_lock` 行锁内校验抢单人信用分 `≥ 60` 并以条件更新防并发超卖（10 线程实测严格 1 人胜出），胜出即无缝创建 `ACCEPTED` 代取单并向胜出者解锁 6 位取件码与详细门牌；`credit_ledger` 记录不可篡改信用流水（基准 100 分，按时签收 +3、已接单反悔 -2、仲裁按责扣分、管理员受控调分）；
+- **学生在线寄件、校园余额钱包与纯 JDK 支付宝官方沙箱直连（`v6`）**：`outbound_orders` 建立 `CREATED → WEIGHED → PAID → SHIPPED / CANCELLED` 单向状态机，强制开箱违禁品验视后按 `ShippingFeePolicy` 核价，收款即签发 `ZZUS...` 出站单号与离线 100×150mm 热敏二维码面单（`ZZUOUT|V1|...`），未揽收取消自动原路退回校园余额；`users.wallet_cents` 与 `wallet_ledger` / `payment_orders` 支撑全整型分精度钱包充值、超期费余额扣款与管理员超期费减免（严格拦截站员越权）；`AlipaySandboxGateway` 在数据库写锁外调用官方沙箱 `precreate`/`query`，`handleAlipayNotify` 通过 RSA2 验签与 `WHERE status='PENDING'` 实现回调重放严格幂等，未配置密钥时自动降级为柜台核验二维码；
 - **读写分离隔离**：所有修改状态的写事务在 `READ COMMITTED` 下锁定 `station_lock(id=1) FOR UPDATE` 串行化选位、换码、单件/合单核销及逆向状态迁移，提交后立即可见最新状态；快照查询在 `REPEATABLE READ` 下免协调锁并发执行，不阻塞柜台读写。
 
 | 委托代取与动态换码跨角色泳道图 | 并发入库与排他行锁串行化时序图 |

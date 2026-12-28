@@ -41,7 +41,11 @@
 | :---: | :---: |
 | ![离线二维码货架贴纸](screenshots/web/shelf_labels_qr.png) | ![公开代取广场抢单](screenshots/web/pool_marketplace_claim.png) |
 
-更多角色页面（登录页、学生端代取拍照留证、破损件拍照挂起与拒收退件处置、批量入库导入与学生代取信用画像、QQ 邮箱配置弹窗、货架/费率维护、操作日志与窄屏适配）见 [全功能界面预览](docs/screenshots.md)。
+| 学生在线寄件预约与阶梯运费实时核价 | 离线热敏二维码电子面单与校园余额/沙箱支付 |
+| :---: | :---: |
+| ![学生在线寄件](screenshots/web/outbound_student_create.png) | ![离线热敏面单](screenshots/web/outbound_waybill_qr.png) |
+
+更多角色页面（登录页、学生端代取拍照留证、破损件拍照挂起与拒收退件处置、批量入库导入与学生代取信用画像、校园余额钱包扫码充值与管理员收银对账看板、QQ 邮箱配置弹窗、货架/费率维护、操作日志与窄屏适配）见 [全功能界面预览](docs/screenshots.md)。
 
 ---
 
@@ -54,6 +58,7 @@
 - **阶梯计费与扫码合单核销**：`FeePolicy` 通过 `StartedDayFee`（按 24 小时向上取整，带整型溢出保护）与 `CappedDayFee`（封顶天数装饰器）组合扩展；包裹入库时固化当期费率快照；纯 JDK 17 实现零依赖 ISO/IEC 18004 标准二维码编码器（`QrCode.java`，GF(256) Reed-Solomon 纠错 + 8 掩模评分），学生端电子凭证卡离线渲染矢量取件二维码，柜台 `Ctrl+K` 支持 USB 扫码枪、摄像头与学号一键聚合该取件人名下**本人待取件 + 已接单代取件**，在单笔 `station_lock` 写事务内原子打包核销并二次复核合计金额。
 - **逆向物流与异常件闭环**：数据库 `v4` 增设 `parcels.disposal` 列与 `parcel_cases` / `parcel_case_photos` 表——支持学生在线申请拒收退回（处理前可撤回）与站员核验退回快递员（自动释放货位与取件码、免除超期费、终止关联代取）；支持站员登记到站破损件并强制上传魔数防伪 + SHA-256 现场照片挂起（挂起期间阻断直接/合单出库，支持学生看图核验后在线转拒收或现场验货解挂）；管理员专属支持对超期满 72 小时的长期滞留僵尸件执行清架归档。
 - **早高峰批量入库、离线二维码贴纸与公开代取广场（`v5`）**：支持站员/管理员粘贴或导入多行 CSV/TSV（单事务最多 50 件，按 `LeastLoadedZone` 动态均衡分位，任一行校验失败整批原子回滚），成功后基于纯 JDK `QrCode` 离线生成含 `@media print` 与矢量二维码的纯黑白 A4/热敏货架贴纸（Swing 同步支持 `PrinterJob` 原生打印）；扩展校内「公开代取广场」（`delegation_pool` 表，抢单前严格隐藏学号、姓名、运单号、门牌与 6 位取件码，仅公开宿舍片区与酬谢），并发抢单在 `station_lock` 行锁下严格仅 1 人胜出并自动转入两阶段安全代取；配套 `credit_ledger` 学生代取信用体系（初始 100 分、按时签收 +3、接单反悔 -2、仲裁按责扣分、≥110 分金牌代取、低于 60 分自动限制广场抢单）。
+- **学生在线寄件、校园余额钱包与纯 JDK 支付宝官方沙箱直连（`v6`）**：新增与入库计费对称的出站运费策略接口 `ShippingFeePolicy` / `TieredWeightShippingFee`（省内/跨省/偏远阶梯首续重 + 顺丰 +¥6 / EMS +¥2 + 可选保价 +¥2，全整型分精度计算），打通出站寄件全状态机（`CREATED → WEIGHED → PAID → SHIPPED / CANCELLED`），强制柜台违禁品开箱验视后核价，支付成功签发出站运单号 `ZZUS...` 与纯 JDK 离线 100×150mm 热敏二维码面单（`ZZUOUT|V1|...`），未揽收取消自动原路退回校园余额；新增 `users.wallet_cents`、`wallet_ledger` 与 `payment_orders` 不可篡改资金对账账本，实现纯 JDK 17 `PaymentGateway` / `AlipaySandboxGateway`（零第三方支付 SDK，直接使用 `SHA256withRSA` + `HttpClient` 对接 `openapi-sandbox.dl.alipaydev.com/gateway.do` 执行 `alipay.trade.precreate`、`alipay.trade.query` 与 RSA2 异步回调幂等入账；未配密钥时优雅降级为柜台审核二维码），同时在单件与合单核销全面支持校园余额/微信/支付宝/一卡通/现金多渠道登记及管理员专属超期费减免。
 - **并发一致性防线**：数据库层通过可空唯一列（`live_slot`、`live_code`）与双向 `CHECK` 约束保证在库唯一性与历史记录留存；写事务在 `READ COMMITTED` 下锁定单行协调锁 `station_lock` 串行化选位与核销，读快照在 `REPEATABLE READ` 下免锁并发读取。
 - **非阻塞桌面交互**：Swing 客户端全部数据库读写通过 `SwingWorker` 后台执行并拦截重复点击，同时支持 `< 960px` 窄屏自动切换顶部导航菜单与 RFC-4180 UTF-8 CSV 导出。
 - **QQ 邮箱临期异步提醒与验证码认证闭环**：统一由 `1265466664@qq.com` 经纯 JDK `SSLSocket`（`smtp.qq.com:465` 隐式 TLS / `587` STARTTLS）发送 HTML+纯文本双视图到期提醒与 6 位一次性验证码；后台采用 `ExpiryReminderEngine`（有界 64 容量 `synchronized + while + wait()/notifyAll()` 生产者-消费者管程）+ `email_reminders.dedupe_key` 幂等去重，以及 `EmailVerificationService`（学生自助注册与邮箱找回密码，5 分钟 TTL、60 秒冷却、5 次输错销毁、固定 `STUDENT` 角色防提权、重置后立即踢出旧会话），授权码仅从环境变量或本地私有配置读取，不入库不进代码。
@@ -108,7 +113,7 @@
 
 </details>
 
-- **自动化覆盖**：`StationTest` 210/210 项断言通过（含双线程 `CyclicBarrier` 并发抢位/核销、10 线程公开广场并发抢单行锁互斥、故障注入事务回滚、有界队列 `wait()/notifyAll()` 背压、环回 `127.0.0.1` SMTP 协议实测、幂等去重、`v1 → v2 → v3 → v4 → v5` 无损迁移、学生 QQ 邮箱验证码注册/防爆破/找回密码与旧会话踢出、三端角色闭环与 RBAC 越权拦截、两阶段代取接单防泄码/现场照片防伪/4 位当面交接码直签与仲裁、离线 QR 码核验与单事务多件合单打包核销、学生拒收/破损拍照挂起/滞留清架，以及早高峰批量入库回滚、离线货架贴纸生成与学生代取信用分治理），每次推送由 GitHub Actions 自动验证。
+- **自动化覆盖**：`StationTest` 241/241 项断言通过（含双线程 `CyclicBarrier` 并发抢位/核销、10 线程公开广场并发抢单行锁互斥、故障注入事务回滚、有界队列 `wait()/notifyAll()` 背压、环回 `127.0.0.1` SMTP 协议实测、本地 `127.0.0.1` HTTP 环回支付宝官方沙箱配真实 2048-bit RSA2 密钥对执行 `precreate`/`query`/回调验签与重放幂等、`v1 → v2 → v3 → v4 → v5 → v6` 无损迁移、学生 QQ 邮箱验证码注册/防爆破/找回密码、三端角色闭环与 RBAC 越权拦截、两阶段代取与现场照片防伪、离线 QR 码合单核销与管理员超期费减免、逆向退件/破损挂起/滞留清架、早高峰批量入库与贴纸，以及出站寄件开箱验视/热敏面单/取消自动退款），每次推送由 GitHub Actions 自动验证。
 - **并发压测（1–32 线程）**：32 线程纯读快照吞吐达 **2,662.2 ops/s**，纯写事务在单行协调锁串行化下稳定在均值 **2,379.2 ops/s**（18 组 3,734 笔事务 0 错误）；2–32 线程共 **100 轮** 热点抢位与同单并发核销全部唯一胜出、0 双分配。
 - **云端行锁交棒**：远程 MySQL 8.0 上 6 条并发写事务交棒间隙为 **0.06–0.09 ms**，冲突核销约 `167.3 ms` 快速回滚让锁，2 条只读快照并发穿透写锁期完成读取。
 - **界面异步响应（60 Hz EDT 探针）**：`SwingWorker` 异步化将 EDT 峰值阻塞由同步调用的 **2,081.6 ms** 降至 **3.16 ms**（降幅约 **659 倍**），716 帧采样 100% 落在 `16.67 ms` 帧预算内。
@@ -145,7 +150,7 @@ Run.cmd
 
 ### 2. 运行自动化测试
 
-包含 `StationTest`（210 项核心业务、三端角色闭环、代取安全交接与拍照留证、离线二维码合单核销、逆向退件/破损挂起/滞留清架、早高峰批量入库与贴纸、公开代取广场 10 线程并发抢单与信用体系、异步邮箱提醒与验证码认证断言）与 `GuiTest`（四角色 Swing 界面全链路回归）。
+包含 `StationTest`（241 项核心业务、三端角色闭环、代取安全交接与拍照留证、离线二维码合单核销、逆向退件/破损挂起/滞留清架、早高峰批量入库与贴纸、公开代取广场 10 线程并发抢单与信用体系、在线寄件/校园钱包/支付宝沙箱 RSA2 环回幂等、异步邮箱提醒与验证码认证断言）与 `GuiTest`（四角色 Swing 界面全链路回归）。
 
 ```bat
 :: Windows
@@ -216,8 +221,8 @@ Cloud.cmd
 
 ```text
 campus-express-station-java/
-├── src/station/                 # 桌面端与共享核心源码（25 个 Java 17 源文件 + 内嵌图片与字体）
-├── test/station/                # StationTest（184 项核心断言）与 GuiTest（Swing 四角色回归）
+├── src/station/                 # 桌面端与共享核心源码（30 个 Java 17 源文件 + 内嵌图片与字体）
+├── test/station/                # StationTest（241 项核心断言）与 GuiTest（Swing 四角色回归）
 ├── web-workbench/               # 复用核心服务的轻量 Web 工作台（WebServer.java + 原生前端 + RunWeb.cmd）
 ├── scripts/                     # macOS / Linux 编译、测试与启动脚本
 ├── lib/                         # 运行期 JAR 依赖及开源许可说明

@@ -8,15 +8,21 @@ import java.util.Objects;
 final class Models {
     private Models() {}
 
-    public record User(String id, String name, String role, String phone, String email, boolean active) {
+    public record User(String id, String name, String role, String phone, String email, boolean active, long walletCents) {
         public User {
             phone = phone == null ? "" : phone;
             email = email == null ? "" : email;
+            if (walletCents < 0) walletCents = 0L;
+        }
+
+        /** 兼容六参数构造（未传入余额时默认为 0 分）。 */
+        public User(String id, String name, String role, String phone, String email, boolean active) {
+            this(id, name, role, phone, email, active, 0L);
         }
 
         /** 兼容旧版五参数构造（未登记邮箱时默认为空字符串）。 */
         public User(String id, String name, String role, String phone, boolean active) {
-            this(id, name, role, phone, "", active);
+            this(id, name, role, phone, "", active, 0L);
         }
 
         public boolean isAdmin() { return "ADMIN".equals(role); }
@@ -40,13 +46,25 @@ final class Models {
     public record Parcel(long id, String tracking, String studentId, String kindId, String slotId,
                          String code, LocalDateTime arrived, int freeHours, int dailyCents,
                          String delegateId, LocalDateTime picked, String pickerId, int paidCents,
-                         String disposal) {
+                         String disposal, String payChannel, int waivedCents, String waiveReason) {
         private static final FeePolicy DEFAULT_POLICY = new StartedDayFee();
 
         public Parcel {
             disposal = (disposal == null || disposal.isBlank())
                     ? (picked == null ? "NONE" : "PICKED")
                     : disposal;
+            payChannel = (payChannel == null || payChannel.isBlank()) ? "CASH" : payChannel;
+            waivedCents = Math.max(0, waivedCents);
+            waiveReason = waiveReason == null ? "" : waiveReason;
+        }
+
+        /** 兼容十四参数构造（不含收款渠道与管理员减免字段）。 */
+        public Parcel(long id, String tracking, String studentId, String kindId, String slotId,
+                      String code, LocalDateTime arrived, int freeHours, int dailyCents,
+                      String delegateId, LocalDateTime picked, String pickerId, int paidCents,
+                      String disposal) {
+            this(id, tracking, studentId, kindId, slotId, code, arrived, freeHours, dailyCents,
+                    delegateId, picked, pickerId, paidCents, disposal, "CASH", 0, "");
         }
 
         /** 兼容旧版十三参数构造（在库默认 NONE，已出库默认 PICKED）。 */
@@ -54,7 +72,7 @@ final class Models {
                       String code, LocalDateTime arrived, int freeHours, int dailyCents,
                       String delegateId, LocalDateTime picked, String pickerId, int paidCents) {
             this(id, tracking, studentId, kindId, slotId, code, arrived, freeHours, dailyCents,
-                    delegateId, picked, pickerId, paidCents, picked == null ? "NONE" : "PICKED");
+                    delegateId, picked, pickerId, paidCents, picked == null ? "NONE" : "PICKED", "CASH", 0, "");
         }
 
         public boolean waiting() { return picked == null; }
@@ -394,11 +412,146 @@ final class Models {
         }
     }
 
+    /** 校园余额钱包不可篡改资金流水记录（充值 / 取件扣费 / 寄件扣费 / 退单退款 / 管理员调整）。 */
+    public record WalletRecord(long id, String studentId, int deltaCents, long balanceAfter,
+                               String bizType, String channel, String refNo, String actorId,
+                               String note, LocalDateTime createdAt) {
+        public WalletRecord {
+            studentId = studentId == null ? "" : studentId;
+            bizType = bizType == null ? "" : bizType;
+            channel = channel == null ? "" : channel;
+            refNo = refNo == null ? "" : refNo;
+            actorId = actorId == null ? "" : actorId;
+            note = note == null ? "" : note;
+        }
+
+        public String bizTypeLabel() {
+            return switch (bizType) {
+                case "RECHARGE" -> "余额充值";
+                case "PICKUP_FEE" -> "取件超期费";
+                case "SHIPPING_FEE" -> "寄件运费";
+                case "REFUND" -> "取消寄件退款";
+                case "ADMIN_ADJUST" -> "管理员调账";
+                default -> bizType;
+            };
+        }
+
+        public String channelLabel() { return Models.channelLabel(channel); }
+    }
+
+    /** 统一收款与充值支付单（支持支付宝官方沙箱当面付预下单/查单/RSA2 回调与柜台审核降级）。 */
+    public record PaymentOrder(long id, String outTradeNo, String studentId, String bizType, Long bizRefId,
+                               int amountCents, String channel, String status, String qrCode,
+                               String gatewayTradeNo, String subject, String note, String createdBy,
+                               String confirmedBy, LocalDateTime createdAt, LocalDateTime paidAt) {
+        public PaymentOrder {
+            outTradeNo = outTradeNo == null ? "" : outTradeNo;
+            studentId = studentId == null ? "" : studentId;
+            bizType = bizType == null ? "" : bizType;
+            channel = channel == null ? "" : channel;
+            status = status == null ? "" : status;
+            qrCode = qrCode == null ? "" : qrCode;
+            gatewayTradeNo = gatewayTradeNo == null ? "" : gatewayTradeNo;
+            subject = subject == null ? "" : subject;
+            note = note == null ? "" : note;
+            createdBy = createdBy == null ? "" : createdBy;
+            confirmedBy = confirmedBy == null ? "" : confirmedBy;
+        }
+
+        public boolean isPending() { return "PENDING".equals(status); }
+        public boolean isPaid() { return "PAID".equals(status); }
+
+        public String bizTypeLabel() {
+            return switch (bizType) {
+                case "RECHARGE" -> "余额充值";
+                case "SHIPPING" -> "寄件运费";
+                case "PICKUP" -> "超期保管费";
+                default -> bizType;
+            };
+        }
+
+        public String statusLabel() {
+            return switch (status) {
+                case "PENDING" -> "待支付/待确认";
+                case "PAID" -> "已支付入账";
+                case "CANCELLED" -> "已取消";
+                case "REFUNDED" -> "已原路退款";
+                default -> status;
+            };
+        }
+
+        public String channelLabel() { return Models.channelLabel(channel); }
+    }
+
+    /** 学生在线寄件 / 出站物流订单（预约下单 → 柜台开箱验视称重核价 → 余额/沙箱/柜台收款出单号 → 快递员揽收）。 */
+    public record OutboundOrder(
+            long id, String orderNo, String trackingNo, String studentId,
+            String recipientName, String recipientPhone, String destProvince, String destAddress,
+            String itemCategory, String carrier, boolean insured,
+            int estWeightGrams, int actualWeightGrams, boolean inspected,
+            int feeCents, String payChannel, String status,
+            String studentNote, String staffId, String courierNote,
+            LocalDateTime createdAt, LocalDateTime weighedAt, LocalDateTime paidAt,
+            LocalDateTime shippedAt, LocalDateTime cancelledAt) {
+        public OutboundOrder {
+            orderNo = orderNo == null ? "" : orderNo;
+            trackingNo = trackingNo == null ? "" : trackingNo;
+            studentId = studentId == null ? "" : studentId;
+            recipientName = recipientName == null ? "" : recipientName;
+            recipientPhone = recipientPhone == null ? "" : recipientPhone;
+            destProvince = destProvince == null ? "" : destProvince;
+            destAddress = destAddress == null ? "" : destAddress;
+            itemCategory = itemCategory == null ? "" : itemCategory;
+            carrier = carrier == null ? "" : carrier;
+            payChannel = payChannel == null ? "" : payChannel;
+            status = status == null ? "" : status;
+            studentNote = studentNote == null ? "" : studentNote;
+            staffId = staffId == null ? "" : staffId;
+            courierNote = courierNote == null ? "" : courierNote;
+        }
+
+        public boolean isCreated() { return "CREATED".equals(status); }
+        public boolean isWeighed() { return "WEIGHED".equals(status); }
+        public boolean isPaid() { return "PAID".equals(status); }
+        public boolean isShipped() { return "SHIPPED".equals(status); }
+        public boolean isCancelled() { return "CANCELLED".equals(status); }
+
+        public String statusLabel() {
+            return switch (status) {
+                case "CREATED" -> "待验视称重";
+                case "WEIGHED" -> "已核价·待支付";
+                case "PAID" -> "已支付·待揽收";
+                case "SHIPPED" -> "快递员已揽收";
+                case "CANCELLED" -> "已取消";
+                default -> status;
+            };
+        }
+
+        public String payChannelLabel() {
+            return payChannel.isEmpty() ? "—" : Models.channelLabel(payChannel);
+        }
+    }
+
+    public static String channelLabel(String channel) {
+        if (channel == null || channel.isBlank()) return "—";
+        return switch (channel) {
+            case "WALLET" -> "校园余额";
+            case "ALIPAY_SANDBOX" -> "支付宝沙箱扫码";
+            case "WECHAT_COUNTER" -> "柜台微信扫码";
+            case "ALIPAY_COUNTER" -> "柜台支付宝扫码";
+            case "CAMPUS_CARD" -> "校园一卡通";
+            case "CASH" -> "现金";
+            case "WAIVED" -> "管理员免单";
+            default -> channel;
+        };
+    }
+
     /** 拷贝集合，防止外部列表修改影响已显示的查询结果和统计图。 */
     public record Snapshot(List<User> users, List<Kind> kinds, List<Slot> slots, List<Parcel> parcels,
                            List<Notice> notices, List<Event> events, List<EmailReminder> reminders,
                            List<Delegation> delegations, List<ParcelCase> cases,
                            List<PoolOrder> poolOrders, List<CreditSummary> credits, List<CreditRecord> creditLogs,
+                           List<OutboundOrder> outbounds, List<PaymentOrder> payments, List<WalletRecord> walletLogs,
                            LocalDateTime now) {
         public Snapshot {
             users = List.copyOf(users);
@@ -413,6 +566,19 @@ final class Models {
             poolOrders = poolOrders == null ? List.of() : List.copyOf(poolOrders);
             credits = credits == null ? List.of() : List.copyOf(credits);
             creditLogs = creditLogs == null ? List.of() : List.copyOf(creditLogs);
+            outbounds = outbounds == null ? List.of() : List.copyOf(outbounds);
+            payments = payments == null ? List.of() : List.copyOf(payments);
+            walletLogs = walletLogs == null ? List.of() : List.copyOf(walletLogs);
+        }
+
+        /** 兼容十三参数构造（不含寄件出站与校园余额支付流水）。 */
+        public Snapshot(List<User> users, List<Kind> kinds, List<Slot> slots, List<Parcel> parcels,
+                        List<Notice> notices, List<Event> events, List<EmailReminder> reminders,
+                        List<Delegation> delegations, List<ParcelCase> cases,
+                        List<PoolOrder> poolOrders, List<CreditSummary> credits, List<CreditRecord> creditLogs,
+                        LocalDateTime now) {
+            this(users, kinds, slots, parcels, notices, events, reminders, delegations, cases,
+                    poolOrders, credits, creditLogs, List.of(), List.of(), List.of(), now);
         }
 
         /** 兼容旧版十参数构造（不含公开代取广场与信用分）。 */
@@ -420,7 +586,7 @@ final class Models {
                         List<Notice> notices, List<Event> events, List<EmailReminder> reminders,
                         List<Delegation> delegations, List<ParcelCase> cases, LocalDateTime now) {
             this(users, kinds, slots, parcels, notices, events, reminders, delegations, cases,
-                    List.of(), List.of(), List.of(), now);
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), now);
         }
 
         /** 兼容旧版九参数构造（不含逆向/异常件工单列表）。 */
@@ -428,7 +594,7 @@ final class Models {
                         List<Notice> notices, List<Event> events, List<EmailReminder> reminders,
                         List<Delegation> delegations, LocalDateTime now) {
             this(users, kinds, slots, parcels, notices, events, reminders, delegations, List.of(),
-                    List.of(), List.of(), List.of(), now);
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), now);
         }
 
         /** 兼容旧版八参数构造（不含代取交接明细列表）。 */
@@ -436,14 +602,14 @@ final class Models {
                         List<Notice> notices, List<Event> events, List<EmailReminder> reminders,
                         LocalDateTime now) {
             this(users, kinds, slots, parcels, notices, events, reminders, List.of(), List.of(),
-                    List.of(), List.of(), List.of(), now);
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), now);
         }
 
         /** 兼容旧版七参数构造。 */
         public Snapshot(List<User> users, List<Kind> kinds, List<Slot> slots, List<Parcel> parcels,
                         List<Notice> notices, List<Event> events, LocalDateTime now) {
             this(users, kinds, slots, parcels, notices, events, List.of(), List.of(), List.of(),
-                    List.of(), List.of(), List.of(), now);
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), now);
         }
     }
 }
