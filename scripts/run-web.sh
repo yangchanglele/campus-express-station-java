@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 mkdir -p classes-web
 javac --release 17 -encoding UTF-8 -cp "lib/*" -d classes-web \
   src/station/Models.java \
+  src/station/QrCode.java \
   src/station/Db.java \
   src/station/Sql.java \
   src/station/Passwords.java \

@@ -47,6 +47,8 @@ public final class StationFrame extends JFrame {
     private final Map<String, Parcel> occupied = new HashMap<>();
     private final Map<Long, Delegation> activeDelegations = new HashMap<>();
     private final Map<Long, Delegation> latestDelegations = new HashMap<>();
+    private final Map<Long, ParcelCase> openCases = new HashMap<>();
+    private final Map<Long, ParcelCase> latestCases = new HashMap<>();
     private final JLabel loading = text("", 14, true, INK);
     private Page page = Page.PARCEL;
     private StationTable<?> table;
@@ -119,6 +121,7 @@ public final class StationFrame extends JFrame {
         actor = null; data = null; table = null; page = Page.PARCEL;
         names.clear(); types.clear(); occupied.clear();
         activeDelegations.clear(); latestDelegations.clear();
+        openCases.clear(); latestCases.clear();
         StationLogin form = new StationLogin(mode, this::login, service::pingMs,
                 dialogs::registerStudent, dialogs::resetPassword);
         setContentPane(form); revalidate(); repaint();
@@ -201,6 +204,7 @@ public final class StationFrame extends JFrame {
     private void index() {
         names.clear(); types.clear(); occupied.clear();
         activeDelegations.clear(); latestDelegations.clear();
+        openCases.clear(); latestCases.clear();
         data.users().forEach(u -> names.put(u.id(), u.name()));
         data.kinds().forEach(k -> types.put(k.id(), k.name()));
         for (Parcel p : data.parcels()) if (p.waiting()) occupied.put(p.slotId(), p);
@@ -208,10 +212,16 @@ public final class StationFrame extends JFrame {
             latestDelegations.putIfAbsent(d.parcelId(), d);
             if (d.isActive()) activeDelegations.putIfAbsent(d.parcelId(), d);
         }
+        for (ParcelCase pc : data.cases()) {
+            latestCases.putIfAbsent(pc.parcelId(), pc);
+            if (pc.isOpen()) openCases.putIfAbsent(pc.parcelId(), pc);
+        }
     }
 
     Delegation activeDelegation(long parcelId) { return activeDelegations.get(parcelId); }
     Delegation latestDelegation(long parcelId) { return latestDelegations.get(parcelId); }
+    ParcelCase openCase(long parcelId) { return openCases.get(parcelId); }
+    ParcelCase latestCase(long parcelId) { return latestCases.get(parcelId); }
 
     <T> void job(String message, Callable<T> task, Consumer<T> success, Consumer<String> failure) {
         if (busy) return;
@@ -308,7 +318,7 @@ public final class StationFrame extends JFrame {
 
     private record Counts(int today, int pending, int late, int warning, int myOwnPending,
                           int myDelegatedPending, int handoverTodo, int delegateTodo, int disputed,
-                          List<AnalyticsPanel.Zone> zones) {}
+                          int openCaseCount, List<AnalyticsPanel.Zone> zones) {}
 
     private Counts liveCounts() {
         int today = 0, pending = 0, late = 0, warning = 0, myOwn = 0, myDel = 0;
@@ -339,13 +349,14 @@ public final class StationFrame extends JFrame {
                 }
             }
         }
+        int openCaseCount = openCases.size();
         Map<String, AnalyticsPanel.Zone> areaMap = new TreeMap<>();
         for (Slot s : data.slots()) {
             if (!s.active()) continue;
             AnalyticsPanel.Zone cur = areaMap.getOrDefault(s.zone(), new AnalyticsPanel.Zone(s.zone(), 0, 0));
             areaMap.put(s.zone(), new AnalyticsPanel.Zone(s.zone(), cur.occupied() + (occupied.containsKey(s.id()) ? 1 : 0), cur.capacity() + 1));
         }
-        return new Counts(today, pending, late, warning, myOwn, myDel, handoverTodo, delegateTodo, disputed, List.copyOf(areaMap.values()));
+        return new Counts(today, pending, late, warning, myOwn, myDel, handoverTodo, delegateTodo, disputed, openCaseCount, List.copyOf(areaMap.values()));
     }
 
     private void render() {
@@ -646,6 +657,11 @@ public final class StationFrame extends JFrame {
                 kpi.add(text("交接异常", 13f, true, ALERT_RED));
                 kpi.add(numLabel(Integer.toString(counts.disputed), 14f, true, ALERT_RED));
             }
+            if (counts.openCaseCount > 0) {
+                kpi.add(text("|", 13f, true, INK));
+                kpi.add(text("异常/退件", 13f, true, ALERT_RED));
+                kpi.add(numLabel(Integer.toString(counts.openCaseCount), 14f, true, ALERT_RED));
+            }
         }
         left.add(kpi);
         p.add(left, BorderLayout.WEST);
@@ -733,7 +749,14 @@ public final class StationFrame extends JFrame {
     private StationTable.RetentionSpec retentionOf(Parcel p) {
         Delegation del = activeDelegations.get(p.id());
         Delegation latest = latestDelegations.get(p.id());
+        ParcelCase openCase = openCases.get(p.id());
         if (!p.waiting()) {
+            if (p.isReturned()) {
+                return new StationTable.RetentionSpec(false, 0, INK, INK, "已拒收退回", false, "退回快递", MARKER, INK);
+            }
+            if (p.isCleared()) {
+                return new StationTable.RetentionSpec(false, 0, INK, INK, "已滞留清架", false, "清架归档", ICE, INK);
+            }
             if (del != null) {
                 if (del.isDisputed()) {
                     return new StationTable.RetentionSpec(false, 0, ALERT_RED, ALERT_RED, "已出库", false, "交接异常", SEAL_RED_BG, ALERT_RED);
@@ -760,7 +783,11 @@ public final class StationFrame extends JFrame {
         String status = p.statusLabel(now);
         String badge = "";
         Color badgeBg = ICE, badgeFg = INK;
-        if (del != null) {
+        if (openCase != null && openCase.isDamageHold()) {
+            badge = "破损挂起"; badgeBg = SEAL_RED_BG; badgeFg = ALERT_RED;
+        } else if (openCase != null && openCase.isReturnRequest()) {
+            badge = "申请拒收"; badgeBg = MARKER; badgeFg = INK;
+        } else if (del != null) {
             if (del.isPendingAccept()) { badge = "待接单"; badgeBg = MARKER; badgeFg = INK; }
             else if (del.isAccepted()) { badge = "已接单"; badgeBg = ICE; badgeFg = INK; }
         } else if (p.delegated()) {
@@ -805,13 +832,14 @@ public final class StationFrame extends JFrame {
                 5,
                 warning
                         ? new String[]{"所有预警", "已超时", "即将超时"}
-                        : new String[]{"全部状态", "全部在库", "待取件", "即将超时", "已超时", "委托中", "交接进行中", "交接异常", "已出库"});
+                        : new String[]{"全部状态", "全部在库", "待取件", "即将超时", "已超时", "异常/退件", "委托中", "交接进行中", "交接异常", "已出库", "已拒收退回", "已滞留清架"});
 
         for (Parcel p : all) {
             String status = p.statusLabel(data.now());
             if (warning && !"已超时".equals(status) && !"即将超时".equals(status)) continue;
             Delegation del = activeDelegations.get(p.id());
             Delegation latest = latestDelegations.get(p.id());
+            ParcelCase latestCase = latestCases.get(p.id());
             String codeCol;
             if (student()) {
                 if (!p.waiting()) codeCol = "已失效";
@@ -822,7 +850,8 @@ public final class StationFrame extends JFrame {
             }
             String extra = who(p.studentId()) + " " + who(p.delegateId()) + " " + who(p.pickerId()) + " "
                     + p.kindId() + " " + date(p.arrived()) + " " + date(p.picked())
-                    + (latest != null ? " " + latest.statusLabel() + " " + latest.targetLocation() + " " + latest.actualLocation() : "");
+                    + (latest != null ? " " + latest.statusLabel() + " " + latest.targetLocation() + " " + latest.actualLocation() : "")
+                    + (latestCase != null ? " " + latestCase.caseTypeLabel() + " " + latestCase.statusLabel() + " " + latestCase.reason() : "");
             t.record(p, extra,
                     p.tracking(),
                     codeCol,
@@ -836,8 +865,10 @@ public final class StationFrame extends JFrame {
         }
         t.filterRule((p, opt) -> {
             Delegation del = activeDelegations.get(p.id());
+            ParcelCase oc = openCases.get(p.id());
             return switch (opt) {
                 case "全部在库" -> p.waiting();
+                case "异常/退件" -> oc != null || p.isReturned() || p.isCleared();
                 case "委托中" -> p.delegated();
                 case "交接进行中" -> del != null && (del.isPendingAccept() || del.isAccepted() || del.isPicked() || del.isDelivered());
                 case "交接异常" -> del != null && del.isDisputed();
@@ -846,8 +877,9 @@ public final class StationFrame extends JFrame {
         });
         t.rowTint(p -> {
             Delegation del = activeDelegations.get(p.id());
-            if (del != null && del.isDisputed()) return ROW_OVERDUE;
-            if (del != null && del.isDelivered()) return ROW_WARN;
+            ParcelCase oc = openCases.get(p.id());
+            if ((del != null && del.isDisputed()) || (oc != null && oc.isDamageHold())) return ROW_OVERDUE;
+            if ((del != null && del.isDelivered()) || (oc != null && oc.isReturnRequest())) return ROW_WARN;
             if (!p.waiting()) return WHITE;
             return p.overdue(data.now()) ? ROW_OVERDUE : p.dueSoon(data.now()) ? ROW_WARN : WHITE;
         });
@@ -855,16 +887,26 @@ public final class StationFrame extends JFrame {
         t.rowActions(8, p -> {
             List<StationTable.RowAction> acts = new ArrayList<>();
             Delegation del = activeDelegations.get(p.id());
+            ParcelCase oc = openCases.get(p.id());
             if (student()) {
                 if (page == Page.PARCEL) {
                     if (p.waiting()) {
-                        acts.add(new StationTable.RowAction("凭证", true, () -> dialogs.pickupVoucher(p)));
-                        if (p.delegated()) {
-                            acts.add(new StationTable.RowAction("改地点", false, () -> dialogs.editDelegationInstruction(p)));
-                            acts.add(new StationTable.RowAction("改派", false, () -> dialogs.delegate(p)));
-                            acts.add(new StationTable.RowAction("撤销", false, () -> dialogs.revoke(p)));
+                        if (oc != null && oc.isDamageHold()) {
+                            acts.add(new StationTable.RowAction("看破损图", true, () -> dialogs.parcel(p)));
+                            acts.add(new StationTable.RowAction("申退", false, () -> dialogs.requestReturn(p)));
+                        } else if (oc != null && oc.isReturnRequest()) {
+                            acts.add(new StationTable.RowAction("凭证", true, () -> dialogs.pickupVoucher(p)));
+                            if (!oc.hasPhoto()) acts.add(new StationTable.RowAction("撤回拒收", false, () -> dialogs.cancelReturn(p)));
                         } else {
-                            acts.add(new StationTable.RowAction("委托代取", false, () -> dialogs.delegate(p)));
+                            acts.add(new StationTable.RowAction("凭证", true, () -> dialogs.pickupVoucher(p)));
+                            if (p.delegated()) {
+                                acts.add(new StationTable.RowAction("改地点", false, () -> dialogs.editDelegationInstruction(p)));
+                                acts.add(new StationTable.RowAction("改派", false, () -> dialogs.delegate(p)));
+                                acts.add(new StationTable.RowAction("撤销", false, () -> dialogs.revoke(p)));
+                            } else {
+                                acts.add(new StationTable.RowAction("委托代取", false, () -> dialogs.delegate(p)));
+                                acts.add(new StationTable.RowAction("拒收", false, () -> dialogs.requestReturn(p)));
+                            }
                         }
                     } else if (del != null && actor.id().equals(del.ownerId())) {
                         if (del.isDelivered()) {
@@ -897,11 +939,24 @@ public final class StationFrame extends JFrame {
                 }
             } else {
                 if (p.waiting()) {
-                    acts.add(new StationTable.RowAction("核验出库", true, () -> dialogs.checkout(p)));
-                    if (warning) {
-                        acts.add(new StationTable.RowAction("发邮件", false, () -> dialogs.sendParcelMail(p)));
-                    } else {
+                    if (oc != null && oc.isDamageHold()) {
+                        acts.add(new StationTable.RowAction("异常处置", true, () -> dialogs.resolveException(p)));
                         acts.add(new StationTable.RowAction("换位", false, () -> dialogs.relocate(p)));
+                    } else if (oc != null && oc.isReturnRequest()) {
+                        acts.add(new StationTable.RowAction("核验退件", true, () -> dialogs.confirmReturn(p)));
+                        acts.add(new StationTable.RowAction("核验出库", false, () -> dialogs.checkout(p)));
+                    } else {
+                        acts.add(new StationTable.RowAction("核验出库", true, () -> dialogs.checkout(p)));
+                        if (warning) {
+                            acts.add(new StationTable.RowAction("发邮件", false, () -> dialogs.sendParcelMail(p)));
+                            long overH = p.overdue(data.now()) ? Duration.between(p.deadline(), data.now()).toHours() : -1;
+                            if (admin() && overH >= StationService.STALE_CLEAR_MIN_OVERDUE_HOURS) {
+                                acts.add(new StationTable.RowAction("清架", false, () -> dialogs.clearStale(p)));
+                            }
+                        } else {
+                            acts.add(new StationTable.RowAction("换位", false, () -> dialogs.relocate(p)));
+                            acts.add(new StationTable.RowAction("破损", false, () -> dialogs.reportException(p)));
+                        }
                     }
                 } else if (del != null && del.isDisputed()) {
                     acts.add(new StationTable.RowAction("处理异常", true, () -> dialogs.resolveDispute(p)));
@@ -918,7 +973,7 @@ public final class StationFrame extends JFrame {
                 t.addAction("邮件记录", null, false, false, dialogs::emailLog);
                 t.addAction("导出 CSV", "export", false, false, () -> exportCsv(t, "超时预警"));
             } else {
-                t.addAction("取件码核销", null, false, false, dialogs::quickCheckout);
+                t.addAction("扫码/合单核销", null, false, false, dialogs::quickCheckout);
                 t.addAction("新件入库上架", "plus", true, false, dialogs::receive);
                 t.addAction("导出 CSV", "export", false, false, () -> exportCsv(t, "包裹台账"));
             }

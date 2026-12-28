@@ -39,6 +39,8 @@ public final class StationTest {
         test.emailAuthAndRegistration();
         test.roleWorkflowUpgrades();
         test.delegationHandoverSecurity();
+        test.qrAndBatchCheckout();
+        test.reverseAndExceptionLifecycle();
         System.out.println("PASS  全部通过，共 " + test.checks + " 项断言（H2 内存数据库）");
     }
 
@@ -914,6 +916,217 @@ public final class StationTest {
                 check(ms.delegations().size() == 1 && ms.delegations().get(0).isAccepted()
                         && "MIG-01".equals(ms.delegations().get(0).tracking()),
                         "revision=2 库启动时自动无损升级至 revision=3 并回填已有在库委托为 ACCEPTED");
+            }
+        }
+    }
+
+    /** 验证离线 ISO/IEC 18004 取件二维码、扫码防过期核验与单事务多件合单打包核销。 */
+    private void qrAndBatchCheckout() throws Exception {
+        try (StationService svc = new StationService(db)) {
+            User stf = svc.login("staff", "Staff123");
+            User stuA = svc.login(A, TEST_PASSWORD);
+            User stuB = svc.login(B, TEST_PASSWORD);
+            User stuD = svc.login("20250004", "Student123");
+
+            // 1. 离线 QR 矩阵与矢量 SVG 生成、负载编解码核验
+            String payload = QrCode.voucherPayload("QR-DEMO-01", "884422");
+            boolean[][] mat = QrCode.encode(payload);
+            String svg = QrCode.toSvg(payload, 5, 3);
+            QrCode.ParsedScan parsed = QrCode.parseScan(payload);
+            check(mat.length >= 25 && mat.length == mat[0].length && svg.contains("<svg") && svg.contains("#000000")
+                    && parsed.isQrVoucher() && "QR-DEMO-01".equals(parsed.tracking()) && "884422".equals(parsed.code()),
+                    "纯 Java 离线 QR Code 编码器正确生成标准方阵、黑白 SVG 并准确解析扫码协议负载");
+            reject("损坏或伪造格式的电子取件二维码负载被拒绝",
+                    () -> QrCode.parseScan("ZZUEXP|V1|BROKEN|12"));
+
+            // 2. 为 stuA 准备 3 件关联包裹：本人件 pOwn1、本人超期件 pOwn2、受托已接单件 pDelAcc（stuB 委托）、受托未接单件 pDelPend
+            Parcel pOwn1 = svc.receive(stf, "BATCH-OWN-01", A, "NORMAL");
+            Parcel pOwn2 = svc.receive(stf, "BATCH-OWN-02", A, "NORMAL");
+            // 将 pOwn2 入库时间回拨 73 小时（免费 48h -> 超期 25h -> 应收 200 分）
+            try (Connection c = db.open()) {
+                Sql.update(c, "UPDATE parcels SET arrived=? WHERE id=?",
+                        Timestamp.valueOf(LocalDateTime.now().minusHours(73).withNano(0)), pOwn2.id());
+            }
+            Parcel pDelAcc = svc.receive(stf, "BATCH-DEL-ACC", B, "NORMAL");
+            svc.delegate(stuB, pDelAcc.id(), A, "DROP_OFF", "菊园 3 号楼 412 门口", "顺路帮忙拿", "", true);
+
+            // 未接单前受托人严禁签发取件二维码
+            reject("未接单受托人禁止调用取件二维码接口防止提前泄码",
+                    () -> svc.pickupQrPayload(stuA, pDelAcc.id()));
+            reject("无关第三人禁止生成他人包裹的取件二维码",
+                    () -> svc.pickupQrPayload(stuD, pOwn1.id()));
+
+            svc.acceptDelegation(stuA, pDelAcc.id(), "马上就去驿站");
+            String accQr = svc.pickupQrPayload(stuA, pDelAcc.id());
+            String accSvg = svc.pickupQrSvg(stuA, pDelAcc.id());
+            check(accQr.startsWith("ZZUEXP|V1|BATCH-DEL-ACC|") && accSvg.contains("<svg"),
+                    "受托人确认接单后可安全签发该委托包裹的离线取件二维码与矢量 SVG");
+
+            // 另准备 1 件未接单委托 pDelPend 验证合单清单正确标出阻断项
+            Parcel pDelPend = svc.receive(stf, "BATCH-DEL-PEND", B, "NORMAL");
+            svc.delegate(stuB, pDelPend.id(), A, "DROP_OFF", "菊园 3 号楼", "", "", false);
+
+            // 扫描 pOwn1 的旧二维码校验：先生成合法 QR，若篡改 6 位码则拒绝
+            String own1Qr = svc.pickupQrPayload(stuA, pOwn1.id());
+            String staleQr = "ZZUEXP|V1|BATCH-OWN-01|" + ("000000".equals(pOwn1.code()) ? "999999" : "000000");
+            reject("已失效或取件码不匹配的旧电子取件二维码被扫码核销拒绝",
+                    () -> svc.lookupPickupBundle(stf, staleQr));
+
+            // 扫码聚合清单：应自动聚合 stuA 名下 3 件可领（pOwn1 + pOwn2 + pDelAcc）及 1 件阻断（pDelPend）
+            PickupBundle bundle = svc.lookupPickupBundle(stf, own1Qr);
+            check(A.equals(bundle.picker().id())
+                    && bundle.triggerParcelId() != null && bundle.triggerParcelId() == pOwn1.id()
+                    && bundle.pickableCount() >= 3
+                    && bundle.items().stream().anyMatch(i -> i.parcel().id() == pDelAcc.id() && i.pickable() && i.delegated())
+                    && bundle.items().stream().anyMatch(i -> i.parcel().id() == pDelPend.id() && !i.pickable() && i.blockReason().contains("接单")),
+                    "扫描学生电子取件二维码自动聚合名下全部本人件、已接单代取件并准确标出未接单阻断项");
+
+            // 单事务原子合单核销防错：含未接单件拒绝、金额不符整批回滚（3 件均保持在库）
+            List<Long> threeIds = List.of(pOwn1.id(), pOwn2.id(), pDelAcc.id());
+            reject("合单批量核销若包含未接单代取包裹整批被拒绝",
+                    () -> svc.checkoutBatch(stf, A, List.of(pOwn1.id(), pDelPend.id()), 0));
+            reject("合单核销应收总金额与实时核算不符时整批原子回滚",
+                    () -> svc.checkoutBatch(stf, A, threeIds, 0));
+            check(svc.lookupWaitingParcel(stf, "BATCH-OWN-01").waiting()
+                    && svc.lookupWaitingParcel(stf, "BATCH-OWN-02").waiting()
+                    && svc.lookupWaitingParcel(stf, "BATCH-DEL-ACC").waiting(),
+                    "合单金额冲突回滚后全部 3 件包裹均保持原在库状态，无部分出库脏数据");
+
+            // 正确金额一次性原子出库 3 件（2 自取 + 1 代取，总计 ¥2.00）
+            int exactTotal = svc.estimateFee(svc.lookupWaitingParcel(stf, "BATCH-OWN-01"), LocalDateTime.now().withNano(0))
+                    + svc.estimateFee(svc.lookupWaitingParcel(stf, "BATCH-OWN-02"), LocalDateTime.now().withNano(0))
+                    + svc.estimateFee(svc.lookupWaitingParcel(stf, "BATCH-DEL-ACC"), LocalDateTime.now().withNano(0));
+            BatchCheckoutResult batchRes = svc.checkoutBatch(stf, A, threeIds, exactTotal);
+            Delegation delAfterBatch = svc.load(stuB).delegations().stream()
+                    .filter(d -> d.parcelId() == pDelAcc.id()).findFirst().orElseThrow();
+            check(batchRes.trackings().size() == 3 && batchRes.selfCount() == 2 && batchRes.delegateCount() == 1
+                    && batchRes.totalCents() == exactTotal && exactTotal >= 200
+                    && delAfterBatch.isPicked() && delAfterBatch.handoverCode().matches("[0-9]{4}"),
+                    "单事务合单批量核销一次性出库本人件与代取件，精确结算合计费用并为代取件签发 4 位交接码");
+            reject("合单出库后原电子取件二维码立即失效禁止重扫",
+                    () -> svc.lookupPickupBundle(stf, own1Qr));
+        }
+    }
+
+    /** 验证逆向物流与异常件全闭环：学生拒收/撤回/站方退回、破损拍照挂起拦截与处置、管理员滞留清架与 v3->v4 迁移。 */
+    private void reverseAndExceptionLifecycle() throws Exception {
+        try (StationService svc = new StationService(db)) {
+            User adm = svc.login("admin", "Admin123");
+            User stf = svc.login("staff", "Staff123");
+            User stuA = svc.login(A, TEST_PASSWORD);
+            User stuB = svc.login(B, TEST_PASSWORD);
+            User stuD = svc.login("20250004", "Student123");
+            byte[] validPng = tinyValidPng();
+
+            // 1. 学生申请拒收退件 -> 撤回 -> 再次申请 -> 站员核验退回释放货位并取消关联委托
+            Parcel pRet = svc.receive(stf, "REV-RET-01", A, "NORMAL");
+            String retSlot = pRet.slotId();
+            reject("非收件学生无权越权提交拒收退件申请",
+                    () -> svc.requestParcelReturn(stuB, pRet.id(), "他人越权申请退回测试"));
+            ParcelCase openedRet = svc.requestParcelReturn(stuA, pRet.id(), "尺码拍错已与商家协商原路退回");
+            check(openedRet.isOpen() && openedRet.isReturnRequest(), "收件学生可在线提交拒收退件申请并建立活跃工单");
+
+            svc.cancelParcelReturn(stuA, pRet.id());
+            check(svc.load(stuA).cases().stream().anyMatch(c -> c.id() == openedRet.id() && "CANCELLED".equals(c.status())),
+                    "站方处理前学生可主动撤回拒收申请并释放活跃工单占位");
+
+            svc.delegate(stuA, pRet.id(), B, "DROP_OFF", "菊园 3 号楼", "", "", false);
+            svc.acceptDelegation(stuB, pRet.id(), "收到");
+            svc.requestParcelReturn(stuA, pRet.id(), "再次确认不需要，申请驿站原路退回快递员");
+            reject("普通学生无权自行核验完成快递退回",
+                    () -> svc.confirmParcelReturn(stuA, pRet.id(), "学生越权确认退回"));
+            svc.confirmParcelReturn(stf, pRet.id(), "已当面交接中通快递员王师傅扫码退回");
+
+            Snapshot afterRet = svc.load(stf);
+            Parcel retClosed = afterRet.parcels().stream().filter(p -> p.id() == pRet.id()).findFirst().orElseThrow();
+            Delegation delCancelled = afterRet.delegations().stream().filter(d -> d.parcelId() == pRet.id()).findFirst().orElseThrow();
+            check(!retClosed.waiting() && retClosed.isReturned() && retClosed.paidCents() == 0
+                    && "已拒收退回".equals(retClosed.statusLabel(afterRet.now()))
+                    && "CANCELLED".equals(delCancelled.status())
+                    && afterRet.parcels().stream().noneMatch(p -> p.waiting() && retSlot.equals(p.slotId())),
+                    "站员核验退回快递员后释放原货位、免除费用、状态标为已拒收退回并自动终止关联代取委托");
+
+            // 2. 破损件拍照挂起（魔数防伪 + 挂起拦出库 + RBAC 读图隔离 + 解除挂起恢复领取）
+            Parcel pDmg = svc.receive(stf, "REV-DMG-02", A, "NORMAL");
+            reject("登记破损/异常件未附现场照片被拒绝",
+                    () -> svc.reportParcelException(stf, pDmg.id(), "外箱破损无照片测试", null));
+            reject("破损异常照片伪造脚本字节被魔数校验拒绝",
+                    () -> svc.reportParcelException(stf, pDmg.id(), "外箱破损伪造图测试",
+                            "<script>alert(1)</script>".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+
+            ParcelCase dmgCase = svc.reportParcelException(stf, pDmg.id(), "分拣发现纸箱右侧受潮开裂，已拍照暂挂", validPng);
+            check(dmgCase.isOpen() && dmgCase.isDamageHold() && dmgCase.hasPhoto() && dmgCase.proofSha256().length() == 64,
+                    "站员上传真实破损现场照片成功建立 DAMAGE_HOLD 异常挂起工单与 SHA-256 存证");
+            reject("破损挂起期间禁止柜台直接核验出库",
+                    () -> svc.checkout(stf, "REV-DMG-02", pDmg.code(), A, 0));
+            reject("破损挂起期间禁止合单批量核销该件",
+                    () -> svc.checkoutBatch(stf, A, List.of(pDmg.id()), 0));
+
+            CasePhoto ownerCasePic = svc.loadCasePhoto(stuA, dmgCase.id());
+            check(Arrays.equals(validPng, ownerCasePic.bytes()), "收件人可按需安全拉取破损异常现场照片存证");
+            reject("无关第三名学生禁止越权查看他人包裹异常现场照片",
+                    () -> svc.loadCasePhoto(stuD, dmgCase.id()));
+
+            // 解除挂起后恢复正常出库
+            svc.resolveParcelException(stf, pDmg.id(), false, "收件人现场开箱查验内部商品完好，同意解除挂起领走");
+            svc.checkout(stf, "REV-DMG-02", pDmg.code(), A, 0);
+            check(!svc.load(stf).parcels().stream().filter(p -> p.id() == pDmg.id()).findFirst().orElseThrow().waiting(),
+                    "站方验货解除异常挂起后包裹恢复正常待取并可顺利核销出库");
+
+            // 3. 破损挂起件由学生在线确认拒收 -> 站方带图退回
+            Parcel pDmgRet = svc.receive(stf, "REV-DMGRET-03", A, "NORMAL");
+            svc.reportParcelException(stf, pDmgRet.id(), "生鲜冷链箱破损渗液，已拍照挂起", validPng);
+            ParcelCase converted = svc.requestParcelReturn(stuA, pDmgRet.id(), "已看破损照片确认拒收，请直接退回");
+            check(converted.isReturnRequest() && converted.hasPhoto(),
+                    "破损挂起件由收件人在线确认拒收时保留原破损照片存证并平滑转为待退回工单");
+            svc.confirmParcelReturn(stf, pDmgRet.id(), "按收件人确认破损拒收，已退回冷链快递员");
+
+            // 4. 长期滞留清架（仅管理员 + 最低超期 72h 门槛）
+            Parcel pFresh = svc.receive(stf, "REV-STALE-04", A, "NORMAL");
+            reject("普通站员无权执行长期滞留件清架归档",
+                    () -> svc.clearStaleParcel(stf, pFresh.id(), "站员越权清架测试"));
+            reject("未达到 72 小时超期阈值的包裹禁止提前清架归档",
+                    () -> svc.clearStaleParcel(adm, pFresh.id(), "提前清架拦截测试"));
+            // 回拨 130 小时（免费 48h -> 超期 82h >= 72h）
+            try (Connection c = db.open()) {
+                Sql.update(c, "UPDATE parcels SET arrived=? WHERE id=?",
+                        Timestamp.valueOf(LocalDateTime.now().minusHours(130).withNano(0)), pFresh.id());
+            }
+            String staleSlot = pFresh.slotId();
+            svc.clearStaleParcel(adm, pFresh.id(), "超期 82 小时无人认领，已统一清架封存退回网点");
+            Snapshot afterClear = svc.load(adm);
+            Parcel clearedP = afterClear.parcels().stream().filter(p -> p.id() == pFresh.id()).findFirst().orElseThrow();
+            check(!clearedP.waiting() && clearedP.isCleared() && clearedP.paidCents() == 0
+                    && "已滞留清架".equals(clearedP.statusLabel(afterClear.now()))
+                    && afterClear.parcels().stream().noneMatch(p -> p.waiting() && staleSlot.equals(p.slotId())),
+                    "管理员清架超期满 72 小时滞留件成功释放货位、标记已滞留清架并归档工单");
+
+            // 5. revision=3 库启动时自动无损升级至 revision=4
+            Db v3Db = new Db("jdbc:h2:mem:legacy_v3;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+            try (Connection c = v3Db.open(); Statement st = c.createStatement()) {
+                st.execute("CREATE TABLE station_lock(id INT PRIMARY KEY, revision INT NOT NULL)");
+                st.execute("CREATE TABLE users(id VARCHAR(32) PRIMARY KEY, name VARCHAR(40) NOT NULL, role VARCHAR(12) NOT NULL, phone VARCHAR(20) NOT NULL, email VARCHAR(120) NOT NULL DEFAULT '', active BOOLEAN NOT NULL, pwd VARCHAR(160) NOT NULL)");
+                st.execute("CREATE TABLE kinds(id VARCHAR(20) PRIMARY KEY, name VARCHAR(30) NOT NULL UNIQUE, free_hours INT NOT NULL, daily_cents INT NOT NULL, active BOOLEAN NOT NULL)");
+                st.execute("CREATE TABLE slots(id VARCHAR(24) PRIMARY KEY, zone VARCHAR(20) NOT NULL, kind_id VARCHAR(20) NOT NULL, active BOOLEAN NOT NULL)");
+                st.execute("CREATE TABLE parcels(id BIGINT AUTO_INCREMENT PRIMARY KEY, tracking VARCHAR(40) NOT NULL UNIQUE, student_id VARCHAR(32) NOT NULL, kind_id VARCHAR(20) NOT NULL, slot_id VARCHAR(24) NOT NULL, code VARCHAR(12) NOT NULL, arrived DATETIME NOT NULL, free_hours INT NOT NULL, daily_cents INT NOT NULL, delegate_id VARCHAR(32), picked DATETIME, picker_id VARCHAR(32), paid_cents INT NOT NULL DEFAULT 0, live_slot VARCHAR(24) UNIQUE, live_code VARCHAR(12) UNIQUE)");
+                st.execute("CREATE TABLE notices(id BIGINT AUTO_INCREMENT PRIMARY KEY, student_id VARCHAR(32) NOT NULL, body VARCHAR(255) NOT NULL, created DATETIME NOT NULL)");
+                st.execute("CREATE TABLE events(id BIGINT AUTO_INCREMENT PRIMARY KEY, actor_id VARCHAR(32) NOT NULL, action VARCHAR(30) NOT NULL, detail VARCHAR(255) NOT NULL, created DATETIME NOT NULL)");
+                st.execute("CREATE TABLE email_reminders(id BIGINT AUTO_INCREMENT PRIMARY KEY, parcel_id BIGINT NOT NULL, tracking VARCHAR(40) NOT NULL, student_id VARCHAR(32) NOT NULL, recipient_email VARCHAR(120) NOT NULL, stage VARCHAR(16) NOT NULL, status VARCHAR(24) NOT NULL, detail VARCHAR(255) NOT NULL, sent_at DATETIME NOT NULL, dedupe_key VARCHAR(64) UNIQUE)");
+                st.execute("CREATE TABLE delegations(id BIGINT AUTO_INCREMENT PRIMARY KEY, parcel_id BIGINT NOT NULL, owner_id VARCHAR(32) NOT NULL, delegate_id VARCHAR(32) NOT NULL, status VARCHAR(24) NOT NULL, delivery_mode VARCHAR(20) NOT NULL DEFAULT 'DROP_OFF', target_location VARCHAR(120) NOT NULL DEFAULT '', owner_note VARCHAR(200) NOT NULL DEFAULT '', fee_note VARCHAR(80) NOT NULL DEFAULT '', share_phone BOOLEAN NOT NULL DEFAULT TRUE, delegate_reply VARCHAR(160) NOT NULL DEFAULT '', handover_code VARCHAR(8), actual_location VARCHAR(120) NOT NULL DEFAULT '', delivery_note VARCHAR(200) NOT NULL DEFAULT '', proof_mime VARCHAR(32) NOT NULL DEFAULT '', proof_sha256 VARCHAR(64) NOT NULL DEFAULT '', proof_size INT NOT NULL DEFAULT 0, created_at DATETIME NOT NULL, accepted_at DATETIME, picked_at DATETIME, delivered_at DATETIME, confirmed_at DATETIME, confirm_note VARCHAR(160) NOT NULL DEFAULT '', dispute_reason VARCHAR(200) NOT NULL DEFAULT '', disputed_at DATETIME, resolved_by VARCHAR(32), resolution_note VARCHAR(200) NOT NULL DEFAULT '', resolved_at DATETIME, live_parcel_id BIGINT UNIQUE)");
+                st.execute("CREATE TABLE delegation_photos(delegation_id BIGINT PRIMARY KEY, mime_type VARCHAR(32) NOT NULL, photo_bytes MEDIUMBLOB NOT NULL, sha256 VARCHAR(64) NOT NULL, size_bytes INT NOT NULL, uploaded_by VARCHAR(32) NOT NULL, uploaded_at DATETIME NOT NULL)");
+                st.execute("INSERT INTO station_lock(id, revision) VALUES(1, 3)");
+                st.execute("INSERT INTO users(id,name,role,phone,email,active,pwd) VALUES('admin','管理员','ADMIN','','',TRUE,'" + Passwords.hash("Admin123") + "')");
+                st.execute("INSERT INTO users(id,name,role,phone,email,active,pwd) VALUES('s1','甲','STUDENT','','',TRUE,'" + Passwords.hash("Student123") + "')");
+                st.execute("INSERT INTO kinds(id,name,free_hours,daily_cents,active) VALUES('NORMAL','普通件',48,100,TRUE)");
+                st.execute("INSERT INTO slots(id,zone,kind_id,active) VALUES('A-01','A 区','NORMAL',TRUE)");
+                st.execute("INSERT INTO parcels(tracking,student_id,kind_id,slot_id,code,arrived,free_hours,daily_cents,picked,picker_id,paid_cents) VALUES('V3-HIST','s1','NORMAL','A-01','111222',CURRENT_TIMESTAMP,48,100,CURRENT_TIMESTAMP,'s1',0)");
+            }
+            Bootstrap.initialize(v3Db, false);
+            try (StationService v4Svc = new StationService(v3Db)) {
+                User ma = v4Svc.login("admin", "Admin123");
+                Snapshot ms = v4Svc.load(ma);
+                check(ms.parcels().size() == 1 && "PICKED".equals(ms.parcels().get(0).disposal()) && ms.cases().isEmpty(),
+                        "revision=3 库启动时自动无损升级至 revision=4，回填历史出库 disposal='PICKED' 并建立异常/退件表");
             }
         }
     }

@@ -18,7 +18,7 @@ import static station.Sql.*;
  */
 final class Bootstrap {
     private Bootstrap() {}
-    private static final int CURRENT_REVISION = 3;
+    private static final int CURRENT_REVISION = 4;
 
     private static final String EMAIL_REMINDERS_DDL = """
         CREATE TABLE IF NOT EXISTS email_reminders(
@@ -94,6 +94,46 @@ final class Bootstrap {
             CHECK(size_bytes > 0 AND size_bytes <= 524288))
         """;
 
+    private static final String PARCEL_CASES_DDL = """
+        CREATE TABLE IF NOT EXISTS parcel_cases(
+            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+            parcel_id BIGINT NOT NULL,
+            case_type VARCHAR(24) NOT NULL,
+            status VARCHAR(24) NOT NULL,
+            opened_by VARCHAR(32) NOT NULL,
+            reason VARCHAR(200) NOT NULL DEFAULT '',
+            has_photo BOOLEAN NOT NULL DEFAULT FALSE,
+            proof_mime VARCHAR(32) NOT NULL DEFAULT '',
+            proof_sha256 VARCHAR(64) NOT NULL DEFAULT '',
+            proof_size INT NOT NULL DEFAULT 0,
+            opened_at DATETIME NOT NULL,
+            handled_by VARCHAR(32),
+            handle_note VARCHAR(200) NOT NULL DEFAULT '',
+            handled_at DATETIME,
+            live_parcel_id BIGINT UNIQUE,
+            FOREIGN KEY(parcel_id) REFERENCES parcels(id),
+            FOREIGN KEY(opened_by) REFERENCES users(id),
+            FOREIGN KEY(handled_by) REFERENCES users(id),
+            CHECK(case_type IN ('RETURN_REQUEST','DAMAGE_HOLD','STALE_CLEAR')),
+            CHECK(status IN ('OPEN','APPROVED_RETURNED','RESOLVED_RELEASED','CLEARED','CANCELLED')),
+            CHECK((status = 'OPEN' AND live_parcel_id = parcel_id)
+               OR (status <> 'OPEN' AND live_parcel_id IS NULL)))
+        """;
+
+    private static final String PARCEL_CASE_PHOTOS_DDL = """
+        CREATE TABLE IF NOT EXISTS parcel_case_photos(
+            case_id BIGINT PRIMARY KEY,
+            mime_type VARCHAR(32) NOT NULL,
+            photo_bytes MEDIUMBLOB NOT NULL,
+            sha256 VARCHAR(64) NOT NULL,
+            size_bytes INT NOT NULL,
+            uploaded_by VARCHAR(32) NOT NULL,
+            uploaded_at DATETIME NOT NULL,
+            FOREIGN KEY(case_id) REFERENCES parcel_cases(id),
+            FOREIGN KEY(uploaded_by) REFERENCES users(id),
+            CHECK(size_bytes > 0 AND size_bytes <= 524288))
+        """;
+
     private static final String[] SCHEMA = {
         """
         CREATE TABLE IF NOT EXISTS station_lock(
@@ -123,11 +163,13 @@ final class Bootstrap {
             student_id VARCHAR(32) NOT NULL, kind_id VARCHAR(20) NOT NULL, slot_id VARCHAR(24) NOT NULL,
             code VARCHAR(12) NOT NULL, arrived DATETIME NOT NULL, free_hours INT NOT NULL,
             daily_cents INT NOT NULL, delegate_id VARCHAR(32), picked DATETIME, picker_id VARCHAR(32),
-            paid_cents INT NOT NULL DEFAULT 0, live_slot VARCHAR(24) UNIQUE, live_code VARCHAR(12) UNIQUE,
+            paid_cents INT NOT NULL DEFAULT 0, disposal VARCHAR(16) NOT NULL DEFAULT 'NONE',
+            live_slot VARCHAR(24) UNIQUE, live_code VARCHAR(12) UNIQUE,
             FOREIGN KEY(student_id) REFERENCES users(id), FOREIGN KEY(delegate_id) REFERENCES users(id),
             FOREIGN KEY(picker_id) REFERENCES users(id), FOREIGN KEY(kind_id) REFERENCES kinds(id),
             FOREIGN KEY(slot_id) REFERENCES slots(id),
             CHECK(free_hours >= 0 AND daily_cents >= 0 AND paid_cents >= 0),
+            CHECK(disposal IN ('NONE','PICKED','RETURNED','CLEARED')),
             CHECK(delegate_id IS NULL OR delegate_id <> student_id),
             CHECK((picked IS NULL AND picker_id IS NULL AND live_slot IS NOT NULL AND live_code IS NOT NULL
                      AND live_slot=slot_id AND live_code=code AND paid_cents=0)
@@ -147,7 +189,9 @@ final class Bootstrap {
         """,
         EMAIL_REMINDERS_DDL,
         DELEGATIONS_DDL,
-        DELEGATION_PHOTOS_DDL
+        DELEGATION_PHOTOS_DDL,
+        PARCEL_CASES_DDL,
+        PARCEL_CASE_PHOTOS_DDL
     };
 
     static void initialize(Db db, boolean demo) throws SQLException {
@@ -161,10 +205,16 @@ final class Bootstrap {
                 if (version != null && version == 1) {
                     migrateV1ToV2(c, st, scope);
                     migrateV2ToV3(c, st);
+                    migrateV3ToV4(c, st, scope);
                     return;
                 }
                 if (version != null && version == 2) {
                     migrateV2ToV3(c, st);
+                    migrateV3ToV4(c, st, scope);
+                    return;
+                }
+                if (version != null && version == 3) {
+                    migrateV3ToV4(c, st, scope);
                     return;
                 }
                 if (version != null) throw new SQLException("不支持的驿站库版本：" + version);
@@ -225,6 +275,28 @@ final class Bootstrap {
                         '',TRUE,?,?,?)
                     """, parcelId, row[1], row[2], row[3], row[3], parcelId);
             }
+            update(c, "UPDATE station_lock SET revision=3 WHERE id=1");
+            c.commit();
+        } catch (SQLException | RuntimeException e) {
+            c.rollback();
+            throw e;
+        } finally {
+            c.setAutoCommit(true);
+        }
+    }
+
+    /** 兼容已有 revision=3 教学/云端库：无损补齐 parcels.disposal 列与 parcel_cases / parcel_case_photos 表。 */
+    private static void migrateV3ToV4(Connection c, Statement st, String scope) throws SQLException {
+        Integer hasDisposal = first(c, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema="
+                + scope + " AND LOWER(table_name)='parcels' AND LOWER(column_name)='disposal'", r -> r.getInt(1));
+        if (hasDisposal == null || hasDisposal == 0) {
+            st.execute("ALTER TABLE parcels ADD COLUMN disposal VARCHAR(16) NOT NULL DEFAULT 'NONE'");
+        }
+        st.execute(PARCEL_CASES_DDL);
+        st.execute(PARCEL_CASE_PHOTOS_DDL);
+        c.setAutoCommit(false);
+        try {
+            update(c, "UPDATE parcels SET disposal='PICKED' WHERE picked IS NOT NULL AND disposal='NONE'");
             update(c, "UPDATE station_lock SET revision=? WHERE id=1", CURRENT_REVISION);
             c.commit();
         } catch (SQLException | RuntimeException e) {
@@ -273,7 +345,7 @@ final class Bootstrap {
         LocalDateTime deliveredDemoIn = null;
         try (PreparedStatement ps = c.prepareStatement("""
                 INSERT INTO parcels(tracking,student_id,kind_id,slot_id,code,arrived,free_hours,
-                                    daily_cents,delegate_id,picked,picker_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                                    daily_cents,delegate_id,picked,picker_id,disposal) VALUES(?,?,?,?,?,?,?,?,?,?,?,'PICKED')
                 """)) {
             for (int d = 29; d >= 1; d--) {
                 int count = d == 16 ? 0 : 2 + rng.nextInt(10);
@@ -394,9 +466,115 @@ final class Bootstrap {
                             owner, "委托代取", tracking + " · 邀请 " + helper + " · 待接单", reqAt);
                 }
             }
+            if (i == 3) {
+                // DEMO1004：示例破损件拍照挂起（到站发现外箱受潮破损，站员拍照留证挂起待学生验货/拒收）
+                Long pid = first(c, "SELECT id FROM parcels WHERE tracking=?", r -> r.getLong(1), tracking);
+                if (pid != null) {
+                    LocalDateTime dmgAt = in.plusMinutes(12);
+                    byte[] dmgPng = renderSampleDamagePng(tracking, pos, dmgAt);
+                    String sha = sha256Hex(dmgPng);
+                    update(c, """
+                        INSERT INTO parcel_cases(parcel_id,case_type,status,opened_by,reason,
+                            has_photo,proof_mime,proof_sha256,proof_size,opened_at,live_parcel_id)
+                        VALUES(?,'DAMAGE_HOLD','OPEN','staff','到站分拣发现纸箱右下角挤压破损，已现场拍照留证并暂挂，请到站核验或在线申请拒收退回',
+                            TRUE,'image/png',?,?,?,?)
+                        """, pid, sha, dmgPng.length, Timestamp.valueOf(dmgAt), pid);
+                    Long cid = first(c, "SELECT id FROM parcel_cases WHERE live_parcel_id=?", r -> r.getLong(1), pid);
+                    if (cid != null) {
+                        update(c, """
+                            INSERT INTO parcel_case_photos(case_id,mime_type,photo_bytes,sha256,size_bytes,uploaded_by,uploaded_at)
+                            VALUES(?,'image/png',?,?,?,'staff',?)
+                            """, cid, dmgPng, sha, dmgPng.length, Timestamp.valueOf(dmgAt));
+                    }
+                    update(c, "INSERT INTO notices(student_id,body,created) VALUES(?,?,?)", owner,
+                            "【异常件提醒】包裹 " + tracking + "（货位 " + pos + "）入库发现外箱挤压破损已拍照挂起，请查看现场照片后到站验货或在线申请拒收退回。",
+                            Timestamp.valueOf(dmgAt));
+                    update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES('staff','异常件挂起',?,?)",
+                            tracking + " · 外箱挤压破损 · 已拍照存证", Timestamp.valueOf(dmgAt));
+                }
+            } else if (i == 4) {
+                // DEMO1005：示例学生在线申请拒收退件（待站方核验退回快递员）
+                Long pid = first(c, "SELECT id FROM parcels WHERE tracking=?", r -> r.getLong(1), tracking);
+                if (pid != null) {
+                    LocalDateTime retAt = in.plusMinutes(25);
+                    update(c, """
+                        INSERT INTO parcel_cases(parcel_id,case_type,status,opened_by,reason,
+                            has_photo,opened_at,live_parcel_id)
+                        VALUES(?,'RETURN_REQUEST','OPEN',?,'与商家协商重拍，申请原路拒收退回快递员',FALSE,?,?)
+                        """, pid, owner, Timestamp.valueOf(retAt), pid);
+                    update(c, "INSERT INTO notices(student_id,body,created) VALUES(?,?,?)", owner,
+                            "您已对包裹 " + tracking + " 提交拒收退回申请，待驿站核验交接快递员后将自动释放货位。",
+                            Timestamp.valueOf(retAt));
+                    update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES(?,'申请拒收退件',?,?)",
+                            owner, tracking + " · 与商家协商重拍，申请原路拒收退回快递员", Timestamp.valueOf(retAt));
+                }
+            }
         }
         update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES('admin','示例初始化',?,?)",
                 "虚构记录 · 历史出库 " + history + " 件，在库 " + ages.length + " 件", now);
+    }
+
+    /** 为内置演示破损异常件绘制清晰的箱角破损现场存证示意 PNG（纯内存生成，跨平台零乱码）。 */
+    private static byte[] renderSampleDamagePng(String tracking, String slotId, LocalDateTime at) {
+        int w = 640, h = 400;
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g.setColor(new Color(0xF8FAFC));
+            g.fillRect(0, 0, w, 290);
+            g.setColor(new Color(0xE2E8F0));
+            g.fillRect(0, 290, w, 110);
+            g.setColor(new Color(0x94A3B8));
+            g.drawLine(0, 290, w, 290);
+
+            // 快递纸箱与受压破损角示意
+            g.setColor(new Color(0xD9A86C));
+            g.fillRect(150, 72, 340, 218);
+            g.setColor(new Color(0x78350F));
+            g.setStroke(new BasicStroke(2.5f));
+            g.drawRect(150, 72, 340, 218);
+            // 封箱胶带
+            g.setColor(new Color(0xC28D50));
+            g.fillRect(300, 72, 40, 218);
+            // 白色面单
+            g.setColor(Color.WHITE);
+            g.fillRect(180, 102, 140, 68);
+            g.setColor(Color.BLACK);
+            g.drawRect(180, 102, 140, 68);
+            g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 14));
+            g.drawString(tracking, 192, 128);
+            g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+            g.drawString("SLOT " + slotId, 192, 152);
+            // 破损折痕与红色标注框
+            g.setColor(new Color(0x7F1D1D));
+            int[] px = {430, 490, 490, 452, 416};
+            int[] py = {225, 210, 290, 290, 258};
+            g.fillPolygon(px, py, px.length);
+            g.setColor(new Color(0xDC2626));
+            g.setStroke(new BasicStroke(3f));
+            g.drawOval(398, 196, 108, 106);
+            g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+            g.drawString("CORNER CRUSH", 398, 186);
+
+            // 底部防伪水印条
+            g.setColor(new Color(136, 0, 0, 232));
+            g.fillRect(0, h - 64, w, 64);
+            g.setColor(Color.WHITE);
+            g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
+            g.drawString("DAMAGE HOLD · " + tracking + " · " + DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").format(at), 18, h - 38);
+            g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+            g.drawString("STATION INTAKE INSPECTION · SLOT " + slotId + " · SHA-256 VERIFIED", 18, h - 16);
+        } finally {
+            g.dispose();
+        }
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            ImageIO.write(img, "png", out);
+            return out.toByteArray();
+        } catch (Exception e) {
+            return new byte[0];
+        }
     }
 
     /** 为内置演示代取记录绘制一张清晰、可读的校园送达现场留证示意 PNG（纯内存生成，零外部文件依赖）。 */

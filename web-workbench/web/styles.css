@@ -1874,3 +1874,179 @@ button, input, select, textarea {
 @media (max-width: 860px) {
   .login-skyline-bg { display: none; }
 }
+
+
+/* ==================== QR Voucher & Multi-Parcel Batch Checkout ==================== */
+.qr-voucher-card {
+  margin-top: 8px;
+  border: 1.25px solid #000000;
+  background: #FFFFFF;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.qr-svg-wrap {
+  width: 144px;
+  height: 144px;
+  flex: 0 0 144px;
+  border: 1px solid #000000;
+  background: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+}
+
+.qr-svg-wrap svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.qr-voucher-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.qr-voucher-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.qr-voucher-desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #1F2937;
+}
+
+.qr-payload-code {
+  font-family: var(--font-num);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 6px;
+  border: 1px dashed #000000;
+  background: #F8FAFC;
+  color: #000000;
+  word-break: break-all;
+}
+
+.batch-list {
+  margin-top: 8px;
+  border: 1.25px solid #000000;
+  background: #FFFFFF;
+  max-height: 270px;
+  overflow-y: auto;
+}
+
+.batch-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #E2E8F0;
+  cursor: pointer;
+}
+
+.batch-row:last-child {
+  border-bottom: none;
+}
+
+.batch-row.is-trigger {
+  background: #F0F9FF;
+}
+
+.batch-row.is-blocked {
+  background: #FEF2F2;
+  cursor: not-allowed;
+}
+
+.batch-row input[type="checkbox"] {
+  margin-top: 3px;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--zzu-crimson);
+}
+
+.batch-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.batch-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.batch-row-sub {
+  font-size: 12px;
+  color: #334155;
+}
+
+.batch-row-block {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--alert-red);
+}
+
+.batch-summary-bar {
+  margin-top: 8px;
+  padding: 9px 12px;
+  border: 1.25px solid #000000;
+  background: var(--hi-yellow);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.batch-summary-amt {
+  font-family: var(--font-num);
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--zzu-crimson);
+}
+
+.scanner-video-box {
+  margin-top: 6px;
+  border: 1.25px solid #000000;
+  background: #000000;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.scanner-video-box video {
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+  display: block;
+}
+
+.case-banner {
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1.2px solid #9B1C1C;
+  background: #FEF2F2;
+  color: #7F1D1D;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
+}

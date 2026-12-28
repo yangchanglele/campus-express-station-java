@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.sql.*;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -18,8 +19,10 @@ import static station.Sql.*;
  * 不依赖界面是否隐藏了按钮，也不相信界面上一次加载的库存和费用。
  */
 public final class StationService implements AutoCloseable {
-    /** 单张代取送达现场照片上限（512 KB，客户端压缩后约 60–180 KB）。 */
+    /** 单张现场照片存证上限（512 KB，客户端压缩后约 60–180 KB）。 */
     public static final int MAX_PROOF_PHOTO_BYTES = 512 * 1024;
+    /** 长期滞留清架最低超期阈值（超过免费截止时刻至少 72 小时，防止误清正常件）。 */
+    public static final long STALE_CLEAR_MIN_OVERDUE_HOURS = 72L;
     /** 到期邮件扫描候选条目（只读快照数据，跨线程安全传递至异步投递队列）。 */
     public record ReminderCandidate(
             Parcel parcel, User student, User delegate, Kind kind,
@@ -327,6 +330,21 @@ public final class StationService implements AutoCloseable {
                     ORDER BY d.id DESC
                     """, r -> readDelegationFor(r, actor));
 
+            List<ParcelCase> cases = student
+                ? list(c, """
+                    SELECT pc.*, p.tracking, p.student_id
+                    FROM parcel_cases pc
+                    JOIN parcels p ON p.id = pc.parcel_id
+                    WHERE p.student_id=? OR p.delegate_id=?
+                    ORDER BY pc.id DESC
+                    """, StationService::readParcelCase, actor.id(), actor.id())
+                : list(c, """
+                    SELECT pc.*, p.tracking, p.student_id
+                    FROM parcel_cases pc
+                    JOIN parcels p ON p.id = pc.parcel_id
+                    ORDER BY pc.id DESC
+                    """, StationService::readParcelCase);
+
             // 安全脱敏：若学生作为受托人尚未点击“确认接单”（PENDING_ACCEPT），服务端严格隐藏 6 位取件码
             List<Parcel> parcels;
             if (student && !delegations.isEmpty()) {
@@ -344,7 +362,7 @@ public final class StationService implements AutoCloseable {
                         if (p.waiting() && !actor.id().equals(p.studentId()) && pendingAcceptParcelIds.contains(p.id())) {
                             masked.add(new Parcel(p.id(), p.tracking(), p.studentId(), p.kindId(), p.slotId(),
                                     "", p.arrived(), p.freeHours(), p.dailyCents(), p.delegateId(),
-                                    p.picked(), p.pickerId(), p.paidCents()));
+                                    p.picked(), p.pickerId(), p.paidCents(), p.disposal()));
                         } else {
                             masked.add(p);
                         }
@@ -354,7 +372,7 @@ public final class StationService implements AutoCloseable {
             } else {
                 parcels = rawParcels;
             }
-            return new Snapshot(users, kinds, slots, parcels, notices, events, reminders, delegations, now());
+            return new Snapshot(users, kinds, slots, parcels, notices, events, reminders, delegations, cases, now());
         }, "ADMIN", "STAFF", "STUDENT");
     }
 
@@ -638,11 +656,21 @@ public final class StationService implements AutoCloseable {
         }, "ADMIN");
     }
 
-    /** 柜台快捷核销检索：按 6 位有效取件码或运单号秒级定位待取包裹（命中 live_code / tracking 唯一索引）。 */
+    /** 柜台快捷核销检索：支持电子取件二维码负载、6 位有效取件码或运单号秒级定位待取包裹。 */
     public Parcel lookupWaitingParcel(User actor, String rawQuery) {
-        String q = text(rawQuery, "取件码或运单号", 40);
+        QrCode.ParsedScan scan = QrCode.parseScan(rawQuery);
         return as(actor, false, c -> {
             Parcel found = null;
+            if (scan.isQrVoucher()) {
+                Parcel p = byTracking(c, scan.tracking());
+                require(p != null && p.waiting(), "该电子取件二维码对应的包裹已出库或不存在");
+                require(MessageDigest.isEqual(
+                        p.code().getBytes(StandardCharsets.UTF_8),
+                        scan.code().getBytes(StandardCharsets.UTF_8)),
+                        "该电子取件二维码已失效（取件码已轮换），请刷新电子凭证");
+                return p;
+            }
+            String q = text(scan.raw(), "取件码或运单号", 40);
             if (q.matches("[0-9]{6}")) {
                 found = first(c, "SELECT * FROM parcels WHERE live_code=?", StationService::readParcel, q);
             }
@@ -650,7 +678,7 @@ public final class StationService implements AutoCloseable {
                 found = first(c, "SELECT * FROM parcels WHERE UPPER(tracking)=? AND picked IS NULL",
                         StationService::readParcel, q.toUpperCase(Locale.ROOT));
             }
-            require(found != null && found.waiting(), "未找到匹配的在库包裹，请核对 6 位取件码或运单号");
+            require(found != null && found.waiting(), "未找到匹配的在库包裹，请核对二维码、6 位取件码或运单号");
             return found;
         }, "ADMIN", "STAFF");
     }
@@ -934,15 +962,22 @@ public final class StationService implements AutoCloseable {
                 require(activeDel != null && actual.equals(activeDel.delegateId()) && activeDel.isAccepted(),
                         "该代取委托尚待受托人确认接单，请受托人先在「代取任务」点击接受委托后再核验出库");
             }
+            ParcelCase openCase = findOpenCase(c, parcel.id());
+            require(openCase == null || !openCase.isDamageHold(),
+                    "该包裹处于破损/异常挂起状态，请先现场验货解除挂起或办理拒收退件");
 
             LocalDateTime picked = now();
             int amount = fees.calculate(parcel.deadline(), picked, parcel.dailyCents());
             require(amount >= 0 && amount == expectedCents, "当前应收 " + yuan(amount) + " 元，请刷新后重新确认");
             int changed = update(c, """
-                UPDATE parcels SET picked=?,picker_id=?,paid_cents=?,live_slot=NULL,live_code=NULL
+                UPDATE parcels SET picked=?,picker_id=?,paid_cents=?,disposal='PICKED',live_slot=NULL,live_code=NULL
                 WHERE id=? AND picked IS NULL
                 """, Timestamp.valueOf(picked), actual, amount, parcel.id());
             require(changed == 1, "包裹状态已变化，请刷新");
+            if (openCase != null && openCase.isReturnRequest()) {
+                update(c, "UPDATE parcel_cases SET status='CANCELLED', handled_by=?, handle_note='收件人改为正常取件，拒收申请自动撤回', handled_at=?, live_parcel_id=NULL WHERE id=?",
+                        actor.id(), Timestamp.valueOf(picked), openCase.id());
+            }
 
             if (self) {
                 if (activeDel != null) {
@@ -1190,6 +1225,491 @@ public final class StationService implements AutoCloseable {
         }, "ADMIN", "STAFF", "STUDENT");
     }
 
+    // ==================== 电子取件二维码与同人多件原子打包核销 ====================
+
+    /**
+     * 受控签发单个在库包裹的电子取件二维码负载（ZZUEXP|V1|<tracking>|<code>）：
+     * 仅管理员、站员、收件人本人及「已确认接单」的受托人可获取；未接单代取人严格拒绝。
+     */
+    public String pickupQrPayload(User actor, long parcelId) {
+        return as(actor, false, c -> {
+            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcelId);
+            require(p != null, "未找到该包裹记录");
+            require(p.waiting(), "该包裹已出库或已退回，电子取件二维码已失效");
+            if (actor.isStudent()) {
+                boolean isOwner = actor.id().equals(p.studentId());
+                boolean isDelegate = actor.id().equals(p.delegateId());
+                require(isOwner || isDelegate, "当前账号无权生成该包裹的取件二维码");
+                if (!isOwner) {
+                    Delegation d = findActiveDelegation(c, p.id(), actor);
+                    require(d != null && d.isAccepted(), "请先在「代取任务」点击确认接单后再获取取件二维码");
+                }
+            }
+            return QrCode.voucherPayload(p.tracking(), p.code());
+        }, "ADMIN", "STAFF", "STUDENT");
+    }
+
+    /** 受控生成纯黑白矢量取件二维码 SVG（离线零外链，供 Web 电子凭证卡与离线打印展示）。 */
+    public String pickupQrSvg(User actor, long parcelId) {
+        return QrCode.toSvg(pickupQrPayload(actor, parcelId), 6, 3);
+    }
+
+    /**
+     * 柜台扫码/合单反查：支持扫描电子取件二维码、输入 6 位取件码、运单号、学生学号或姓名，
+     * 自动聚合该取件人名下全部待领件（本人件 + 已接单受托件）及暂不可领的阻断件。
+     */
+    public PickupBundle lookupPickupBundle(User actor, String rawQuery) {
+        return lookupPickupBundle(actor, rawQuery, null);
+    }
+
+    public PickupBundle lookupPickupBundle(User actor, String rawQuery, String pickerOverride) {
+        QrCode.ParsedScan scan = QrCode.parseScan(rawQuery);
+        String overrideId = trim(pickerOverride);
+        return as(actor, false, c -> {
+            Parcel trigger = null;
+            User picker = null;
+            String matchSource;
+
+            if (scan.isQrVoucher()) {
+                Parcel p = byTracking(c, scan.tracking());
+                require(p != null && p.waiting(), "该电子取件二维码对应的包裹已出库、退回或不存在");
+                require(MessageDigest.isEqual(
+                        p.code().getBytes(StandardCharsets.UTF_8),
+                        scan.code().getBytes(StandardCharsets.UTF_8)),
+                        "该电子取件二维码已失效（取件码已轮换），请让学生刷新电子凭证后重扫");
+                trigger = p;
+                matchSource = "电子取件二维码核验命中：" + p.tracking();
+            } else {
+                String q = scan.raw();
+                if (q.matches("[0-9]{6}")) {
+                    trigger = first(c, "SELECT * FROM parcels WHERE live_code=?", StationService::readParcel, q);
+                }
+                if (trigger == null) {
+                    trigger = first(c, "SELECT * FROM parcels WHERE UPPER(tracking)=? AND picked IS NULL",
+                            StationService::readParcel, q.toUpperCase(Locale.ROOT));
+                }
+                if (trigger != null) {
+                    matchSource = "运单/取件码反查命中：" + trigger.tracking();
+                } else {
+                    picker = first(c, "SELECT id,name,role,phone,email,active FROM users WHERE id=? AND role='STUDENT' AND active=TRUE",
+                            StationService::readUser, q);
+                    if (picker == null) {
+                        List<User> byName = list(c, "SELECT id,name,role,phone,email,active FROM users WHERE name=? AND role='STUDENT' AND active=TRUE ORDER BY id",
+                                StationService::readUser, q);
+                        require(byName.size() <= 1, "存在多位同名学生，请输入具体学号或扫描取件二维码");
+                        if (byName.size() == 1) picker = byName.get(0);
+                    }
+                    require(picker != null, "未匹配到在库包裹或活跃学生，请核对二维码、取件码、运单号或学号");
+                    matchSource = "按取件学生学号聚合：" + picker.name() + "（" + picker.id() + "）";
+                }
+            }
+
+            if (trigger != null) {
+                if (!overrideId.isEmpty()) {
+                    picker = activeStudent(c, identifier(overrideId, "取件人学号", 32));
+                } else {
+                    Delegation td = findActiveDelegation(c, trigger.id(), actor);
+                    String resolvedId = (trigger.delegateId() != null && td != null && td.isAccepted())
+                            ? trigger.delegateId() : trigger.studentId();
+                    picker = activeStudent(c, resolvedId);
+                }
+            }
+
+            final User finalPicker = picker;
+            List<Parcel> allWaiting = list(c, """
+                SELECT * FROM parcels
+                WHERE picked IS NULL AND (student_id=? OR delegate_id=?)
+                ORDER BY arrived ASC, id ASC
+                """, StationService::readParcel, finalPicker.id(), finalPicker.id());
+
+            Map<String, String> userNames = new HashMap<>();
+            for (User u : list(c, "SELECT id,name,role,phone,email,active FROM users WHERE role='STUDENT'", StationService::readUser)) {
+                userNames.put(u.id(), u.name());
+            }
+            Map<String, String> kindNames = new HashMap<>();
+            for (Kind k : list(c, "SELECT * FROM kinds", StationService::readKind)) {
+                kindNames.put(k.id(), k.name());
+            }
+
+            LocalDateTime ts = now();
+            List<BundleItem> items = new ArrayList<>(allWaiting.size());
+            int pickableCount = 0;
+            int totalCents = 0;
+            for (Parcel p : allWaiting) {
+                boolean delegated = !finalPicker.id().equals(p.studentId());
+                ParcelCase openCase = findOpenCase(c, p.id());
+                Delegation activeDel = findActiveDelegation(c, p.id(), actor);
+                boolean pickable = true;
+                String blockReason = "";
+                if (openCase != null && openCase.isDamageHold()) {
+                    pickable = false;
+                    blockReason = "破损/异常挂起，须先验货解挂或退回";
+                } else if (delegated && (activeDel == null || !activeDel.isAccepted())) {
+                    pickable = false;
+                    blockReason = "受托人尚未在「代取任务」确认接单";
+                }
+                int fee = fees.calculate(p.deadline(), ts, p.dailyCents());
+                if (pickable) {
+                    pickableCount++;
+                    totalCents += fee;
+                }
+                items.add(new BundleItem(
+                        p, delegated,
+                        userNames.getOrDefault(p.studentId(), p.studentId()),
+                        kindNames.getOrDefault(p.kindId(), p.kindId()),
+                        fee, pickable, blockReason));
+            }
+            return new PickupBundle(finalPicker, trigger == null ? null : trigger.id(),
+                    matchSource, items, pickableCount, totalCents, ts);
+        }, "ADMIN", "STAFF");
+    }
+
+    /**
+     * 同人多件单事务原子打包核销：
+     * 在单行协调锁 station_lock 下按统一时刻重算每件应收并校验总金额 expectedTotalCents，
+     * 任一包裹状态冲突、存在破损挂起、代取未接单或跨计费边界导致总金额变动时，整批原子回滚。
+     */
+    public BatchCheckoutResult checkoutBatch(User actor, String pickerId, List<Long> rawParcelIds, int expectedTotalCents) {
+        String picker = identifier(pickerId, "取件人学号", 32);
+        require(rawParcelIds != null && !rawParcelIds.isEmpty(), "请至少勾选 1 件待核销包裹");
+        List<Long> uniqueIds = new ArrayList<>();
+        Set<Long> seen = new HashSet<>();
+        for (Long id : rawParcelIds) {
+            require(id != null && id > 0, "包裹编号无效");
+            if (seen.add(id)) uniqueIds.add(id);
+        }
+        require(uniqueIds.size() <= 20, "单次打包核销最多支持 20 件包裹，请分批办理");
+
+        return as(actor, true, c -> {
+            String actual = activeStudent(c, picker).id();
+            LocalDateTime picked = now();
+            List<Parcel> targets = new ArrayList<>(uniqueIds.size());
+            Map<Long, Delegation> delMap = new HashMap<>();
+            Map<Long, ParcelCase> caseMap = new HashMap<>();
+            Map<Long, Integer> feeMap = new HashMap<>();
+            int actualTotal = 0;
+
+            for (long pid : uniqueIds) {
+                Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, pid);
+                require(p != null, "包裹编号 " + pid + " 不存在，请刷新清单");
+                require(p.waiting(), "包裹 " + p.tracking() + " 已出库或已退回，整批核销已取消，请刷新后重试");
+                require(p.canPickup(actual), "取件人 " + actual + " 无权领取包裹 " + p.tracking());
+                ParcelCase openCase = findOpenCase(c, p.id());
+                require(openCase == null || !openCase.isDamageHold(),
+                        "包裹 " + p.tracking() + " 处于破损/异常挂起状态，请先解除挂起或办理退件");
+                Delegation activeDel = findActiveDelegation(c, p.id(), actor);
+                boolean self = actual.equals(p.studentId());
+                if (!self) {
+                    require(activeDel != null && actual.equals(activeDel.delegateId()) && activeDel.isAccepted(),
+                            "代取包裹 " + p.tracking() + " 尚待受托人确认接单，禁止代取核销");
+                }
+                int fee = fees.calculate(p.deadline(), picked, p.dailyCents());
+                require(fee >= 0, "包裹 " + p.tracking() + " 计费结果异常");
+                actualTotal = Math.addExact(actualTotal, fee);
+                targets.add(p);
+                if (activeDel != null) delMap.put(p.id(), activeDel);
+                if (openCase != null) caseMap.put(p.id(), openCase);
+                feeMap.put(p.id(), fee);
+            }
+
+            require(actualTotal == expectedTotalCents,
+                    "当前合单合计应收 " + yuan(actualTotal) + " 元（原确认 " + yuan(expectedTotalCents) + " 元），请刷新后重新确认");
+
+            List<String> trackings = new ArrayList<>(targets.size());
+            int selfCount = 0, delegateCount = 0;
+            for (Parcel p : targets) {
+                int amount = feeMap.get(p.id());
+                boolean self = actual.equals(p.studentId());
+                int changed = update(c, """
+                    UPDATE parcels SET picked=?,picker_id=?,paid_cents=?,disposal='PICKED',live_slot=NULL,live_code=NULL
+                    WHERE id=? AND picked IS NULL
+                    """, Timestamp.valueOf(picked), actual, amount, p.id());
+                require(changed == 1, "包裹 " + p.tracking() + " 状态已变化，整批核销已回滚");
+
+                ParcelCase openCase = caseMap.get(p.id());
+                if (openCase != null && openCase.isReturnRequest()) {
+                    update(c, "UPDATE parcel_cases SET status='CANCELLED', handled_by=?, handle_note='合单正常核销，拒收申请自动撤回', handled_at=?, live_parcel_id=NULL WHERE id=?",
+                            actor.id(), Timestamp.valueOf(picked), openCase.id());
+                }
+
+                Delegation activeDel = delMap.get(p.id());
+                if (self) {
+                    selfCount++;
+                    if (activeDel != null) {
+                        update(c, "UPDATE delegations SET status='SELF_PICKED', live_parcel_id=NULL WHERE id=?", activeDel.id());
+                    }
+                    notifyStudent(c, p.studentId(), "包裹 " + p.tracking() + " 已通过合单核销由本人领取，实收 " + yuan(amount) + " 元。");
+                    if (p.delegateId() != null) {
+                        notifyStudent(c, p.delegateId(), "包裹 " + p.tracking() + " 已由收件人本人领取，代取委托自动结束。");
+                    }
+                } else {
+                    delegateCount++;
+                    String handoverCode = newHandoverCode();
+                    update(c, "UPDATE delegations SET status='PICKED', handover_code=?, picked_at=? WHERE id=?",
+                            handoverCode, Timestamp.valueOf(picked), activeDel.id());
+                    notifyStudent(c, p.studentId(), "包裹 " + p.tracking() + " 已由代取人 " + actual
+                            + " 合单核验出库（实收 " + yuan(amount) + " 元），当面交接核验码：" + handoverCode + "。");
+                    notifyStudent(c, actual, "您已合单代取包裹 " + p.tracking() + "（实收 " + yuan(amount)
+                            + " 元），请按约定交付至【" + activeDel.targetLocation() + "】并提交送达凭证。");
+                }
+                trackings.add(p.tracking());
+            }
+
+            log(c, actor, "合单批量出库", "取件人 " + actual + " · 共 " + targets.size() + " 件（自取 "
+                    + selfCount + " / 代取 " + delegateCount + "） · 实收 " + yuan(actualTotal)
+                    + " 元 · " + String.join(",", trackings));
+            return new BatchCheckoutResult(actual, trackings, selfCount, delegateCount, actualTotal);
+        }, "ADMIN", "STAFF");
+    }
+
+    // ==================== 逆向物流与异常件闭环（拒收退件 / 破损挂起 / 滞留清架） ====================
+
+    /** 收件学生对本人待取包裹提交拒收退件申请（若包裹已破损挂起则保留破损照片存证并转为待退回工单）。 */
+    public ParcelCase requestParcelReturn(User actor, long parcelId, String rawReason) {
+        String reason = text(rawReason, "拒收退件原因", 180);
+        require(reason.length() >= 4, "请至少填写 4 个字的拒收原因，方便站员核验退回快递员");
+        return as(actor, true, c -> {
+            Parcel p = first(c, "SELECT * FROM parcels WHERE id=? AND student_id=?",
+                    StationService::readParcel, parcelId, actor.id());
+            require(p != null, "只能对本人收件的包裹申请拒收退回");
+            require(p.waiting(), "该包裹已出库或已退回，无法申请拒收");
+            ParcelCase open = findOpenCase(c, parcelId);
+            LocalDateTime ts = now();
+            if (open != null) {
+                require(!open.isReturnRequest(), "该包裹已提交拒收申请，请等待驿站站员核验退回");
+                // 破损挂起件由学生在线确认拒收：保留原破损照片存证，转为 RETURN_REQUEST
+                String merged = safeClip(open.reason() + " 【收件人申请拒收】" + reason, 200);
+                update(c, "UPDATE parcel_cases SET case_type='RETURN_REQUEST', reason=? WHERE id=?",
+                        merged, open.id());
+                notifyStudent(c, actor.id(), "您已针对破损异常件 " + p.tracking() + " 确认拒收退回，驿站将交接快递员原路退回。");
+                log(c, actor, "破损件申退", p.tracking() + " · " + reason);
+                return findCaseById(c, open.id());
+            }
+            update(c, """
+                INSERT INTO parcel_cases(parcel_id,case_type,status,opened_by,reason,has_photo,opened_at,live_parcel_id)
+                VALUES(?,'RETURN_REQUEST','OPEN',?,?,FALSE,?,?)
+                """, parcelId, actor.id(), reason, Timestamp.valueOf(ts), parcelId);
+            notifyStudent(c, actor.id(), "包裹 " + p.tracking() + " 拒收退件申请已提交，待站员核验交接快递员后将自动释放货位。");
+            log(c, actor, "申请拒收退件", p.tracking() + " · " + reason);
+            return findOpenCase(c, parcelId);
+        }, "STUDENT");
+    }
+
+    /** 收件学生撤回尚未被站方处理的拒收退件申请。 */
+    public void cancelParcelReturn(User actor, long parcelId) {
+        as(actor, true, c -> {
+            Parcel p = first(c, "SELECT * FROM parcels WHERE id=? AND student_id=?",
+                    StationService::readParcel, parcelId, actor.id());
+            require(p != null && p.waiting(), "只能撤回本人待取包裹的拒收申请");
+            ParcelCase open = findOpenCase(c, parcelId);
+            require(open != null && open.isReturnRequest(), "该包裹当前没有可撤回的拒收申请");
+            require(!open.hasPhoto(), "该件附带站方破损挂起存证，请联系站员现场验货后解除挂起");
+            LocalDateTime ts = now();
+            update(c, "UPDATE parcel_cases SET status='CANCELLED', handled_by=?, handle_note='收件人主动撤回拒收申请', handled_at=?, live_parcel_id=NULL WHERE id=?",
+                    actor.id(), Timestamp.valueOf(ts), open.id());
+            notifyStudent(c, actor.id(), "您已撤回包裹 " + p.tracking() + " 的拒收申请，包裹恢复正常待取状态。");
+            log(c, actor, "撤回拒收申请", p.tracking() + " · 恢复待取");
+            return null;
+        }, "STUDENT");
+    }
+
+    /** 站员/管理员核验学生拒收申请并交接快递员退回：释放货位与取件码、免除超期费、终止关联代取单。 */
+    public void confirmParcelReturn(User actor, long parcelId, String rawHandleNote) {
+        String note = text(rawHandleNote, "退回交接备注", 180);
+        require(note.length() >= 4, "请至少填写 4 个字的退回交接说明（如快递员姓名或原单退回回执）");
+        as(actor, true, c -> {
+            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcelId);
+            require(p != null && p.waiting(), "未找到待处理的在库包裹");
+            ParcelCase open = findOpenCase(c, parcelId);
+            require(open != null && open.isReturnRequest(), "该包裹尚未提交拒收退件申请");
+
+            LocalDateTime ts = now();
+            update(c, "UPDATE parcel_cases SET status='APPROVED_RETURNED', handled_by=?, handle_note=?, handled_at=?, live_parcel_id=NULL WHERE id=?",
+                    actor.id(), note, Timestamp.valueOf(ts), open.id());
+            closeParcelAsDisposal(c, p, "RETURNED", ts);
+
+            notifyStudent(c, p.studentId(), "包裹 " + p.tracking() + " 已由驿站核验退回快递员（" + note + "），已释放货位并免除保管费。");
+            if (p.delegateId() != null) {
+                notifyStudent(c, p.delegateId(), "包裹 " + p.tracking() + " 已由收件人拒收退回快递员，原代取委托自动取消。");
+            }
+            log(c, actor, "核验退回快递", p.tracking() + " · 释放货位 " + p.slotId() + " · " + note);
+            return null;
+        }, "ADMIN", "STAFF");
+    }
+
+    /**
+     * 站员/管理员登记到站破损或异常包裹（必须拍照上传现场存证）：
+     * 强制执行 JPG/PNG/WebP 魔数校验、512 KB 限制与 SHA-256 摘要，挂起期间拦截直接出库。
+     */
+    public ParcelCase reportParcelException(User actor, long parcelId, String rawReason, byte[] photoBytes) {
+        String reason = text(rawReason, "破损/异常情况说明", 180);
+        require(reason.length() >= 4, "请至少填写 4 个字的破损或异常情况描述");
+        require(photoBytes != null && photoBytes.length > 0, "登记破损或异常件必须上传现场照片存证");
+        require(photoBytes.length <= MAX_PROOF_PHOTO_BYTES, "异常现场照片不能超过 512 KB，请压缩后重试");
+        String detectedMime = detectImageMime(photoBytes);
+        require(detectedMime != null, "仅支持上传真实的 JPG、PNG 或 WebP 异常现场照片");
+        byte[] cleanPhoto = Arrays.copyOf(photoBytes, photoBytes.length);
+        String sha = sha256Hex(cleanPhoto);
+
+        return as(actor, true, c -> {
+            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcelId);
+            require(p != null && p.waiting(), "只能对在库包裹登记破损/异常挂起");
+            ParcelCase existing = findOpenCase(c, parcelId);
+            require(existing == null || !existing.isDamageHold(), "该包裹已处于破损/异常挂起状态，请前往异常处置");
+            LocalDateTime ts = now();
+            if (existing != null) {
+                // 若学生此前刚提交拒收申请，先关闭旧记录再建立带照片的异常挂起单
+                update(c, "UPDATE parcel_cases SET status='CANCELLED', handled_by=?, handle_note='站方补充破损拍照转为异常挂起', handled_at=?, live_parcel_id=NULL WHERE id=?",
+                        actor.id(), Timestamp.valueOf(ts), existing.id());
+            }
+            update(c, """
+                INSERT INTO parcel_cases(parcel_id,case_type,status,opened_by,reason,
+                    has_photo,proof_mime,proof_sha256,proof_size,opened_at,live_parcel_id)
+                VALUES(?,'DAMAGE_HOLD','OPEN',?,?,TRUE,?,?,?,?,?)
+                """, parcelId, actor.id(), reason, detectedMime, sha, cleanPhoto.length, Timestamp.valueOf(ts), parcelId);
+            ParcelCase created = findOpenCase(c, parcelId);
+            require(created != null, "异常挂起单创建失败");
+            update(c, """
+                INSERT INTO parcel_case_photos(case_id,mime_type,photo_bytes,sha256,size_bytes,uploaded_by,uploaded_at)
+                VALUES(?,?,?,?,?,?,?)
+                """, created.id(), detectedMime, cleanPhoto, sha, cleanPhoto.length, actor.id(), Timestamp.valueOf(ts));
+
+            notifyStudent(c, p.studentId(), "【异常件挂起】包裹 " + p.tracking() + "（货位 " + p.slotId()
+                    + "）发现异常：" + reason + "。站方已拍照留证并暂停出库，请看图核验或申请拒收退回。");
+            log(c, actor, "异常件挂起", p.tracking() + " · " + reason + " · 照片 " + (cleanPhoto.length / 1024 + 1) + "KB");
+            return created;
+        }, "ADMIN", "STAFF");
+    }
+
+    /** 站员/管理员处置破损/异常挂起件：可选择「验货无误·解除挂起」恢复正常领取，或「确认破损·退回快递员」释放货位。 */
+    public void resolveParcelException(User actor, long parcelId, boolean returnToCourier, String rawHandleNote) {
+        String note = text(rawHandleNote, "异常处置结论", 180);
+        require(note.length() >= 4, "请至少填写 4 个字的异常处置结论");
+        as(actor, true, c -> {
+            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcelId);
+            require(p != null && p.waiting(), "未找到处于在库状态的异常包裹");
+            ParcelCase open = findOpenCase(c, parcelId);
+            require(open != null && open.isDamageHold(), "该包裹当前不处于破损/异常挂起状态");
+            LocalDateTime ts = now();
+            if (returnToCourier) {
+                update(c, "UPDATE parcel_cases SET status='APPROVED_RETURNED', handled_by=?, handle_note=?, handled_at=?, live_parcel_id=NULL WHERE id=?",
+                        actor.id(), note, Timestamp.valueOf(ts), open.id());
+                closeParcelAsDisposal(c, p, "RETURNED", ts);
+                notifyStudent(c, p.studentId(), "异常包裹 " + p.tracking() + " 经核验确认退回快递员（" + note + "），已释放货位并免除费用。");
+                if (p.delegateId() != null) {
+                    notifyStudent(c, p.delegateId(), "包裹 " + p.tracking() + " 因破损异常已退回快递员，原代取委托自动取消。");
+                }
+                log(c, actor, "破损件退回", p.tracking() + " · 释放货位 " + p.slotId() + " · " + note);
+            } else {
+                update(c, "UPDATE parcel_cases SET status='RESOLVED_RELEASED', handled_by=?, handle_note=?, handled_at=?, live_parcel_id=NULL WHERE id=?",
+                        actor.id(), note, Timestamp.valueOf(ts), open.id());
+                notifyStudent(c, p.studentId(), "包裹 " + p.tracking() + " 已解除异常挂起（" + note + "），您可凭原取件码正常到站领取。");
+                log(c, actor, "解除异常挂起", p.tracking() + " · " + note);
+            }
+            return null;
+        }, "ADMIN", "STAFF");
+    }
+
+    /**
+     * 管理员专属：长期滞留僵尸件清架归档。
+     * 安全防线：仅限管理员执行，且要求包裹已超期至少 72 小时（防止误清正常在库件）；清架后立刻释放货位并取消活跃委托。
+     */
+    public void clearStaleParcel(User actor, long parcelId, String rawHandleNote) {
+        String note = text(rawHandleNote, "清架归档说明", 180);
+        require(note.length() >= 4, "请至少填写 4 个字的清架归档说明（如退回网点批次或暂存仓库编号）");
+        as(actor, true, c -> {
+            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcelId);
+            require(p != null && p.waiting(), "只能对仍在库滞留的包裹执行清架归档");
+            LocalDateTime ts = now();
+            long overdueHours = p.overdue(ts) ? Duration.between(p.deadline(), ts).toHours() : -1;
+            require(overdueHours >= STALE_CLEAR_MIN_OVERDUE_HOURS,
+                    "仅允许清架超期满 " + STALE_CLEAR_MIN_OVERDUE_HOURS + " 小时的长期滞留件（当前超期 "
+                    + Math.max(0, overdueHours) + " 小时）");
+
+            ParcelCase open = findOpenCase(c, parcelId);
+            if (open != null) {
+                update(c, "UPDATE parcel_cases SET status='CLEARED', handled_by=?, handle_note=?, handled_at=?, live_parcel_id=NULL WHERE id=?",
+                        actor.id(), note, Timestamp.valueOf(ts), open.id());
+            } else {
+                update(c, """
+                    INSERT INTO parcel_cases(parcel_id,case_type,status,opened_by,reason,
+                        has_photo,opened_at,handled_by,handle_note,handled_at,live_parcel_id)
+                    VALUES(?,'STALE_CLEAR','CLEARED',?,?,FALSE,?,?,?,?,NULL)
+                    """, parcelId, actor.id(), "超期满 " + overdueHours + " 小时无人认领，管理员执行清架归档",
+                        Timestamp.valueOf(ts), actor.id(), note, Timestamp.valueOf(ts));
+            }
+            closeParcelAsDisposal(c, p, "CLEARED", ts);
+
+            notifyStudent(c, p.studentId(), "【滞留清架通知】包裹 " + p.tracking() + " 因长期超期未取（超期 "
+                    + overdueHours + " 小时）已由管理员清架归档（" + note + "），原货位与取件码已释放。");
+            if (p.delegateId() != null) {
+                notifyStudent(c, p.delegateId(), "包裹 " + p.tracking() + " 已因长期滞留清架归档，原代取委托自动结束。");
+            }
+            log(c, actor, "滞留清架归档", p.tracking() + " · 释放货位 " + p.slotId() + " · 超期 " + overdueHours + "h · " + note);
+            return null;
+        }, "ADMIN");
+    }
+
+    /** 受控读取破损/异常件现场照片：仅管理员、站员、包裹收件人与受托人可查看，无关学生严格拦截。 */
+    public CasePhoto loadCasePhoto(User actor, long caseId) {
+        return as(actor, false, c -> {
+            ParcelCase pc = findCaseById(c, caseId);
+            require(pc != null, "未找到对应的异常件工单");
+            if (actor.isStudent()) {
+                Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, pc.parcelId());
+                boolean allowed = p != null && (actor.id().equals(p.studentId()) || actor.id().equals(p.delegateId()));
+                require(allowed, "当前账号无权查看他人包裹的异常现场照片");
+            }
+            CasePhoto photo = first(c, "SELECT * FROM parcel_case_photos WHERE case_id=?",
+                    r -> new CasePhoto(
+                            r.getLong("case_id"),
+                            r.getString("mime_type"),
+                            r.getBytes("photo_bytes"),
+                            r.getString("sha256"),
+                            r.getInt("size_bytes"),
+                            r.getString("uploaded_by"),
+                            time(r, "uploaded_at")),
+                    caseId);
+            require(photo != null && photo.bytes().length > 0, "该工单尚未上传现场照片");
+            return photo;
+        }, "ADMIN", "STAFF", "STUDENT");
+    }
+
+    private void closeParcelAsDisposal(Connection c, Parcel p, String disposal, LocalDateTime ts) throws SQLException {
+        int changed = update(c, """
+            UPDATE parcels SET picked=?,picker_id=?,paid_cents=0,disposal=?,live_slot=NULL,live_code=NULL
+            WHERE id=? AND picked IS NULL
+            """, Timestamp.valueOf(ts), p.studentId(), disposal, p.id());
+        require(changed == 1, "包裹状态已变化，请刷新");
+        update(c, "UPDATE delegations SET status='CANCELLED', live_parcel_id=NULL WHERE live_parcel_id=?", p.id());
+    }
+
+    private static ParcelCase findOpenCase(Connection c, long parcelId) throws SQLException {
+        return first(c, """
+            SELECT pc.*, p.tracking, p.student_id
+            FROM parcel_cases pc
+            JOIN parcels p ON p.id = pc.parcel_id
+            WHERE pc.live_parcel_id=?
+            """, StationService::readParcelCase, parcelId);
+    }
+
+    private static ParcelCase findCaseById(Connection c, long caseId) throws SQLException {
+        return first(c, """
+            SELECT pc.*, p.tracking, p.student_id
+            FROM parcel_cases pc
+            JOIN parcels p ON p.id = pc.parcel_id
+            WHERE pc.id=?
+            """, StationService::readParcelCase, caseId);
+    }
+
+    private static ParcelCase readParcelCase(ResultSet r) throws SQLException {
+        return new ParcelCase(
+                r.getLong("id"), r.getLong("parcel_id"), r.getString("tracking"), r.getString("student_id"),
+                r.getString("case_type"), r.getString("status"), r.getString("opened_by"), r.getString("reason"),
+                r.getBoolean("has_photo"), r.getString("proof_mime"), r.getString("proof_sha256"), r.getInt("proof_size"),
+                time(r, "opened_at"), r.getString("handled_by"), r.getString("handle_note"), time(r, "handled_at"));
+    }
+
     private String newCode(Connection c) throws SQLException {
         for (int trial = 0; trial < 32; trial++) {
             String code = Integer.toString(100000 + random.nextInt(900000));
@@ -1337,10 +1857,12 @@ public final class StationService implements AutoCloseable {
     }
 
     private static Parcel readParcel(ResultSet r) throws SQLException {
+        String disposal = "NONE";
+        try { disposal = r.getString("disposal"); } catch (SQLException ignored) {}
         return new Parcel(r.getLong("id"), r.getString("tracking"), r.getString("student_id"),
                           r.getString("kind_id"), r.getString("slot_id"), r.getString("code"), time(r, "arrived"),
                           r.getInt("free_hours"), r.getInt("daily_cents"), r.getString("delegate_id"), time(r, "picked"),
-                          r.getString("picker_id"), r.getInt("paid_cents"));
+                          r.getString("picker_id"), r.getInt("paid_cents"), disposal);
     }
 
     private static Notice readNotice(ResultSet r) throws SQLException {

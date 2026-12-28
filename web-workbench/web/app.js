@@ -49,6 +49,8 @@
     occupied: new Map(),
     activeDelegations: new Map(),
     latestDelegations: new Map(),
+    openCases: new Map(),
+    latestCases: new Map(),
     tableUi: {}, // page -> { q, filterIdx, sortCol, sortDir, selectedKey }
     activeTableCtx: null,
     dbHealth: { status: 'checking', mode: '数据库连接', latencyMs: null, canResetDemo: false },
@@ -314,6 +316,8 @@
     state.occupied.clear();
     state.activeDelegations.clear();
     state.latestDelegations.clear();
+    state.openCases.clear();
+    state.latestCases.clear();
     for (const u of snap.users) state.names.set(u.id, u.name);
     for (const k of snap.kinds) state.kinds.set(k.id, k.name);
     for (const p of snap.parcels) {
@@ -322,6 +326,10 @@
     for (const d of (snap.delegations || [])) {
       if (!state.latestDelegations.has(d.parcelId)) state.latestDelegations.set(d.parcelId, d);
       if (d.active && !state.activeDelegations.has(d.parcelId)) state.activeDelegations.set(d.parcelId, d);
+    }
+    for (const pc of (snap.cases || [])) {
+      if (!state.latestCases.has(pc.parcelId)) state.latestCases.set(pc.parcelId, pc);
+      if (pc.open && !state.openCases.has(pc.parcelId)) state.openCases.set(pc.parcelId, pc);
     }
     if (!availablePages().includes(state.page)) state.page = 'PARCEL';
   }
@@ -332,6 +340,14 @@
 
   function latestDelegationOf(parcelId) {
     return state.latestDelegations.get(parcelId) || null;
+  }
+
+  function openCaseOf(parcelId) {
+    return state.openCases.get(parcelId) || null;
+  }
+
+  function latestCaseOf(parcelId) {
+    return state.latestCases.get(parcelId) || null;
   }
 
   // ==================== API Client ====================
@@ -806,6 +822,7 @@
         }
       }
     }
+    const openCaseCount = state.openCases.size;
     const zoneMap = new Map();
     for (const s of snap.slots) {
       if (!s.active) continue;
@@ -815,7 +832,7 @@
       zoneMap.set(s.zone, cur);
     }
     const zones = Array.from(zoneMap.values()).sort((a, b) => a.zone.localeCompare(b.zone, 'zh-CN'));
-    return { today, pending, late, warning, myOwn, myDel, handoverTodo, delegateTodo, disputed, zones };
+    return { today, pending, late, warning, myOwn, myDel, handoverTodo, delegateTodo, disputed, openCaseCount, zones };
   }
 
   function buildDrawerContent(counts) {
@@ -991,6 +1008,10 @@
             el('span', { text: '|' }),
             el('span', { style: { color: '#9B1C1C' } }, '交接异常 ', el('span', { className: 'kpi-num is-alert', text: String(counts.disputed) })),
           ] : []),
+          ...(counts.openCaseCount > 0 ? [
+            el('span', { text: '|' }),
+            el('span', { style: { color: '#9B1C1C' } }, '异常/退件 ', el('span', { className: 'kpi-num is-alert', text: String(counts.openCaseCount) })),
+          ] : []),
         ];
 
     const topHeader = el('header', { className: 'top-header' },
@@ -1090,7 +1111,20 @@
   function renderParcelRetentionCell(p, nowMs) {
     const del = activeDelegationOf(p.id);
     const latest = latestDelegationOf(p.id);
+    const oc = openCaseOf(p.id);
     if (!p.waiting) {
+      if (p.returned) {
+        return el('span', { className: 'retention-cell' },
+          el('span', { className: 'status-text-plain', text: '已拒收退回' }),
+          el('span', { className: 'delegate-tag is-warn', text: '退回快递' })
+        );
+      }
+      if (p.cleared) {
+        return el('span', { className: 'retention-cell' },
+          el('span', { className: 'status-text-plain', text: '已滞留清架' }),
+          el('span', { className: 'delegate-tag', text: '清架归档' })
+        );
+      }
       const wrap = el('span', { className: 'retention-cell' },
         el('span', { className: 'status-text-plain', text: '已出库' })
       );
@@ -1147,7 +1181,11 @@
       ),
       el('span', { className: `ret-label ${lblClass}`, text })
     );
-    if (del && del.status === 'PENDING_ACCEPT') {
+    if (oc && oc.caseType === 'DAMAGE_HOLD') {
+      wrap.appendChild(el('span', { className: 'delegate-tag is-red', text: '破损挂起' }));
+    } else if (oc && oc.caseType === 'RETURN_REQUEST') {
+      wrap.appendChild(el('span', { className: 'delegate-tag is-warn', text: '申请拒收' }));
+    } else if (del && del.status === 'PENDING_ACCEPT') {
       wrap.appendChild(el('span', { className: 'delegate-tag is-warn', text: '待接单' }));
     } else if (del && del.status === 'ACCEPTED') {
       wrap.appendChild(el('span', { className: 'delegate-tag', text: '已接单' }));
@@ -1523,6 +1561,7 @@
     for (const p of all) {
       if (warningPage && p.statusLabel !== '已超时' && p.statusLabel !== '即将超时') continue;
       const latest = latestDelegationOf(p.id);
+      const latestCase = latestCaseOf(p.id);
       const codeDisp = !p.waiting ? '已失效' : (p.code ? p.code : '待接单');
       const cells = [
         p.tracking,
@@ -1535,7 +1574,8 @@
         yuan(p.feeCents),
       ];
       const delExtra = latest ? `${latest.statusLabel} ${latest.targetLocation || ''} ${latest.actualLocation || ''}` : '';
-      const extra = `${whoOf(p.studentId)} ${whoOf(p.delegateId)} ${whoOf(p.pickerId)} ${p.kindId} ${fullDate(p.arrived)} ${fullDate(p.picked)} ${delExtra}`;
+      const caseExtra = latestCase ? `${latestCase.caseTypeLabel} ${latestCase.statusLabel} ${latestCase.reason || ''}` : '';
+      const extra = `${whoOf(p.studentId)} ${whoOf(p.delegateId)} ${whoOf(p.pickerId)} ${p.kindId} ${fullDate(p.arrived)} ${fullDate(p.picked)} ${delExtra} ${caseExtra}`;
       rows.push({
         key: String(p.id),
         item: p,
@@ -1552,7 +1592,7 @@
         actions.push({ label: '邮件记录', requiresRecord: false, run: openEmailLogDialog });
         actions.push({ label: '导出 CSV', glyph: 'export', requiresRecord: false, run: (getVis) => exportTableCsv('超时预警', columns, getVis()) });
       } else {
-        actions.push({ label: '取件码核销', requiresRecord: false, run: openQuickCheckoutDialog });
+        actions.push({ label: '扫码/合单核销', requiresRecord: false, run: openQuickCheckoutDialog });
         actions.push({ label: '新件入库上架', glyph: 'plus', primary: true, requiresRecord: false, run: openReceiveDialog });
         actions.push({ label: '导出 CSV', glyph: 'export', requiresRecord: false, run: (getVis) => exportTableCsv('包裹台账', columns, getVis()) });
       }
@@ -1567,10 +1607,12 @@
       statusCol: 5,
       options: warningPage
         ? ['所有预警', '已超时', '即将超时']
-        : ['全部状态', '全部在库', '待取件', '即将超时', '已超时', '委托中', '交接进行中', '交接异常', '已出库'],
+        : ['全部状态', '全部在库', '待取件', '即将超时', '已超时', '异常/退件', '委托中', '交接进行中', '交接异常', '已出库', '已拒收退回', '已滞留清架'],
       filterRule: (p, opt) => {
         const del = activeDelegationOf(p.id);
+        const oc = openCaseOf(p.id);
         if (opt === '全部在库') return p.waiting;
+        if (opt === '异常/退件') return Boolean(oc || p.returned || p.cleared);
         if (opt === '委托中') return p.delegated;
         if (opt === '交接进行中') return Boolean(del && ['PENDING_ACCEPT', 'ACCEPTED', 'PICKED', 'DELIVERED'].includes(del.status));
         if (opt === '交接异常') return Boolean(del && del.status === 'DISPUTED');
@@ -1580,8 +1622,9 @@
       actions,
       rowClass: (p) => {
         const del = activeDelegationOf(p.id);
-        if (del && del.status === 'DISPUTED') return 'row-is-overdue';
-        if (del && del.status === 'DELIVERED') return 'row-is-warn';
+        const oc = openCaseOf(p.id);
+        if ((del && del.status === 'DISPUTED') || (oc && oc.caseType === 'DAMAGE_HOLD')) return 'row-is-overdue';
+        if ((del && del.status === 'DELIVERED') || (oc && oc.caseType === 'RETURN_REQUEST')) return 'row-is-warn';
         if (!p.waiting) return '';
         return (p.overdue || p.statusLabel === '已超时') ? 'row-is-overdue' : p.statusLabel === '即将超时' ? 'row-is-warn' : '';
       },
@@ -1589,16 +1632,26 @@
       rowActions: (p) => {
         const list = [];
         const del = activeDelegationOf(p.id);
+        const oc = openCaseOf(p.id);
         if (student) {
           if (state.page === 'PARCEL') {
             if (p.waiting) {
-              list.push({ label: '凭证', kind: 'primary', run: openPickupVoucherDialog });
-              if (p.delegated) {
-                list.push({ label: '改地点', run: openEditInstructionDialog });
-                list.push({ label: '改派', run: openDelegateDialog });
-                list.push({ label: '撤销', run: openRevokeDialog });
+              if (oc && oc.caseType === 'DAMAGE_HOLD') {
+                list.push({ label: '看破损图', kind: 'accent', run: openParcelDetail });
+                list.push({ label: '申退', run: openRequestReturnDialog });
+              } else if (oc && oc.caseType === 'RETURN_REQUEST') {
+                list.push({ label: '凭证', kind: 'primary', run: openPickupVoucherDialog });
+                if (!oc.hasPhoto) list.push({ label: '撤回拒收', run: openCancelReturnDialog });
               } else {
-                list.push({ label: '委托代取', run: openDelegateDialog });
+                list.push({ label: '凭证', kind: 'primary', run: openPickupVoucherDialog });
+                if (p.delegated) {
+                  list.push({ label: '改地点', run: openEditInstructionDialog });
+                  list.push({ label: '改派', run: openDelegateDialog });
+                  list.push({ label: '撤销', run: openRevokeDialog });
+                } else {
+                  list.push({ label: '委托代取', run: openDelegateDialog });
+                  list.push({ label: '拒收', run: openRequestReturnDialog });
+                }
               }
             } else if (del && del.ownerId === actor.id) {
               if (del.status === 'DELIVERED') {
@@ -1631,9 +1684,25 @@
           }
         } else {
           if (p.waiting) {
-            list.push({ label: '核验出库', kind: 'primary', run: openCheckoutDialog });
-            if (warningPage) list.push({ label: '发邮件', run: openSingleParcelMailDialog });
-            else list.push({ label: '换位', run: openRelocateDialog });
+            if (oc && oc.caseType === 'DAMAGE_HOLD') {
+              list.push({ label: '异常处置', kind: 'accent', run: openResolveExceptionDialog });
+              list.push({ label: '换位', run: openRelocateDialog });
+            } else if (oc && oc.caseType === 'RETURN_REQUEST') {
+              list.push({ label: '核验退件', kind: 'accent', run: openConfirmReturnDialog });
+              list.push({ label: '核验出库', run: openCheckoutDialog });
+            } else {
+              list.push({ label: '核验出库', kind: 'primary', run: openCheckoutDialog });
+              if (warningPage) {
+                list.push({ label: '发邮件', run: openSingleParcelMailDialog });
+                const overHours = p.overdue ? Math.floor((nowMs - parseTsMs(p.deadline)) / 3600000) : 0;
+                if (isAdmin() && overHours >= 72) {
+                  list.push({ label: '清架', run: openClearStaleDialog });
+                }
+              } else {
+                list.push({ label: '换位', run: openRelocateDialog });
+                list.push({ label: '破损', run: openReportExceptionDialog });
+              }
+            }
           } else if (del && del.status === 'DISPUTED') {
             list.push({ label: '处理异常', kind: 'accent', run: openResolveDisputeDialog });
           }
@@ -2354,8 +2423,59 @@
     }
   }
 
+  function buildAuthedCasePhotoBox(pc) {
+    const shortSha = pc.proofSha256 && pc.proofSha256.length > 16 ? pc.proofSha256.slice(0, 16) + '…' : (pc.proofSha256 || '');
+    const sizeKb = pc.proofSize ? `${(pc.proofSize / 1024).toFixed(1)} KB` : '';
+    const stage = el('div', { className: 'proof-photo-stage' },
+      el('span', { style: { fontSize: '12.5px', color: '#334155' }, text: '正在安全拉取破损/异常现场照片存证…' })
+    );
+    const box = el('div', { className: 'proof-photo-box' },
+      el('div', { className: 'proof-photo-head' },
+        el('span', { style: { color: '#9B1C1C' }, text: `破损/异常现场照片存证${sizeKb ? `（${sizeKb}）` : ''}` }),
+        shortSha ? el('span', { className: 'proof-photo-sha', text: `SHA256: ${shortSha}` }) : null
+      ),
+      stage
+    );
+    fetch(`api/cases/photo?id=${encodeURIComponent(pc.id)}`, {
+      headers: state.token ? { Authorization: 'Bearer ' + state.token } : {},
+      cache: 'no-store',
+    }).then(async (res) => {
+      if (!res.ok) throw new Error('暂无法加载异常现场照片');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const img = el('img', {
+        className: 'proof-photo-img',
+        src: url,
+        alt: `异常件 ${pc.tracking} 现场照片`,
+        onClick: () => openPhotoLightbox(url, `破损/异常现场存证 · ${pc.tracking}`,
+          `SHA256: ${pc.proofSha256 || '—'} · 大小 ${sizeKb || '—'}`),
+      });
+      stage.innerHTML = '';
+      stage.appendChild(img);
+    }).catch((err) => {
+      stage.innerHTML = '';
+      stage.appendChild(el('span', { style: { fontSize: '12.5px', color: '#9B1C1C' }, text: err.message || '照片暂不可查看' }));
+    });
+    return box;
+  }
+
+  function appendCaseDetailNodes(nodes, pc) {
+    nodes.push(el('div', { className: 'delegation-section-head' },
+      el('span', { style: { color: '#9B1C1C' }, text: `逆向/异常件处置工单 · ${pc.caseTypeLabel}` }),
+      el('span', { className: 'delegate-tag' + (pc.caseType === 'DAMAGE_HOLD' && pc.open ? ' is-red' : ' is-warn'), text: pc.statusLabel })
+    ));
+    nodes.push(detailRow('发起人 / 时间', `${whoOf(pc.openedBy)} · ${fullDate(pc.openedAt)}`));
+    if (pc.reason) nodes.push(el('div', { className: 'case-banner', text: `异常/退件说明：${pc.reason}` }));
+    if (pc.hasPhoto) nodes.push(buildAuthedCasePhotoBox(pc));
+    if (pc.handledAt) {
+      nodes.push(detailRow('站方经办 / 时间', `${whoOf(pc.handledBy)} · ${fullDate(pc.handledAt)}`));
+      if (pc.handleNote) nodes.push(detailRow('处置结论', pc.handleNote));
+    }
+  }
+
   function openParcelDetail(p) {
     const del = latestDelegationOf(p.id);
+    const pc = latestCaseOf(p.id);
     const nodes = [
       detailRow('运单号', p.tracking),
       detailRow('收件人', whoOf(p.studentId)),
@@ -2372,19 +2492,23 @@
       detailRow('入库时标准', `免费 ${p.freeHours} 小时，超时 ${yuan(p.dailyCents)} / 天`)
     );
     if (!p.waiting) {
+      const dispTxt = p.returned ? '已退回快递员' : p.cleared ? '站方滞留清架归档' : whoOf(p.pickerId);
       nodes.push(
-        detailRow('实际取件人', whoOf(p.pickerId)),
-        detailRow('出库时间', fullDate(p.picked))
+        detailRow(p.returned || p.cleared ? '处置结果' : '实际取件人', dispTxt),
+        detailRow(p.returned || p.cleared ? '办结时间' : '出库时间', fullDate(p.picked))
       );
     }
     nodes.push(highlightRow(p.waiting ? '预估费用' : '实收费用', yuan(p.feeCents)));
+    if (pc) {
+      appendCaseDetailNodes(nodes, pc);
+    }
     if (del) {
       appendDelegationDetailNodes(nodes, del);
     }
     if (p.waiting) {
       nodes.push(el('div', { className: 'form-tip', text: '从免费截止时间起，每满或不足 24 小时计 1 天。金额以实际出库时核算为准。' }));
     }
-    openModal({ title: '包裹详情', primaryText: '关闭', wide: Boolean(del), bodyNodes: nodes });
+    openModal({ title: '包裹详情', primaryText: '关闭', wide: Boolean(del || pc), bodyNodes: nodes });
   }
 
   function openPasswordDialog() {
@@ -2509,43 +2633,186 @@
       id: 'quickChkQuery',
       type: 'text',
       className: 'text-input',
-      placeholder: '输入学生报出的 6 位取件码或扫码运单号',
+      placeholder: '扫描电子取件二维码，或输入 6 位取件码 / 运单号 / 学号',
       autocomplete: 'off',
     });
+    const camStatus = el('div', { className: 'otp-status is-info', hidden: true });
+    const camBox = el('div', { className: 'scanner-video-box', hidden: true });
+    let camStream = null;
+    let camTimer = null;
+    const stopCam = () => {
+      if (camTimer) { clearInterval(camTimer); camTimer = null; }
+      if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
+      camBox.hidden = true;
+      camBox.innerHTML = '';
+    };
+    const camBtn = el('button', {
+      type: 'button',
+      className: 'btn',
+      text: '开启摄像头扫二维码',
+      onClick: async () => {
+        if (camStream) { stopCam(); camStatus.hidden = true; return; }
+        if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
+          camStatus.hidden = false;
+          camStatus.className = 'otp-status is-info';
+          camStatus.textContent = '当前浏览器不支持原生摄像头扫码，请使用 USB 扫码枪直扫或手动粘贴二维码核验串。';
+          return;
+        }
+        try {
+          const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+          camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+          const video = el('video', { autoplay: true, muted: true, playsinline: true });
+          video.srcObject = camStream;
+          camBox.innerHTML = '';
+          camBox.appendChild(video);
+          camBox.hidden = false;
+          camStatus.hidden = false;
+          camStatus.className = 'otp-status';
+          camStatus.textContent = '摄像头已开启，请将学生电子取件二维码对准取景框…';
+          camTimer = setInterval(async () => {
+            if (!camStream || video.readyState < 2) return;
+            try {
+              const codes = await detector.detect(video);
+              if (codes && codes.length > 0 && codes[0].rawValue) {
+                queryIn.value = codes[0].rawValue.trim();
+                stopCam();
+                camStatus.textContent = '已识别电子取件二维码，正在聚合核验…';
+                modalForm.requestSubmit();
+              }
+            } catch { /* ignore transient frame error */ }
+          }, 300);
+        } catch (err) {
+          stopCam();
+          camStatus.hidden = false;
+          camStatus.className = 'otp-status is-warn';
+          camStatus.textContent = '无法打开摄像头：' + (err.message || '请检查权限或改用扫码枪输入');
+        }
+      },
+    });
+    modalDialog.addEventListener('close', stopCam, { once: true });
+
     let busyLookup = false;
     openModal({
-      title: '取件码快捷核销（Ctrl+K）',
-      primaryText: '查找并进入核验',
+      title: '扫码 / 同人多件合单核销（Ctrl+K）',
+      primaryText: '扫码核验并聚合清单',
       cancelText: '取消',
       primaryAccent: true,
       bodyNodes: [
-        formField({ label: '6 位取件码 / 运单号', input: queryIn, required: true }),
+        formField({ label: '电子取件二维码 / 取件码 / 运单号 / 学号', input: queryIn, required: true }),
+        el('div', { className: 'photo-upload-bar' }, camBtn),
+        camStatus,
+        camBox,
         el('div', {
           className: 'form-tip',
-          text: '支持 6 位在库有效取件码（命中唯一索引）或运单号秒级定位，定位后直接弹出双栏核验出库窗。',
+          text: '支持 USB 扫码枪扫学生电子取件二维码（ZZUEXP|V1|...），或输 6 位取件码、运单号、学号一次聚合该取件人名下全部本人件与已接单代取件进行单事务打包出库。',
         }),
       ],
       onSubmit({ setError, close }) {
         if (busyLookup) return false;
         const query = queryIn.value.trim();
-        if (!query) { setError('请输入 6 位取件码或运单号', queryIn); return false; }
+        if (!query) { setError('请扫描二维码或输入取件码、运单号、学号', queryIn); return false; }
         busyLookup = true;
-        setBusy(true, '正在检索在库包裹…');
-        api('api/parcels/lookup', { method: 'POST', body: { query } })
+        stopCam();
+        setBusy(true, '正在核验扫码并聚合待领包裹…');
+        api('api/parcels/bundle', { method: 'POST', body: { query } })
           .then((data) => {
             busyLookup = false;
             setBusy(false);
-            if (data.snapshot) indexSnapshot(data.snapshot);
-            const parcel = state.snapshot.parcels.find((x) => x.id === data.parcelId);
             close();
-            if (parcel) openCheckoutDialog(parcel, /^[0-9]{6}$/.test(query) ? query : '');
-            else showMessage('操作提示', '未在最新台账中找到该在库包裹，请刷新重试。');
+            if (data.bundle) openBatchCheckoutDialog(data.bundle);
+            else showMessage('操作提示', '未匹配到待领包裹，请核对后重试。');
           })
           .catch((err) => {
             busyLookup = false;
             setBusy(false);
-            setError(err.message || '未找到匹配的在库包裹', queryIn);
+            setError(err.message || '未匹配到待领包裹', queryIn);
           });
+        return false;
+      },
+    });
+  }
+
+  function openBatchCheckoutDialog(bundle) {
+    if (!bundle.items || bundle.items.length === 0) {
+      showMessage('操作提示', `${bundle.picker.name}（${bundle.picker.id}）当前名下没有待领包裹。`);
+      return;
+    }
+    const listWrap = el('div', { className: 'batch-list' });
+    const countSpan = el('span');
+    const amtSpan = el('span', { className: 'batch-summary-amt' });
+    const checkboxes = [];
+
+    const updateTotals = () => {
+      let cnt = 0, total = 0;
+      for (const entry of checkboxes) {
+        if (entry.cb.checked) { cnt++; total += entry.item.feeCents; }
+      }
+      countSpan.textContent = `已选 ${cnt} 件（可领 ${bundle.pickableCount} / 共 ${bundle.items.length} 件在库）`;
+      amtSpan.textContent = yuan(total);
+    };
+
+    for (const item of bundle.items) {
+      const cb = el('input', { type: 'checkbox', checked: item.pickable, disabled: !item.pickable });
+      cb.addEventListener('change', updateTotals);
+      checkboxes.push({ cb, item });
+      const isTrigger = bundle.triggerParcelId && item.parcelId === bundle.triggerParcelId;
+      const roleTag = item.delegated
+        ? el('span', { className: 'delegate-tag', text: `代取 · 原收件:${item.ownerName}` })
+        : el('span', { className: 'delegate-tag is-ok', text: '本人件' });
+      const row = el('label', {
+        className: 'batch-row' + (isTrigger ? ' is-trigger' : '') + (!item.pickable ? ' is-blocked' : ''),
+      },
+        cb,
+        el('div', { className: 'batch-row-main' },
+          el('div', { className: 'batch-row-top' },
+            el('span', null, `${item.tracking} · 货位 ${item.slotId} · ${item.kindName} `, roleTag),
+            el('span', { className: 'cell-num', text: yuan(item.feeCents) })
+          ),
+          el('div', { className: 'batch-row-sub', text: `免费截止 ${fullDate(item.deadline)}${item.overdue ? '（已超时）' : ''}` }),
+          !item.pickable ? el('div', { className: 'batch-row-block', text: `暂不可合单：${item.blockReason}` }) : null
+        )
+      );
+      listWrap.appendChild(row);
+    }
+    updateTotals();
+
+    const summaryBar = el('div', { className: 'batch-summary-bar' },
+      countSpan,
+      el('span', null, '合计应收：', amtSpan)
+    );
+
+    openModal({
+      title: '同人多件原子打包核销',
+      primaryText: '确认合单出库',
+      cancelText: '取消',
+      wide: true,
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('核验来源', bundle.matchSource),
+        detailRow('实际领件学生', `${bundle.picker.name}（${bundle.picker.id}）`),
+        detailRow('核算基准时刻', fullDate(bundle.asOf)),
+        listWrap,
+        summaryBar,
+        el('div', {
+          className: 'form-tip',
+          text: '确认后在单笔排他写锁事务内原子核销全部已勾选包裹；若期间任意包裹跨过计费边界或状态变动，整批自动回滚并提示刷新。',
+        }),
+      ],
+      onSubmit({ setError, close }) {
+        const parcelIds = [];
+        let expectedTotalCents = 0;
+        for (const entry of checkboxes) {
+          if (entry.cb.checked) {
+            parcelIds.push(entry.item.parcelId);
+            expectedTotalCents += entry.item.feeCents;
+          }
+        }
+        if (parcelIds.length === 0) { setError('请至少勾选 1 件可领包裹'); return false; }
+        close();
+        runMutation(`正在原子合单核销 ${parcelIds.length} 件包裹…`, () => api('api/parcels/checkout-batch', {
+          method: 'POST',
+          body: { pickerId: bundle.picker.id, parcelIds, expectedTotalCents },
+        }));
         return false;
       },
     });
@@ -2640,14 +2907,38 @@
   function openPickupVoucherDialog(p) {
     if (!p.waiting) { showMessage('操作提示', '该包裹已出库。'); return; }
     if (!p.code) {
-      showMessage('操作提示', '该代取委托尚未确认接单，请先点击「接受委托」解锁 6 位取件码。');
+      showMessage('操作提示', '该代取委托尚未确认接单，请先点击「接受委托」解锁 6 位取件码与电子二维码。');
       return;
     }
     const del = activeDelegationOf(p.id);
     const actorId = state.snapshot.actor.id;
+    const qrPayloadFallback = `ZZUEXP|V1|${p.tracking}|${p.code}`;
+    let liveQrPayload = qrPayloadFallback;
     const copyText = `【郑州大学校园快递驿站取件凭证】运单 ${p.tracking}｜货位 ${p.slotId}｜取件码 ${p.code}`
       + `${del && del.targetLocation ? `｜约定地点 ${del.targetLocation}` : ''}｜免费截止 ${fullDate(p.deadline)}`;
     const copyFeedback = el('div', { className: 'otp-status' });
+    const qrSvgWrap = el('div', { className: 'qr-svg-wrap' },
+      el('span', { style: { fontSize: '12px', color: '#334155', textAlign: 'center' }, text: '生成二维码…' })
+    );
+    const payloadCodeEl = el('div', { className: 'qr-payload-code', text: qrPayloadFallback });
+    const qrCard = el('div', { className: 'qr-voucher-card' },
+      qrSvgWrap,
+      el('div', { className: 'qr-voucher-meta' },
+        el('div', { className: 'qr-voucher-title', text: '电子取件二维码（标准 QR · 离线生成）' }),
+        el('div', { className: 'qr-voucher-desc', text: '到站向值班站员出示此二维码，扫码枪或摄像头一扫即可自动验码并一键合并同人全部待取包裹。' }),
+        payloadCodeEl
+      )
+    );
+    api(`api/parcels/qr?id=${encodeURIComponent(p.id)}`).then((res) => {
+      if (res && res.svg) {
+        qrSvgWrap.innerHTML = res.svg;
+        if (res.payload) { liveQrPayload = res.payload; payloadCodeEl.textContent = res.payload; }
+      }
+    }).catch((err) => {
+      qrSvgWrap.innerHTML = '';
+      qrSvgWrap.appendChild(el('span', { style: { fontSize: '11.5px', color: '#9B1C1C', textAlign: 'center' }, text: err.message || '二维码暂不可用' }));
+    });
+
     const copyBtn = el('button', {
       type: 'button',
       className: 'btn',
@@ -2663,6 +2954,21 @@
         }
       },
     });
+    const copyQrBtn = el('button', {
+      type: 'button',
+      className: 'btn',
+      text: '复制二维码核验串',
+      onClick: async () => {
+        try {
+          await navigator.clipboard.writeText(liveQrPayload);
+          copyFeedback.className = 'otp-status';
+          copyFeedback.textContent = `已复制二维码核验串（${liveQrPayload}），可在柜台「扫码/合单核销」直接核验。`;
+        } catch {
+          copyFeedback.className = 'otp-status is-info';
+          copyFeedback.textContent = liveQrPayload;
+        }
+      },
+    });
     const nodes = [
       detailRow('运单号', p.tracking),
       detailRow('收件人', whoOf(p.studentId)),
@@ -2673,17 +2979,283 @@
       del && del.ownerPhone && actorId !== del.ownerId ? detailRow('收件人电话', del.ownerPhone) : null,
       del && del.delegatePhone && actorId === del.ownerId ? detailRow('代取人电话', del.delegatePhone) : null,
       highlightRow(`货位 ${p.slotId} · 取件码`, p.code),
+      qrCard,
       detailRow('免费截止', fullDate(p.deadline)),
       detailRow('当前预估费用', `${yuan(p.feeCents)}（${p.statusLabel}）`),
-      el('div', { style: { marginTop: '10px' } }, copyBtn),
+      el('div', { className: 'photo-upload-bar', style: { marginTop: '10px' } }, copyBtn, copyQrBtn),
       copyFeedback,
-      el('div', { className: 'form-tip', text: '前往驿站取件时请出示上方 6 位取件码与本人学生证。' }),
+      el('div', { className: 'form-tip', text: '前往驿站取件时请出示上方二维码或 6 位取件码与本人学生证。' }),
     ];
     openModal({
-      title: '电子取件凭证',
+      title: '电子取件凭证（含离线二维码）',
       primaryText: '关闭',
+      wide: true,
       bodyNodes: nodes,
       onSubmit({ close }) { close(); return false; },
+    });
+  }
+
+  function openRequestReturnDialog(p) {
+    if (!p.waiting) { showMessage('操作提示', '该包裹已出库或已退回。'); return; }
+    const oc = openCaseOf(p.id);
+    const reasonIn = el('textarea', {
+      id: 'retReason',
+      rows: 3,
+      className: 'text-input',
+      style: { height: 'auto' },
+      placeholder: '请至少填写 4 个字的拒收原因（如：买错商品已联系商家原路退回）',
+    });
+    const chips = el('div', { className: 'quick-chips-row' },
+      ['买错商品无需签收，申请原路拒收', '外包装明显破损，申请拒收退回', '已与卖家协商重发，请退回快递员'].map((txt) => el('button', {
+        type: 'button',
+        className: 'quick-chip',
+        text: txt.slice(0, 8),
+        onClick: () => { reasonIn.value = txt; reasonIn.focus(); },
+      }))
+    );
+    openModal({
+      title: '申请拒收退件',
+      primaryText: '提交拒收申请',
+      cancelText: '取消',
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('运单号 / 货位', `${p.tracking} · ${p.slotId}`),
+        oc && oc.caseType === 'DAMAGE_HOLD' ? el('div', { className: 'case-banner', text: `当前异常说明：${oc.reason}` }) : null,
+        formField({ label: '拒收原因说明', input: reasonIn, required: true }),
+        chips,
+        el('div', { className: 'form-tip', text: '提交后待站员核验并交接快递员退回即可自动释放货位并免除保管费；站方处理前您可随时撤回。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const reason = reasonIn.value.trim();
+        if (reason.length < 4 || reason.length > 180) { setError('请填写 4 至 180 字的具体拒收原因', reasonIn); return false; }
+        close();
+        runMutation('正在提交拒收退件申请…', () => api('api/cases/return-request', {
+          method: 'POST',
+          body: { parcelId: p.id, reason },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openCancelReturnDialog(p) {
+    openModal({
+      title: '撤回拒收退件申请',
+      primaryText: '确认撤回',
+      cancelText: '取消',
+      bodyNodes: [
+        detailRow('运单号 / 货位', `${p.tracking} · ${p.slotId}`),
+        el('div', { className: 'form-tip', text: '撤回后包裹将恢复正常待取状态，您可继续凭原取件码或二维码领取。' }),
+      ],
+      onSubmit({ close }) {
+        close();
+        runMutation('正在撤回拒收申请…', () => api('api/cases/return-cancel', {
+          method: 'POST',
+          body: { parcelId: p.id },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openConfirmReturnDialog(p) {
+    const oc = openCaseOf(p.id);
+    if (!oc || oc.caseType !== 'RETURN_REQUEST') {
+      showMessage('操作提示', '该包裹当前没有待核验的拒收退件申请。');
+      return;
+    }
+    const noteIn = el('input', {
+      id: 'cfmRetNote',
+      type: 'text',
+      className: 'text-input',
+      value: '已核验面单并交接快递员原路退回',
+      placeholder: '请填写退回交接说明（4–180 字）',
+    });
+    openModal({
+      title: '核验学生拒收并退回快递员',
+      primaryText: '确认退回并释位',
+      cancelText: '取消',
+      wide: Boolean(oc.hasPhoto),
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('运单号 / 收件人', `${p.tracking} · ${whoOf(p.studentId)}`),
+        detailRow('所在货位 / 类型', `${p.slotId} · ${kindOf(p.kindId)}`),
+        el('div', { className: 'case-banner', text: `学生拒收原因（${fullDate(oc.openedAt)}）：${oc.reason}` }),
+        oc.hasPhoto ? buildAuthedCasePhotoBox(oc) : null,
+        formField({ label: '退回交接备注', input: noteIn, required: true }),
+        el('div', { className: 'form-tip', text: '确认后立即释放货位与取件码、免除超期费用、自动终止关联代取委托并通知收件学生。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const handleNote = noteIn.value.trim();
+        if (handleNote.length < 4 || handleNote.length > 180) { setError('请填写 4 至 180 字的退回交接备注', noteIn); return false; }
+        close();
+        runMutation('正在核验退回并释放货位…', () => api('api/cases/return-confirm', {
+          method: 'POST',
+          body: { parcelId: p.id, handleNote },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openReportExceptionDialog(p) {
+    if (!p.waiting) { showMessage('操作提示', '只能对在库包裹登记破损/异常挂起。'); return; }
+    const reasonIn = el('textarea', {
+      id: 'excReason',
+      rows: 3,
+      className: 'text-input',
+      style: { height: 'auto' },
+      placeholder: '请描述破损/漏液/面单模糊等具体异常（4–180 字）',
+    });
+    const chips = el('div', { className: 'quick-chips-row' },
+      ['外箱角部挤压变形破损，已现场拍照暂挂', '生鲜件包装渗水漏液，请学生核验或拒收', '快递面单严重破损字迹模糊，待收件人核对'].map((txt) => el('button', {
+        type: 'button',
+        className: 'quick-chip',
+        text: txt.slice(0, 8),
+        onClick: () => { reasonIn.value = txt; reasonIn.focus(); },
+      }))
+    );
+    let selectedPhotoDataUrl = '';
+    const fileIn = el('input', { type: 'file', accept: 'image/*', capture: 'environment', className: 'photo-file-input' });
+    const albumIn = el('input', { type: 'file', accept: 'image/*', className: 'photo-file-input' });
+    const photoStatus = el('div', { className: 'photo-status-line is-warn', text: '尚未上传照片（登记破损/异常件必须拍照存证）' });
+    const previewStage = el('div', { className: 'proof-photo-stage' },
+      el('span', { style: { fontSize: '12.5px', color: '#4B5563' }, text: '拍摄或选择包裹破损/异常现场照片后在此预览' })
+    );
+    const pickHandler = async (inp) => {
+      const file = inp.files && inp.files[0];
+      inp.value = '';
+      if (!file) return;
+      photoStatus.className = 'photo-status-line';
+      photoStatus.textContent = '正在压缩异常现场照片…';
+      try {
+        const res = await compressImageFileToJpeg(file);
+        selectedPhotoDataUrl = res.dataUrl;
+        photoStatus.textContent = `照片已就绪（${res.width}×${res.height}，${(res.bytes / 1024).toFixed(1)} KB）`;
+        previewStage.innerHTML = '';
+        previewStage.appendChild(el('img', { className: 'proof-photo-img', src: res.dataUrl, alt: '破损现场照片预览' }));
+      } catch (err) {
+        selectedPhotoDataUrl = '';
+        photoStatus.className = 'photo-status-line is-warn';
+        photoStatus.textContent = err.message || '图片处理失败';
+      }
+    };
+    fileIn.addEventListener('change', () => pickHandler(fileIn));
+    albumIn.addEventListener('change', () => pickHandler(albumIn));
+
+    openModal({
+      title: '登记破损/异常件拍照挂起',
+      primaryText: '拍照挂起并通知学生',
+      cancelText: '取消',
+      wide: true,
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('运单号 / 收件人', `${p.tracking} · ${whoOf(p.studentId)}`),
+        detailRow('所在货位 / 类型', `${p.slotId} · ${kindOf(p.kindId)}`),
+        formField({ label: '异常情况说明', input: reasonIn, required: true }),
+        chips,
+        el('div', { className: 'proof-photo-box' },
+          el('div', { className: 'proof-photo-head' }, el('span', { text: '破损/异常现场照片（自动压缩 ≤ 512 KB · 魔数校验 + SHA-256）' })),
+          el('div', { className: 'photo-upload-bar' },
+            el('button', { type: 'button', className: 'btn btn-primary', text: '现场拍照', onClick: () => fileIn.click() }),
+            el('button', { type: 'button', className: 'btn', text: '从本地选图', onClick: () => albumIn.click() }),
+            fileIn,
+            albumIn
+          ),
+          photoStatus,
+          previewStage
+        ),
+        el('div', { className: 'form-tip', text: '挂起后该件在现场验货解挂或办理退件前将被禁止直接核销出库，系统同步推送通知给收件学生。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const reason = reasonIn.value.trim();
+        if (reason.length < 4 || reason.length > 180) { setError('请填写 4 至 180 字的具体异常说明', reasonIn); return false; }
+        if (!selectedPhotoDataUrl) { setError('登记破损/异常件必须上传一张现场照片存证'); return false; }
+        close();
+        runMutation('正在上传异常照片并挂起包裹…', () => api('api/cases/exception', {
+          method: 'POST',
+          body: { parcelId: p.id, reason, photoBase64: selectedPhotoDataUrl },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openResolveExceptionDialog(p) {
+    const oc = openCaseOf(p.id);
+    if (!oc || oc.caseType !== 'DAMAGE_HOLD') {
+      showMessage('操作提示', '该包裹当前不处于破损/异常挂起状态。');
+      return;
+    }
+    const modeSel = el('select', { id: 'resExcMode', className: 'select-input' },
+      el('option', { value: 'RELEASE', text: '验货无误 · 解除挂起（恢复正常待取）' }),
+      el('option', { value: 'RETURN', text: '确认破损 · 退回快递员（释放货位并免除费用）' })
+    );
+    const noteIn = el('input', {
+      id: 'resExcNote',
+      type: 'text',
+      className: 'text-input',
+      placeholder: '录入现场验货结果或退回交接单号（4–180 字）',
+    });
+    openModal({
+      title: '处置破损/异常挂起件',
+      primaryText: '确认处置结论',
+      cancelText: '取消',
+      wide: true,
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('运单号 / 收件人', `${p.tracking} · ${whoOf(p.studentId)}`),
+        detailRow('所在货位 / 类型', `${p.slotId} · ${kindOf(p.kindId)}`),
+        el('div', { className: 'case-banner', text: `异常登记（${fullDate(oc.openedAt)} · ${whoOf(oc.openedBy)}）：${oc.reason}` }),
+        oc.hasPhoto ? buildAuthedCasePhotoBox(oc) : null,
+        formField({ label: '处置方式', input: modeSel }),
+        formField({ label: '处置结论说明', input: noteIn, required: true }),
+      ],
+      onSubmit({ setError, close }) {
+        const handleNote = noteIn.value.trim();
+        if (handleNote.length < 4 || handleNote.length > 180) { setError('请填写 4 至 180 字的处置结论', noteIn); return false; }
+        const returnToCourier = modeSel.value === 'RETURN';
+        close();
+        runMutation('正在提交异常处置结论…', () => api('api/cases/exception-resolve', {
+          method: 'POST',
+          body: { parcelId: p.id, returnToCourier, handleNote },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openClearStaleDialog(p) {
+    const nowMs = parseTsMs(state.snapshot.now) || Date.now();
+    const overHours = p.overdue ? Math.floor((nowMs - parseTsMs(p.deadline)) / 3600000) : 0;
+    const noteIn = el('input', {
+      id: 'clrStaleNote',
+      type: 'text',
+      className: 'text-input',
+      value: '长期滞留超期无人认领，管理员统一清架退回分拨中心',
+      placeholder: '请填写清架归档说明（4–180 字）',
+    });
+    openModal({
+      title: '长期滞留件清架归档（仅管理员）',
+      primaryText: '确认清架释位',
+      cancelText: '取消',
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('运单号 / 收件人', `${p.tracking} · ${whoOf(p.studentId)}`),
+        detailRow('所在货位 / 超期时长', `${p.slotId} · 已超期 ${overHours} 小时`),
+        formField({ label: '清架归档说明', input: noteIn, required: true }),
+        el('div', { className: 'form-tip', text: '仅允许管理员对超期满 72 小时的僵尸包裹执行清架归档，清架后立刻释放货位并免除超期费、写入审计日志。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const handleNote = noteIn.value.trim();
+        if (handleNote.length < 4 || handleNote.length > 180) { setError('请填写 4 至 180 字的清架归档说明', noteIn); return false; }
+        close();
+        runMutation('正在清架归档并释放货位…', () => api('api/cases/stale-clear', {
+          method: 'POST',
+          body: { parcelId: p.id, handleNote },
+        }));
+        return false;
+      },
     });
   }
 

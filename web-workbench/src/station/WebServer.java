@@ -585,6 +585,159 @@ public final class WebServer {
                 sb.append('}');
                 sendJson(ex, 200, sb.toString());
             }
+            case "/api/parcels/qr" -> {
+                if (!"GET".equals(method)) { sendJson(ex, 405, errorJson("仅支持 GET")); return; }
+                Session s = requireSession(ex);
+                long parcelId = longVal(queryParam(ex.getRequestURI().getRawQuery(), "id"), "包裹编号");
+                StationService svc = this.service;
+                String payload = svc.pickupQrPayload(s.user, parcelId);
+                String svg = QrCode.toSvg(payload, 6, 3);
+                StringBuilder sb = new StringBuilder(svg.length() + 128);
+                sb.append("{\"ok\":true,\"payload\":").append(q(payload))
+                  .append(",\"svg\":").append(q(svg)).append('}');
+                sendJson(ex, 200, sb.toString());
+            }
+            case "/api/parcels/bundle" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                String query = str(body.get("query"));
+                String pickerOverride = str(body.get("pickerId"));
+                StationService svc = this.service;
+                PickupBundle bundle = svc.lookupPickupBundle(s.user, query, pickerOverride);
+                StringBuilder sb = new StringBuilder(2048);
+                sb.append("{\"ok\":true,\"bundle\":{");
+                sb.append("\"picker\":");
+                appendUser(sb, bundle.picker());
+                sb.append(",\"triggerParcelId\":").append(bundle.triggerParcelId() == null ? "null" : bundle.triggerParcelId())
+                  .append(",\"matchSource\":").append(q(bundle.matchSource()))
+                  .append(",\"pickableCount\":").append(bundle.pickableCount())
+                  .append(",\"totalPickableCents\":").append(bundle.totalPickableCents())
+                  .append(",\"asOf\":").append(q(FULL.format(bundle.asOf())))
+                  .append(",\"items\":[");
+                for (int i = 0; i < bundle.items().size(); i++) {
+                    if (i > 0) sb.append(',');
+                    BundleItem it = bundle.items().get(i);
+                    Parcel p = it.parcel();
+                    sb.append("{\"parcelId\":").append(p.id())
+                      .append(",\"tracking\":").append(q(p.tracking()))
+                      .append(",\"slotId\":").append(q(p.slotId()))
+                      .append(",\"studentId\":").append(q(p.studentId()))
+                      .append(",\"ownerName\":").append(q(it.ownerName()))
+                      .append(",\"kindId\":").append(q(p.kindId()))
+                      .append(",\"kindName\":").append(q(it.kindName()))
+                      .append(",\"deadline\":").append(q(FULL.format(p.deadline())))
+                      .append(",\"overdue\":").append(p.overdue(bundle.asOf()))
+                      .append(",\"delegated\":").append(it.delegated())
+                      .append(",\"feeCents\":").append(it.feeCents())
+                      .append(",\"pickable\":").append(it.pickable())
+                      .append(",\"blockReason\":").append(q(it.blockReason()))
+                      .append('}');
+                }
+                sb.append("]}}");
+                sendJson(ex, 200, sb.toString());
+            }
+            case "/api/parcels/checkout-batch" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                String pickerId = str(body.get("pickerId"));
+                List<Long> parcelIds = longListVal(body.get("parcelIds"), "包裹清单");
+                int expectedTotalCents = intVal(body.get("expectedTotalCents"), "合计应收金额");
+                StationService svc = this.service;
+                BatchCheckoutResult r = svc.checkoutBatch(s.user, pickerId, parcelIds, expectedTotalCents);
+                Snapshot snap = svc.load(s.user);
+                String msg = "合单核销成功：共出库 " + r.trackings().size() + " 件（自取 "
+                        + r.selfCount() + " 件，代取 " + r.delegateCount() + " 件），合计实收 ¥"
+                        + BigDecimal.valueOf(r.totalCents(), 2).toPlainString() + "。";
+                sendMutationOk(ex, msg, s.user, snap, svc);
+            }
+            case "/api/cases/return-request" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                String reason = str(body.get("reason"));
+                StationService svc = this.service;
+                svc.requestParcelReturn(s.user, parcelId, reason);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "已提交拒收退件申请，待驿站核验交接快递员后将自动释放货位。", s.user, snap, svc);
+            }
+            case "/api/cases/return-cancel" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                StationService svc = this.service;
+                svc.cancelParcelReturn(s.user, parcelId);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "已撤回拒收退件申请，包裹已恢复正常待取状态。", s.user, snap, svc);
+            }
+            case "/api/cases/return-confirm" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                String handleNote = str(body.get("handleNote"));
+                StationService svc = this.service;
+                svc.confirmParcelReturn(s.user, parcelId, handleNote);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "已完成拒收核验并退回快递员，原货位与取件码已释放。", s.user, snap, svc);
+            }
+            case "/api/cases/exception" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex, MAX_PHOTO_BODY_BYTES);
+                long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                String reason = str(body.get("reason"));
+                byte[] photoBytes = decodeBase64Photo(str(body.get("photoBase64")));
+                StationService svc = this.service;
+                svc.reportParcelException(s.user, parcelId, reason, photoBytes);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "异常件拍照存证已挂起并通知收件人，解除挂起前禁止直接出库。", s.user, snap, svc);
+            }
+            case "/api/cases/exception-resolve" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                boolean returnToCourier = boolVal(body.get("returnToCourier"), false);
+                String handleNote = str(body.get("handleNote"));
+                StationService svc = this.service;
+                svc.resolveParcelException(s.user, parcelId, returnToCourier, handleNote);
+                Snapshot snap = svc.load(s.user);
+                String msg = returnToCourier
+                        ? "异常件已确认破损并退回快递员，货位已释放并免除超期费。"
+                        : "已解除异常挂起，包裹恢复正常待取状态并已通知收件人。";
+                sendMutationOk(ex, msg, s.user, snap, svc);
+            }
+            case "/api/cases/stale-clear" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                String handleNote = str(body.get("handleNote"));
+                StationService svc = this.service;
+                svc.clearStaleParcel(s.user, parcelId, handleNote);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "长期滞留包裹已清架归档，原货位已释放供新件上架。", s.user, snap, svc);
+            }
+            case "/api/cases/photo" -> {
+                if (!"GET".equals(method)) { sendJson(ex, 405, errorJson("仅支持 GET")); return; }
+                Session s = requireSession(ex);
+                long caseId = longVal(queryParam(ex.getRequestURI().getRawQuery(), "id"), "异常工单编号");
+                StationService svc = this.service;
+                CasePhoto photo = svc.loadCasePhoto(s.user, caseId);
+                byte[] img = photo.bytes();
+                Headers h = ex.getResponseHeaders();
+                h.set("Content-Type", photo.mimeType());
+                h.set("Cache-Control", "private, no-store");
+                h.set("ETag", "\"" + photo.sha256() + "\"");
+                ex.sendResponseHeaders(200, img.length);
+                try (OutputStream out = ex.getResponseBody()) {
+                    out.write(img);
+                }
+            }
             case "/api/parcels/relocate" -> {
                 if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
                 Session s = requireSession(ex);
@@ -1026,6 +1179,9 @@ public final class WebServer {
               .append(",\"picked\":").append(p.picked() == null ? "null" : q(FULL.format(p.picked())))
               .append(",\"pickerId\":").append(qNullable(p.pickerId()))
               .append(",\"paidCents\":").append(p.paidCents())
+              .append(",\"disposal\":").append(q(p.disposal()))
+              .append(",\"returned\":").append(p.isReturned())
+              .append(",\"cleared\":").append(p.isCleared())
               .append(",\"waiting\":").append(p.waiting())
               .append(",\"delegated\":").append(p.delegated())
               .append(",\"overdue\":").append(p.overdue(now))
@@ -1110,6 +1266,31 @@ public final class WebServer {
               .append(",\"active\":").append(d.isActive())
               .append(",\"needsOwnerAction\":").append(d.needsOwnerAction())
               .append(",\"needsDelegateAction\":").append(d.needsDelegateAction())
+              .append('}');
+        }
+        sb.append("],\"cases\":[");
+        for (int i = 0; i < data.cases().size(); i++) {
+            if (i > 0) sb.append(',');
+            ParcelCase pc = data.cases().get(i);
+            sb.append("{\"id\":").append(pc.id())
+              .append(",\"parcelId\":").append(pc.parcelId())
+              .append(",\"tracking\":").append(q(pc.tracking()))
+              .append(",\"studentId\":").append(q(pc.studentId()))
+              .append(",\"caseType\":").append(q(pc.caseType()))
+              .append(",\"caseTypeLabel\":").append(q(pc.caseTypeLabel()))
+              .append(",\"status\":").append(q(pc.status()))
+              .append(",\"statusLabel\":").append(q(pc.statusLabel()))
+              .append(",\"open\":").append(pc.isOpen())
+              .append(",\"openedBy\":").append(q(pc.openedBy()))
+              .append(",\"reason\":").append(q(pc.reason()))
+              .append(",\"hasPhoto\":").append(pc.hasPhoto())
+              .append(",\"proofMime\":").append(q(pc.proofMime()))
+              .append(",\"proofSha256\":").append(q(pc.proofSha256()))
+              .append(",\"proofSize\":").append(pc.proofSize())
+              .append(",\"openedAt\":").append(pc.openedAt() == null ? "null" : q(FULL.format(pc.openedAt())))
+              .append(",\"handledBy\":").append(qNullable(pc.handledBy()))
+              .append(",\"handleNote\":").append(q(pc.handleNote()))
+              .append(",\"handledAt\":").append(pc.handledAt() == null ? "null" : q(FULL.format(pc.handledAt())))
               .append('}');
         }
         sb.append("],\"mailStatus\":");
@@ -1326,6 +1507,13 @@ public final class WebServer {
             try { return Long.parseLong(s.strip()); } catch (NumberFormatException ignored) {}
         }
         throw new IllegalArgumentException(field + "格式不正确");
+    }
+
+    private static List<Long> longListVal(Object v, String field) {
+        if (!(v instanceof List<?> list)) throw new IllegalArgumentException(field + "须为数组格式");
+        List<Long> out = new ArrayList<>(list.size());
+        for (Object item : list) out.add(longVal(item, field));
+        return out;
     }
 
     private static boolean boolVal(Object v, boolean fallback) {

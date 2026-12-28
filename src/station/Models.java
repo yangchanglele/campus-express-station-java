@@ -39,12 +39,33 @@ final class Models {
 
     public record Parcel(long id, String tracking, String studentId, String kindId, String slotId,
                          String code, LocalDateTime arrived, int freeHours, int dailyCents,
-                         String delegateId, LocalDateTime picked, String pickerId, int paidCents) {
+                         String delegateId, LocalDateTime picked, String pickerId, int paidCents,
+                         String disposal) {
         private static final FeePolicy DEFAULT_POLICY = new StartedDayFee();
+
+        public Parcel {
+            disposal = (disposal == null || disposal.isBlank())
+                    ? (picked == null ? "NONE" : "PICKED")
+                    : disposal;
+        }
+
+        /** 兼容旧版十三参数构造（在库默认 NONE，已出库默认 PICKED）。 */
+        public Parcel(long id, String tracking, String studentId, String kindId, String slotId,
+                      String code, LocalDateTime arrived, int freeHours, int dailyCents,
+                      String delegateId, LocalDateTime picked, String pickerId, int paidCents) {
+            this(id, tracking, studentId, kindId, slotId, code, arrived, freeHours, dailyCents,
+                    delegateId, picked, pickerId, paidCents, picked == null ? "NONE" : "PICKED");
+        }
 
         public boolean waiting() { return picked == null; }
 
         public boolean delegated() { return waiting() && delegateId != null; }
+
+        public boolean isReturned() { return "RETURNED".equals(disposal); }
+
+        public boolean isCleared() { return "CLEARED".equals(disposal); }
+
+        public boolean isNormallyPicked() { return !waiting() && !isReturned() && !isCleared(); }
 
         public LocalDateTime deadline() { return arrived.plusHours(freeHours); }
 
@@ -62,6 +83,8 @@ final class Models {
         }
 
         public String statusLabel(LocalDateTime now) {
+            if (isReturned()) return "已拒收退回";
+            if (isCleared()) return "已滞留清架";
             return !waiting() ? "已出库" : overdue(now) ? "已超时" : dueSoon(now) ? "即将超时" : "待取件";
         }
 
@@ -199,10 +222,98 @@ final class Models {
         }
     }
 
+    /** 逆向与异常件工单（学生拒收退件 / 破损件拍照挂起 / 长期滞留清架归档）。 */
+    public record ParcelCase(
+            long id, long parcelId, String tracking, String studentId,
+            String caseType, String status, String openedBy, String reason,
+            boolean hasPhoto, String proofMime, String proofSha256, int proofSize,
+            LocalDateTime openedAt, String handledBy, String handleNote, LocalDateTime handledAt) {
+        public ParcelCase {
+            tracking = tracking == null ? "" : tracking;
+            studentId = studentId == null ? "" : studentId;
+            caseType = caseType == null ? "" : caseType;
+            status = status == null ? "" : status;
+            openedBy = openedBy == null ? "" : openedBy;
+            reason = reason == null ? "" : reason;
+            proofMime = proofMime == null ? "" : proofMime;
+            proofSha256 = proofSha256 == null ? "" : proofSha256;
+            handleNote = handleNote == null ? "" : handleNote;
+        }
+
+        public boolean isOpen() { return "OPEN".equals(status); }
+        public boolean isReturnRequest() { return "RETURN_REQUEST".equals(caseType); }
+        public boolean isDamageHold() { return "DAMAGE_HOLD".equals(caseType); }
+        public boolean isStaleClear() { return "STALE_CLEAR".equals(caseType); }
+
+        public String caseTypeLabel() {
+            return switch (caseType) {
+                case "RETURN_REQUEST" -> "学生拒收退件";
+                case "DAMAGE_HOLD" -> "破损/异常挂起";
+                case "STALE_CLEAR" -> "长期滞留清架";
+                default -> caseType;
+            };
+        }
+
+        public String statusLabel() {
+            return switch (status) {
+                case "OPEN" -> isDamageHold() ? "异常挂起·禁直接出库" : "待站方核验退回";
+                case "APPROVED_RETURNED" -> "已核验退回快递员";
+                case "RESOLVED_RELEASED" -> "已验货解除挂起";
+                case "CLEARED" -> "已滞留清架归档";
+                case "CANCELLED" -> "学生已撤回申请";
+                default -> status;
+            };
+        }
+    }
+
+    /** 破损/异常件现场照片存证（与代取照片同级安全隔离，按需加载）。 */
+    public record CasePhoto(long caseId, String mimeType, byte[] bytes,
+                            String sha256, int sizeBytes, String uploadedBy, LocalDateTime uploadedAt) {
+        public CasePhoto {
+            bytes = bytes == null ? new byte[0] : java.util.Arrays.copyOf(bytes, bytes.length);
+            mimeType = mimeType == null ? "image/jpeg" : mimeType;
+            sha256 = sha256 == null ? "" : sha256;
+            uploadedBy = uploadedBy == null ? "" : uploadedBy;
+        }
+
+        @Override
+        public byte[] bytes() {
+            return java.util.Arrays.copyOf(bytes, bytes.length);
+        }
+    }
+
+    /** 柜台扫码/合单反查候选条目（附单件预估费用与阻断原因）。 */
+    public record BundleItem(Parcel parcel, boolean delegated, String ownerName, String kindName,
+                             int feeCents, boolean pickable, String blockReason) {
+        public BundleItem {
+            ownerName = ownerName == null ? "" : ownerName;
+            kindName = kindName == null ? "" : kindName;
+            blockReason = blockReason == null ? "" : blockReason;
+        }
+    }
+
+    /** 柜台扫码/学号反查后的同人多件打包核销清单（本人件 + 已接单代取件 + 暂不可领阻断件）。 */
+    public record PickupBundle(User picker, Long triggerParcelId, String matchSource,
+                               List<BundleItem> items, int pickableCount, int totalPickableCents,
+                               LocalDateTime asOf) {
+        public PickupBundle {
+            items = items == null ? List.of() : List.copyOf(items);
+            matchSource = matchSource == null ? "" : matchSource;
+        }
+    }
+
+    /** 单事务合单批量核销结果摘要。 */
+    public record BatchCheckoutResult(String pickerId, List<String> trackings,
+                                      int selfCount, int delegateCount, int totalCents) {
+        public BatchCheckoutResult {
+            trackings = trackings == null ? List.of() : List.copyOf(trackings);
+        }
+    }
+
     /** 拷贝集合，防止外部列表修改影响已显示的查询结果和统计图。 */
     public record Snapshot(List<User> users, List<Kind> kinds, List<Slot> slots, List<Parcel> parcels,
                            List<Notice> notices, List<Event> events, List<EmailReminder> reminders,
-                           List<Delegation> delegations, LocalDateTime now) {
+                           List<Delegation> delegations, List<ParcelCase> cases, LocalDateTime now) {
         public Snapshot {
             users = List.copyOf(users);
             kinds = List.copyOf(kinds);
@@ -212,19 +323,27 @@ final class Models {
             events = List.copyOf(events);
             reminders = reminders == null ? List.of() : List.copyOf(reminders);
             delegations = delegations == null ? List.of() : List.copyOf(delegations);
+            cases = cases == null ? List.of() : List.copyOf(cases);
+        }
+
+        /** 兼容旧版九参数构造（不含逆向/异常件工单列表）。 */
+        public Snapshot(List<User> users, List<Kind> kinds, List<Slot> slots, List<Parcel> parcels,
+                        List<Notice> notices, List<Event> events, List<EmailReminder> reminders,
+                        List<Delegation> delegations, LocalDateTime now) {
+            this(users, kinds, slots, parcels, notices, events, reminders, delegations, List.of(), now);
         }
 
         /** 兼容旧版八参数构造（不含代取交接明细列表）。 */
         public Snapshot(List<User> users, List<Kind> kinds, List<Slot> slots, List<Parcel> parcels,
                         List<Notice> notices, List<Event> events, List<EmailReminder> reminders,
                         LocalDateTime now) {
-            this(users, kinds, slots, parcels, notices, events, reminders, List.of(), now);
+            this(users, kinds, slots, parcels, notices, events, reminders, List.of(), List.of(), now);
         }
 
         /** 兼容旧版七参数构造。 */
         public Snapshot(List<User> users, List<Kind> kinds, List<Slot> slots, List<Parcel> parcels,
                         List<Notice> notices, List<Event> events, LocalDateTime now) {
-            this(users, kinds, slots, parcels, notices, events, List.of(), List.of(), now);
+            this(users, kinds, slots, parcels, notices, events, List.of(), List.of(), List.of(), now);
         }
     }
 }

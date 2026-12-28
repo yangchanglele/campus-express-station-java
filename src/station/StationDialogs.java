@@ -367,7 +367,8 @@ final class StationDialogs {
 
     void parcel(Parcel p) {
         Delegation del = frame.latestDelegation(p.id());
-        Form f = new Form(del != null ? 540 : 460);
+        ParcelCase pc = frame.latestCase(p.id());
+        Form f = new Form((del != null || pc != null) ? 540 : 460);
         f.label("运单号", p.tracking());
         f.label("收件人", frame.who(p.studentId()));
         f.label("类型及货位", frame.kind(p.kindId()) + "   /   " + p.slotId());
@@ -383,16 +384,79 @@ final class StationDialogs {
         f.label("免费截止", date(p.deadline()));
         f.label("入库时标准", "免费 " + p.freeHours() + " 小时，超时 " + yuan(p.dailyCents()) + " / 天");
         if (!p.waiting()) {
-            f.label("实际取件人", frame.who(p.pickerId()));
-            f.label("出库时间", date(p.picked()));
+            String pickerDisp = p.isReturned() ? "已退回快递员"
+                    : p.isCleared() ? "站方滞留清架归档" : frame.who(p.pickerId());
+            f.label(p.isReturned() || p.isCleared() ? "处置结果" : "实际取件人", pickerDisp);
+            f.label(p.isReturned() || p.isCleared() ? "办结时间" : "出库时间", date(p.picked()));
         }
         f.number(p.waiting() ? "预估费用" : "实收费用", yuan(frame.fee(p)));
 
+        if (pc != null) {
+            appendCaseSection(f, pc);
+        }
         if (del != null) {
             appendDelegationSection(f, del);
         }
         if (p.waiting()) f.tip("从免费截止时间起，每满或不足 24 小时计 1 天。金额以实际出库时核算为准。");
         f.showInfo("包裹详情");
+    }
+
+    /** 在详情或异常处置弹窗中渲染逆向退件/破损异常工单及照片存证。 */
+    private void appendCaseSection(Form f, ParcelCase pc) {
+        f.line(columnTag("逆向/异常件处置工单 · " + pc.caseTypeLabel() + "（" + pc.statusLabel() + "）"), 10, 4);
+        f.label("发起人 / 时间", frame.who(pc.openedBy()) + " · " + date(pc.openedAt()));
+        if (!pc.reason().isEmpty()) f.highlight("异常/退件说明", value(pc.reason(), f.width - 120));
+        if (pc.hasPhoto()) {
+            f.line(buildAsyncCasePhotoBox(pc), 8, 4);
+        }
+        if (pc.handledAt() != null) {
+            f.label("经办人 / 时间", frame.who(pc.handledBy()) + " · " + date(pc.handledAt()));
+            if (!pc.handleNote().isEmpty()) f.label("站方处置结论", pc.handleNote());
+        }
+    }
+
+    /** 异步加载并展示破损/异常件现场照片缩略图（点击可查看原图）。 */
+    private JPanel buildAsyncCasePhotoBox(ParcelCase pc) {
+        JPanel box = new JPanel(new BorderLayout(0, 6));
+        box.setBackground(SURFACE_SUBTLE);
+        box.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Color.BLACK, 1), gap(8, 10, 8, 10)));
+        String shortSha = pc.proofSha256().length() > 16 ? pc.proofSha256().substring(0, 16) + "…" : pc.proofSha256();
+        String sizeKb = String.format(java.util.Locale.ROOT, "%.1f KB", pc.proofSize() / 1024.0);
+        JLabel head = text("破损/异常现场照片存证（" + sizeKb + " · SHA256: " + shortSha + "）", 12f, true, ALERT_RED);
+        JLabel imgLbl = new JLabel("正在加载异常现场照片…", SwingConstants.CENTER);
+        imgLbl.setFont(font(12.5f, false));
+        imgLbl.setForeground(INK);
+        imgLbl.setPreferredSize(new Dimension(360, 190));
+        imgLbl.setBorder(BorderFactory.createLineBorder(RULE, 1));
+        imgLbl.setOpaque(true);
+        imgLbl.setBackground(WHITE);
+        box.add(head, BorderLayout.NORTH);
+        box.add(imgLbl, BorderLayout.CENTER);
+        new SwingWorker<BufferedImage, Void>() {
+            @Override protected BufferedImage doInBackground() throws Exception {
+                CasePhoto photo = frame.service.loadCasePhoto(frame.actor, pc.id());
+                return ImageIO.read(new ByteArrayInputStream(photo.bytes()));
+            }
+            @Override protected void done() {
+                try {
+                    BufferedImage raw = get();
+                    if (raw == null) { imgLbl.setText("异常照片解码失败"); return; }
+                    imgLbl.setText("");
+                    imgLbl.setIcon(new ImageIcon(fitImage(raw, 360, 190)));
+                    imgLbl.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                    imgLbl.setToolTipText("点击查看原尺寸异常照片");
+                    imgLbl.addMouseListener(new java.awt.event.MouseAdapter() {
+                        @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                            showFullImagePreview(raw, "破损/异常现场存证 · " + pc.tracking());
+                        }
+                    });
+                } catch (Exception ex) {
+                    imgLbl.setText("照片暂不可读取");
+                }
+            }
+        }.execute();
+        return box;
     }
 
     /** 在详情/签收/仲裁弹窗中渲染结构化代取交接链路与现场照片存证。 */
@@ -646,30 +710,124 @@ final class StationDialogs {
         }, cont ? () -> receive(true) : null);
     }
 
-    /** 柜台极速核销入口（Ctrl+K）：按 6 位取件码或运单号直达双栏核验出库窗。 */
+    /** 柜台扫码/合单极速核销入口（Ctrl+K）：支持扫码枪扫描电子取件二维码、6 位取件码、运单号或学号聚合出库。 */
     void quickCheckout() {
-        Form f = new Form(440);
-        JTextField query = field("", "输入学生报出的 6 位取件码或扫码运单号");
-        f.addRow("取件码 / 运单号", query);
-        f.rule(query, () -> query.getText().strip().isEmpty() ? "请输入 6 位取件码或运单号" : null);
-        f.tip("支持 6 位在库有效取件码（命中唯一索引）或运单号秒级定位包裹，定位后进入双栏核验出库确认。");
-        if (!f.confirm("取件码快捷核销", "查找并核验")) return;
+        Form f = new Form(480);
+        JTextField query = field("", "扫描电子取件二维码，或输入 6 位取件码 / 运单号 / 学生学号");
+        f.addRow("扫码 / 检索", query);
+        f.rule(query, () -> query.getText().strip().isEmpty() ? "请扫描二维码或输入取件码、运单号、学号" : null);
+        f.tip("支持 USB 扫码枪直接录入标准电子取件二维码（ZZUEXP|V1|...），或按学号一键聚合该学生名下全部本人件与已接单代取件进行单事务打包核销。");
+        if (!f.confirm("扫码/合单核销", "查找并核验")) return;
         String q = query.getText().strip();
-        frame.job("正在检索在库包裹…",
-                () -> frame.service.lookupWaitingParcel(frame.actor, q),
-                this::checkout,
+        frame.job("正在核验扫码并聚合待领包裹…",
+                () -> frame.service.lookupPickupBundle(frame.actor, q),
+                this::batchCheckout,
                 frame::warn);
     }
 
-    /** 学生专属电子取件凭证卡：大字号展示货位号、6 位取件码、代取约定地点与一键复制文本。 */
+    /** 同人多件单事务打包核销确认窗（本人待取 + 已接单代取件 + 阻断原因明示）。 */
+    void batchCheckout(PickupBundle bundle) {
+        if (bundle.items().isEmpty()) {
+            frame.warn(bundle.picker().name() + "（" + bundle.picker().id() + "）当前名下没有在库待领包裹。");
+            return;
+        }
+        Form f = new Form(600);
+        f.label("核验来源", bundle.matchSource());
+        f.label("领件学生", bundle.picker().name() + "（" + bundle.picker().id() + "）");
+        f.label("核算基准时刻", date(bundle.asOf()));
+
+        JPanel listBox = new JPanel();
+        listBox.setLayout(new BoxLayout(listBox, BoxLayout.Y_AXIS));
+        listBox.setBackground(WHITE);
+        listBox.setBorder(BorderFactory.createLineBorder(Color.BLACK, 1));
+
+        List<JCheckBox> boxes = new java.util.ArrayList<>();
+        List<BundleItem> boxItems = new java.util.ArrayList<>();
+        JLabel sumLbl = numLabel(yuan(bundle.totalPickableCents()), 18f, true, CRIMSON);
+        JLabel cntLbl = text("已勾选 " + bundle.pickableCount() + " 件（共 " + bundle.items().size() + " 件在库）", 12.5f, true, INK);
+
+        Runnable recalc = () -> {
+            int total = 0, cnt = 0;
+            for (int i = 0; i < boxes.size(); i++) {
+                if (boxes.get(i).isSelected()) {
+                    cnt++;
+                    total += boxItems.get(i).feeCents();
+                }
+            }
+            sumLbl.setText(yuan(total));
+            cntLbl.setText("已勾选 " + cnt + " 件（共 " + bundle.items().size() + " 件在库）");
+        };
+
+        for (BundleItem it : bundle.items()) {
+            Parcel p = it.parcel();
+            String roleTag = it.delegated() ? "[代取·原收件:" + it.ownerName() + "]" : "[本人件]";
+            String line = p.tracking() + "  ·  " + p.slotId() + "  ·  " + it.kindName()
+                    + "  " + roleTag + "  ·  " + yuan(it.feeCents())
+                    + (it.pickable() ? "" : "  【阻断：" + it.blockReason() + "】");
+            JCheckBox cb = new JCheckBox(line, it.pickable());
+            cb.setEnabled(it.pickable());
+            cb.setOpaque(true);
+            cb.setBackground(it.pickable() ? WHITE : ROW_OVERDUE);
+            cb.setForeground(it.pickable() ? INK : ALERT_RED);
+            cb.setFont(font(12.5f, it.parcel().id() == (bundle.triggerParcelId() == null ? -1L : bundle.triggerParcelId())));
+            cb.setBorder(gap(6, 8, 6, 8));
+            cb.addActionListener(e -> recalc.run());
+            listBox.add(cb);
+            boxes.add(cb);
+            boxItems.add(it);
+        }
+
+        JScrollPane sp = new JScrollPane(listBox);
+        sp.setPreferredSize(new Dimension(560, Math.min(260, Math.max(88, bundle.items().size() * 38 + 10))));
+        sp.setBorder(BorderFactory.createEmptyBorder());
+        f.line(sp, 8, 6);
+
+        JPanel summary = new JPanel(new BorderLayout(8, 0));
+        summary.setBackground(MARKER);
+        summary.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Color.BLACK, 1), gap(8, 12, 8, 12)));
+        summary.add(cntLbl, BorderLayout.WEST);
+        JPanel rightSum = panel(new FlowLayout(FlowLayout.TRAILING, 6, 0));
+        rightSum.add(text("合计应收：", 13f, true, INK));
+        rightSum.add(sumLbl);
+        summary.add(rightSum, BorderLayout.EAST);
+        f.line(summary, 4, 4);
+        f.tip("核销将在单笔排他写事务内原子执行：任一包裹跨过 24 小时计费边界或状态冲突时整批回滚，杜绝错账。");
+
+        if (!f.confirm("同人多件打包核销", "确认合单出库")) return;
+        List<Long> chosen = new java.util.ArrayList<>();
+        int expectedTotal = 0;
+        for (int i = 0; i < boxes.size(); i++) {
+            if (boxes.get(i).isSelected()) {
+                chosen.add(boxItems.get(i).parcel().id());
+                expectedTotal += boxItems.get(i).feeCents();
+            }
+        }
+        if (chosen.isEmpty()) {
+            frame.warn("请至少勾选 1 件可领包裹。");
+            return;
+        }
+        final int finalTotal = expectedTotal;
+        frame.write(() -> {
+            BatchCheckoutResult r = frame.service.checkoutBatch(frame.actor, bundle.picker().id(), chosen, finalTotal);
+            return "合单核销成功：取件人 " + bundle.picker().name() + "（" + r.pickerId() + "）共出库 "
+                    + r.trackings().size() + " 件（本人 " + r.selfCount() + " / 代取 " + r.delegateCount()
+                    + "），合计实收 " + yuan(r.totalCents()) + "。";
+        });
+    }
+
+    /** 学生专属电子取件凭证卡：大字号货位号、6 位取件码、离线标准 ISO/IEC 18004 取件二维码与一键复制。 */
     void pickupVoucher(Parcel p) {
         if (!waiting(p)) return;
         if (p.code() == null || p.code().isEmpty()) {
-            frame.warn("该代取委托尚未确认接单，请先点击「接受委托」解锁 6 位取件码。");
+            frame.warn("该代取委托尚未确认接单，请先点击「接受委托」解锁 6 位取件码与电子二维码。");
             return;
         }
         Delegation del = frame.activeDelegation(p.id());
-        Form f = new Form(480);
+        String qrPayload = QrCode.voucherPayload(p.tracking(), p.code());
+        boolean[][] qrMatrix = QrCode.encode(qrPayload);
+
+        Form f = new Form(500);
         f.label("运单号", p.tracking());
         f.label("收件人", frame.who(p.studentId()));
         if (p.delegateId() != null) f.label("当前代取人", frame.who(p.delegateId()));
@@ -680,21 +838,251 @@ final class StationDialogs {
             if (!del.ownerPhone().isEmpty() && !frame.actor.id().equals(del.ownerId())) f.label("收件人电话", del.ownerPhone());
             if (!del.delegatePhone().isEmpty() && frame.actor.id().equals(del.ownerId())) f.label("代取人电话", del.delegatePhone());
         }
-        f.line(yellowHighlight("货位 " + p.slotId() + "  ·  取件码", p.code(), true), 8, 4);
+        f.line(yellowHighlight("货位 " + p.slotId() + "  ·  取件码", p.code(), true), 8, 6);
+
+        // 纯黑白离线标准 QR Code 面板（可被任意扫码枪/手机相机直接识别）
+        JPanel qrCard = new JPanel(new BorderLayout(12, 0));
+        qrCard.setBackground(WHITE);
+        qrCard.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Color.BLACK, 1), gap(10, 12, 10, 12)));
+        JPanel qrCanvas = new JPanel() {
+            @Override protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                int n = qrMatrix.length, quiet = 3;
+                int cell = Math.max(2, Math.min(getWidth(), getHeight()) / (n + 2 * quiet));
+                int draw = cell * (n + 2 * quiet);
+                int ox = (getWidth() - draw) / 2, oy = (getHeight() - draw) / 2;
+                g.setColor(WHITE);
+                g.fillRect(0, 0, getWidth(), getHeight());
+                g.setColor(Color.BLACK);
+                for (int r = 0; r < n; r++) {
+                    for (int c = 0; c < n; c++) {
+                        if (qrMatrix[r][c]) g.fillRect(ox + (c + quiet) * cell, oy + (r + quiet) * cell, cell, cell);
+                    }
+                }
+            }
+        };
+        qrCanvas.setPreferredSize(new Dimension(144, 144));
+        qrCanvas.setBackground(WHITE);
+        qrCard.add(qrCanvas, BorderLayout.WEST);
+
+        JPanel qrInfo = new JPanel();
+        qrInfo.setLayout(new BoxLayout(qrInfo, BoxLayout.Y_AXIS));
+        qrInfo.setOpaque(false);
+        qrInfo.add(text("电子取件二维码（离线标准 QR · M 级纠错）", 12.5f, true, INK));
+        qrInfo.add(Box.createVerticalStrut(6));
+        qrInfo.add(value("到站向值班站员出示此二维码，扫码枪一扫即可自动核验取件码并一键合并同人全部在库包裹。", 270));
+        qrInfo.add(Box.createVerticalStrut(6));
+        qrInfo.add(text("负载：" + qrPayload, 11.5f, false, INK));
+        qrCard.add(qrInfo, BorderLayout.CENTER);
+        f.line(qrCard, 4, 6);
+
         f.label("免费截止", date(p.deadline()));
         f.label("当前预估费用", yuan(frame.fee(p)) + "（" + p.statusLabel(frame.data.now()) + "）");
         String copyText = "【郑州大学校园快递驿站取件凭证】运单 " + p.tracking()
                 + "｜货位 " + p.slotId() + "｜取件码 " + p.code()
                 + (del != null && !del.targetLocation().isEmpty() ? "｜约定地点 " + del.targetLocation() : "")
                 + "｜免费截止 " + date(p.deadline());
-        JButton copyBtn = button("复制凭证发给同学", null, false, () -> {
+        JPanel btnRow = panel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+        btnRow.add(button("复制凭证发给同学", null, false, () -> {
             Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
                     new java.awt.datatransfer.StringSelection(copyText), null);
             frame.info("取件凭证已复制到剪贴板：\n" + copyText);
-        });
-        f.line(copyBtn, 8, 2);
-        f.tip("前往驿站取件时请向值班站员出示上方 6 位取件码与本人学生证。");
+        }));
+        btnRow.add(button("复制二维码核验串", null, false, () -> {
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
+                    new java.awt.datatransfer.StringSelection(qrPayload), null);
+            frame.info("二维码核验串已复制，可直接粘贴到柜台「扫码/合单核销」验证：\n" + qrPayload);
+        }));
+        f.line(btnRow, 6, 2);
+        f.tip("前往驿站取件时请向值班站员出示上方二维码或 6 位取件码与本人学生证。");
         f.showInfo("电子取件凭证");
+    }
+
+    /** 学生在线申请拒收退件（提交后由站员核验交接快递员退回）。 */
+    void requestReturn(Parcel p) {
+        if (!waiting(p)) return;
+        Form f = new Form(470);
+        f.label("运单号 / 货位", p.tracking() + " · " + p.slotId());
+        ParcelCase oc = frame.openCase(p.id());
+        if (oc != null && oc.isDamageHold()) {
+            f.highlight("当前异常说明", value(oc.reason(), 330));
+        }
+        JTextField reason = field("", "请输入至少 4 字拒收原因（如：买错商品已联系商家退回）");
+        f.addRow("拒收原因", reason);
+        f.rule(reason, () -> {
+            String s = reason.getText().strip();
+            return (s.length() < 4 || s.length() > 180) ? "请填写 4 至 180 字的具体拒收原因" : null;
+        });
+        JPanel chips = panel(new FlowLayout(FlowLayout.LEADING, 6, 4));
+        for (String tag : new String[]{"买错商品无需签收，申请原路拒收", "外包装明显破损，申请拒收退回", "已与商家协商重发，请退回快递员"}) {
+            JButton b = button("+" + tag.substring(0, 6), null, false, () -> { reason.setText(tag); reason.requestFocusInWindow(); });
+            b.setFont(font(11.5f, false));
+            b.setMargin(new Insets(2, 7, 2, 7));
+            chips.add(b);
+        }
+        f.line(chips, 0, 4);
+        f.tip("提交后站员核验并退回快递员即可自动释放货位并免除保管费；站员处理前您可随时撤回。");
+        if (!f.confirm("申请拒收退件", "提交拒收申请")) return;
+        String r = reason.getText().strip();
+        frame.write(() -> {
+            frame.service.requestParcelReturn(frame.actor, p.id(), r);
+            return "已提交包裹 " + p.tracking() + " 的拒收退件申请，等待驿站核验交接快递员。";
+        });
+    }
+
+    /** 学生撤回尚未处理的拒收申请。 */
+    void cancelReturn(Parcel p) {
+        Form f = new Form(420);
+        f.label("运单号", p.tracking());
+        f.tip("撤回拒收申请后，包裹将恢复正常待取状态，您可继续凭原取件码或二维码领取。");
+        if (!f.confirm("撤回拒收申请", "确认撤回")) return;
+        frame.write(() -> {
+            frame.service.cancelParcelReturn(frame.actor, p.id());
+            return "已撤回包裹 " + p.tracking() + " 的拒收申请，恢复待取状态。";
+        });
+    }
+
+    /** 站员/管理员核验学生拒收申请并交接快递员退回。 */
+    void confirmReturn(Parcel p) {
+        if (!waiting(p)) return;
+        ParcelCase oc = frame.openCase(p.id());
+        if (oc == null || !oc.isReturnRequest()) {
+            frame.warn("该包裹当前没有待核验的拒收退件申请。");
+            return;
+        }
+        Form f = new Form(500);
+        f.label("运单号 / 收件人", p.tracking() + " · " + frame.who(p.studentId()));
+        f.label("当前货位", p.slotId());
+        f.highlight("学生拒收原因", value(oc.reason(), 360));
+        if (oc.hasPhoto()) f.line(buildAsyncCasePhotoBox(oc), 6, 4);
+        JTextField note = field("已核验面单并交接快递员原路退回", "退回交接说明（4–180 字）");
+        f.addRow("退回交接备注", note);
+        f.rule(note, () -> {
+            String s = note.getText().strip();
+            return (s.length() < 4 || s.length() > 180) ? "请填写 4 至 180 字的退回交接备注" : null;
+        });
+        f.tip("确认退回后将立即释放货位与取件码、免除超期保管费、取消关联代取委托并通知收件学生。");
+        if (!f.confirm("核验退回快递员", "确认退回并释位")) return;
+        String n = note.getText().strip();
+        frame.write(() -> {
+            frame.service.confirmParcelReturn(frame.actor, p.id(), n);
+            return "包裹 " + p.tracking() + " 已核验退回快递员，货位 " + p.slotId() + " 已释放。";
+        });
+    }
+
+    /** 站员/管理员登记到站破损或异常包裹（强制拍照上传存证并挂起拦截出库）。 */
+    void reportException(Parcel p) {
+        if (!waiting(p)) return;
+        Form f = new Form(520);
+        f.label("运单号 / 收件人", p.tracking() + " · " + frame.who(p.studentId()));
+        f.label("所在货位", p.slotId());
+        JTextField reason = field("", "请描述破损/漏液/面单异常等具体情况（4–180 字）");
+        f.addRow("异常情况说明", reason);
+        f.rule(reason, () -> {
+            String s = reason.getText().strip();
+            return (s.length() < 4 || s.length() > 180) ? "请填写 4 至 180 字的具体异常说明" : null;
+        });
+
+        final byte[][] photoHolder = new byte[1][];
+        JLabel photoStatus = text("尚未选择异常现场照片（登记破损件必须上传现场拍照存证）", 12f, true, ALERT_RED);
+        JLabel preview = new JLabel("点击下方按钮选择破损现场照片（自动压缩 ≤ 512 KB）", SwingConstants.CENTER);
+        preview.setPreferredSize(new Dimension(360, 150));
+        preview.setBorder(BorderFactory.createLineBorder(RULE, 1));
+        preview.setOpaque(true);
+        preview.setBackground(SURFACE_SUBTLE);
+        JButton pickBtn = button("选择破损现场照片", null, false, () -> {
+            JFileChooser fc = new JFileChooser();
+            fc.setDialogTitle("选择破损/异常现场照片（JPG / PNG / WebP）");
+            if (fc.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+            try {
+                byte[] compressed = compressPhotoFile(fc.getSelectedFile());
+                photoHolder[0] = compressed;
+                BufferedImage img = ImageIO.read(new ByteArrayInputStream(compressed));
+                preview.setText("");
+                preview.setIcon(new ImageIcon(fitImage(img, 360, 150)));
+                photoStatus.setText("已就绪：" + fc.getSelectedFile().getName() + "（" + (compressed.length / 1024 + 1) + " KB）");
+                photoStatus.setForeground(FOREST);
+            } catch (Exception ex) {
+                frame.warn("照片读取失败：" + ex.getMessage());
+            }
+        });
+        JPanel pBox = new JPanel(new BorderLayout(0, 6));
+        pBox.setOpaque(false);
+        pBox.add(photoStatus, BorderLayout.NORTH);
+        pBox.add(preview, BorderLayout.CENTER);
+        pBox.add(pickBtn, BorderLayout.SOUTH);
+        f.line(pBox, 6, 4);
+        f.tip("挂起后该包裹在验货解除或办理退件前禁止直接出库，系统将立即通知收件学生看图核验。");
+        if (!f.confirm("登记破损/异常件挂起", "拍照挂起并通知")) return;
+        if (photoHolder[0] == null || photoHolder[0].length == 0) {
+            frame.warn("登记破损/异常件必须选择一张现场照片。");
+            return;
+        }
+        String r = reason.getText().strip();
+        frame.write(() -> {
+            frame.service.reportParcelException(frame.actor, p.id(), r, photoHolder[0]);
+            return "包裹 " + p.tracking() + " 已拍照存证并进入破损/异常挂起状态，已通知收件人。";
+        });
+    }
+
+    /** 站员/管理员处置破损/异常挂起件（解除挂起恢复领取 或 确认破损退回快递员）。 */
+    void resolveException(Parcel p) {
+        if (!waiting(p)) return;
+        ParcelCase oc = frame.openCase(p.id());
+        if (oc == null || !oc.isDamageHold()) {
+            frame.warn("该包裹当前不处于破损/异常挂起状态。");
+            return;
+        }
+        Form f = new Form(540);
+        f.label("运单号 / 收件人", p.tracking() + " · " + frame.who(p.studentId()));
+        f.highlight("登记异常情况", value(oc.reason(), 380));
+        if (oc.hasPhoto()) f.line(buildAsyncCasePhotoBox(oc), 6, 4);
+        JComboBox<Choice> actionBox = new JComboBox<>(new Choice[]{
+                new Choice("RELEASE", "验货无误·解除挂起（恢复正常待取）"),
+                new Choice("RETURN", "确认破损·退回快递员（释放货位并免除费用）")
+        });
+        actionBox.setFont(font(13.5f, true));
+        actionBox.setBackground(WHITE);
+        actionBox.setForeground(INK);
+        JTextField note = field("", "请输入现场验货或退回交接结论（4–180 字）");
+        f.addRow("处置方式", actionBox);
+        f.addRow("处置结论", note);
+        f.rule(note, () -> {
+            String s = note.getText().strip();
+            return (s.length() < 4 || s.length() > 180) ? "请填写 4 至 180 字的处置结论" : null;
+        });
+        if (!f.confirm("处置破损/异常挂起件", "确认处置")) return;
+        boolean ret = "RETURN".equals(((Choice) actionBox.getSelectedItem()).key());
+        String n = note.getText().strip();
+        frame.write(() -> {
+            frame.service.resolveParcelException(frame.actor, p.id(), ret, n);
+            return ret
+                    ? "异常包裹 " + p.tracking() + " 已确认破损退回快递员，货位 " + p.slotId() + " 已释放。"
+                    : "包裹 " + p.tracking() + " 已解除异常挂起，恢复正常待取状态。";
+        });
+    }
+
+    /** 管理员专属：长期滞留僵尸件清架归档。 */
+    void clearStale(Parcel p) {
+        if (!waiting(p)) return;
+        long overH = p.overdue(frame.data.now()) ? java.time.Duration.between(p.deadline(), frame.data.now()).toHours() : 0;
+        Form f = new Form(480);
+        f.label("运单号 / 收件人", p.tracking() + " · " + frame.who(p.studentId()));
+        f.label("所在货位 / 超期时长", p.slotId() + " · 已超期 " + overH + " 小时");
+        JTextField note = field("长期滞留无人认领，统一清架退回分拨中心", "清架归档说明（4–180 字）");
+        f.addRow("清架归档说明", note);
+        f.rule(note, () -> {
+            String s = note.getText().strip();
+            return (s.length() < 4 || s.length() > 180) ? "请填写 4 至 180 字的清架归档说明" : null;
+        });
+        f.tip("仅允许管理员清架超期满 " + StationService.STALE_CLEAR_MIN_OVERDUE_HOURS + " 小时的僵尸件；清架后立即释放货位并归档审计日志。");
+        if (!f.confirm("长期滞留件清架归档", "确认清架释位")) return;
+        String n = note.getText().strip();
+        frame.write(() -> {
+            frame.service.clearStaleParcel(frame.actor, p.id(), n);
+            return "滞留包裹 " + p.tracking() + " 已清架归档，货位 " + p.slotId() + " 已释放。";
+        });
     }
 
     /** 站员/管理员柜台移库换位窗。 */
