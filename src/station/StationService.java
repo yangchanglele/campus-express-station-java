@@ -488,17 +488,21 @@ public final class StationService implements AutoCloseable {
                 : list(c, "SELECT * FROM outbound_orders ORDER BY CASE WHEN status IN ('CREATED','WEIGHED','PAID') THEN 0 ELSE 1 END, id DESC",
                        StationService::readOutboundOrder);
 
-            List<PaymentOrder> payments = student
-                ? list(c, "SELECT * FROM payment_orders WHERE student_id=? ORDER BY id DESC",
-                       StationService::readPaymentOrder, actor.id())
-                : list(c, "SELECT * FROM payment_orders ORDER BY CASE WHEN status='PENDING' THEN 0 ELSE 1 END, id DESC",
-                       StationService::readPaymentOrder);
+            boolean admin = actor.isAdmin();
+            List<PaymentOrder> payments = admin
+                ? list(c, "SELECT * FROM payment_orders ORDER BY CASE WHEN status='PENDING' THEN 0 ELSE 1 END, id DESC",
+                       StationService::readPaymentOrder)
+                : student
+                    ? list(c, "SELECT * FROM payment_orders WHERE student_id=? ORDER BY id DESC",
+                           StationService::readPaymentOrder, actor.id())
+                    : List.of();
 
-            List<WalletRecord> walletLogs = student
-                ? list(c, "SELECT * FROM wallet_ledger WHERE student_id=? ORDER BY id DESC",
-                       StationService::readWalletRecord, actor.id())
-                : list(c, "SELECT * FROM wallet_ledger ORDER BY id DESC",
-                       StationService::readWalletRecord);
+            List<WalletRecord> walletLogs = admin
+                ? list(c, "SELECT * FROM wallet_ledger ORDER BY id DESC", StationService::readWalletRecord)
+                : student
+                    ? list(c, "SELECT * FROM wallet_ledger WHERE student_id=? ORDER BY id DESC",
+                           StationService::readWalletRecord, actor.id())
+                    : List.of();
 
             List<SmsRecord> smsLogs = student
                 ? list(c, "SELECT * FROM sms_logs WHERE student_id=? ORDER BY sent_at DESC,id DESC",
@@ -865,7 +869,7 @@ public final class StationService implements AutoCloseable {
         }, "ADMIN", "STAFF");
     }
 
-    /** 管理员/站员主动发布站内通知（支持 ALL 全员广播或指定学号定向提醒）。 */
+    /** 发布站内通知（全站广播公告仅限管理员；站员可向具体学生学号发送定向提醒）。 */
     public int publishNotice(User actor, String rawTargetStudentId, String rawBody) {
         String body = text(rawBody, "通知内容", 240);
         String target = trim(rawTargetStudentId);
@@ -873,6 +877,7 @@ public final class StationService implements AutoCloseable {
         String snippet = body.length() > 48 ? body.substring(0, 48) + "…" : body;
         return as(actor, true, c -> {
             if (broadcast) {
+                require(actor.isAdmin(), "仅管理员有权发布全站群发公告，站员请填写具体学号发送定向通知");
                 List<String> ids = list(c, "SELECT id FROM users WHERE role='STUDENT' AND active=TRUE ORDER BY id",
                         r -> r.getString(1));
                 require(!ids.isEmpty(), "当前没有活跃的学生账号可接收公告");
@@ -1372,12 +1377,12 @@ public final class StationService implements AutoCloseable {
         }, "STUDENT");
     }
 
-    /** 管理员/站员介入仲裁代取交接异常（兼容三参数重载，默认不扣分）。 */
+    /** 管理员专属：介入仲裁代取交接异常（兼容三参数重载，默认不扣分）。 */
     public void resolveDelegationDispute(User actor, long parcelId, String rawResolutionNote) {
         resolveDelegationDispute(actor, parcelId, rawResolutionNote, 0);
     }
 
-    /** 管理员/站员介入仲裁代取交接异常：核查监控、出库与拍照证据后录入结论并可选按责扣减代取人信用分。 */
+    /** 管理员专属：介入仲裁代取交接异常，核查监控、出库与拍照证据后录入结论并可选按责扣减代取人信用分。 */
     public void resolveDelegationDispute(User actor, long parcelId, String rawResolutionNote, int delegatePenalty) {
         String note = text(rawResolutionNote, "仲裁处理结论", 200);
         require(note.length() >= 4, "请至少填写 4 个字的处理结论");
@@ -1406,7 +1411,7 @@ public final class StationService implements AutoCloseable {
             notifyStudent(c, active.delegateId(), noticeBody);
             log(c, actor, "仲裁代取异常", active.tracking() + penaltyTip + " · " + note);
             return null;
-        }, "ADMIN", "STAFF");
+        }, "ADMIN");
     }
 
     /** 受控读取送达现场照片存证：仅管理员、站员、该包裹收件人与该代取单受托人可访问，严防越权窥探他人照片。 */
@@ -2409,7 +2414,7 @@ public final class StationService implements AutoCloseable {
         }, "ADMIN");
     }
 
-    /** 站员/管理员柜台收款直接为学生校园钱包充值（支持现金、校园一卡通、柜台微信、柜台支付宝）。 */
+    /** 管理员专属：柜台收款直接为学生校园钱包充值（财务内控隔离，禁止站员直接操作余额入账）。 */
     public WalletRecord counterTopUp(User actor, String rawStudentId, int amountCents, String rawChannel, String rawNote) {
         String sid = identifier(rawStudentId, "学生学号", 32);
         require(amountCents >= 100 && amountCents <= 200_000, "单次充值金额须在 ¥1.00 至 ¥2000.00 之间");
@@ -2433,7 +2438,7 @@ public final class StationService implements AutoCloseable {
             log(c, actor, "柜台余额充值", stu.id() + "（" + stu.name() + "） +" + yuan(amountCents)
                     + " 元 · " + Models.channelLabel(channel) + " · 余额 " + yuan((int) wr.balanceAfter()) + " 元");
             return wr;
-        }, "ADMIN", "STAFF");
+        }, "ADMIN");
     }
 
     /**
@@ -2511,7 +2516,7 @@ public final class StationService implements AutoCloseable {
         return created;
     }
 
-    /** 站员/管理员在柜台核验收款后确认待支付订单（充值单入账余额 / 寄件单转已支付并签发出站单号），严格幂等防重复入账。 */
+    /** 管理员专属：核验收款后确认待支付订单（充值单入账余额 / 寄件单转已支付并签发出站单号），严格幂等防重复入账。 */
     public PaymentOrder confirmPaymentOrder(User actor, String rawOutTradeNo, String rawChannel, String rawNote) {
         String tradeNo = identifier(rawOutTradeNo, "支付单号", 64).toUpperCase(Locale.ROOT);
         String channel = (rawChannel == null || rawChannel.isBlank()) ? "" : normalizeTopUpChannel(rawChannel);
@@ -2522,11 +2527,11 @@ public final class StationService implements AutoCloseable {
             require(po.isPending(), "该支付单状态为【" + po.statusLabel() + "】，请勿重复入账");
             String finalChannel = channel.isEmpty() ? po.channel() : channel;
             return settlePendingPaymentInTx(c, po, finalChannel, "", actor.id(),
-                    note.isEmpty() ? ("柜台核验确认（" + Models.channelLabel(finalChannel) + "）") : note);
-        }, "ADMIN", "STAFF");
+                    note.isEmpty() ? ("站长核验确认（" + Models.channelLabel(finalChannel) + "）") : note);
+        }, "ADMIN");
     }
 
-    /** 取消尚未支付的待处理支付单（本人或站方）。 */
+    /** 取消尚未支付的待处理支付单（仅限管理员或下单学生本人）。 */
     public void cancelPaymentOrder(User actor, String rawOutTradeNo) {
         String tradeNo = identifier(rawOutTradeNo, "支付单号", 64).toUpperCase(Locale.ROOT);
         as(actor, true, c -> {
@@ -2538,10 +2543,10 @@ public final class StationService implements AutoCloseable {
             require(changed == 1, "支付单状态已变化，请刷新");
             log(c, actor, "取消支付单", tradeNo + " · ¥" + yuan(po.amountCents()));
             return null;
-        }, "ADMIN", "STAFF", "STUDENT");
+        }, "ADMIN", "STUDENT");
     }
 
-    /** 主动向支付宝官方沙箱查单（alipay.trade.query，网络请求严格在写锁外执行），已付款则自动幂等入账。 */
+    /** 主动向支付宝官方沙箱查单（仅限管理员或下单学生本人，网络请求严格在写锁外执行），已付款则自动幂等入账。 */
     public PaymentOrder pollAlipayOrder(User actor, String rawOutTradeNo) {
         String tradeNo = identifier(rawOutTradeNo, "支付单号", 64).toUpperCase(Locale.ROOT);
         PaymentOrder pre = as(actor, false, c -> {
@@ -2549,11 +2554,11 @@ public final class StationService implements AutoCloseable {
             require(po != null, "未找到对应的支付单");
             if (actor.isStudent()) require(actor.id().equals(po.studentId()), "只能查询本人的支付单");
             return po;
-        }, "ADMIN", "STAFF", "STUDENT");
+        }, "ADMIN", "STUDENT");
         if (pre.isPaid()) return pre;
         require(pre.isPending(), "该支付单已取消或已退款，无需查单");
         AlipayConfig cfg = this.alipayConfig;
-        require(cfg.isConfigured(), "当前尚未配置支付宝官方沙箱密钥；请由管理员配置沙箱参数，或直接请站员在柜台核验确认入账");
+        require(cfg.isConfigured(), "当前尚未配置支付宝官方沙箱密钥；请由管理员配置沙箱参数，或由管理员核验确认入账");
 
         PaymentGateway.QueryResult qr;
         try {
@@ -2574,7 +2579,7 @@ public final class StationService implements AutoCloseable {
             require(cur.isPending(), "支付单状态已变更");
             return settlePendingPaymentInTx(c, cur, "ALIPAY_SANDBOX", qr.gatewayTradeNo(),
                     actor.id(), "支付宝沙箱主动查单确认入账");
-        }, "ADMIN", "STAFF", "STUDENT");
+        }, "ADMIN", "STUDENT");
     }
 
     /**
@@ -2707,7 +2712,7 @@ public final class StationService implements AutoCloseable {
         });
     }
 
-    /** 轻量级支付状态查询（供学生收银台每 2 秒自动轮询；若个人收款单已过 5 分钟有效期自动释放金额槽位）。 */
+    /** 轻量级支付状态查询（仅限管理员或下单学生本人，供学生收银台每 2 秒自动轮询；若个人收款单已过 5 分钟有效期自动释放金额槽位）。 */
     public PaymentStatusView getPaymentStatus(User actor, String rawOutTradeNo) {
         String tradeNo = identifier(rawOutTradeNo, "支付单号", 64).toUpperCase(Locale.ROOT);
         PaymentOrder pre = as(actor, false, c -> {
@@ -2715,20 +2720,20 @@ public final class StationService implements AutoCloseable {
             require(po != null, "未找到对应的支付单");
             if (actor.isStudent()) require(actor.id().equals(po.studentId()), "只能查询本人的支付单");
             return po;
-        }, "ADMIN", "STAFF", "STUDENT");
+        }, "ADMIN", "STUDENT");
 
         LocalDateTime nowTs = now();
         if (pre.isPending() && pre.isExpired(nowTs)) {
             pre = as(actor, true, c -> {
                 expireStalePersonalOrdersInTx(c, now());
                 return findPaymentByTradeNo(c, tradeNo);
-            }, "ADMIN", "STAFF", "STUDENT");
+            }, "ADMIN", "STUDENT");
         }
         final PaymentOrder cur = pre;
         long bal = as(actor, false, c -> {
             Long w = first(c, "SELECT wallet_cents FROM users WHERE id=?", r -> r.getLong(1), cur.studentId());
             return w == null ? 0L : w;
-        }, "ADMIN", "STAFF", "STUDENT");
+        }, "ADMIN", "STUDENT");
         long rem = 0L;
         if (cur.isPending() && cur.expiresAt() != null) {
             rem = Math.max(0L, Duration.between(now(), cur.expiresAt()).getSeconds());
@@ -2800,7 +2805,7 @@ public final class StationService implements AutoCloseable {
             require(found != null, "未找到对应的支付单");
             if (actor.isStudent()) require(actor.id().equals(found.studentId()), "只能为本人的充值单发送核验提醒");
             return found;
-        }, "ADMIN", "STAFF", "STUDENT");
+        }, "ADMIN", "STUDENT");
         if (po.isPaid()) return "该充值单已完成入账，无需重复提醒！";
         require(po.isPending(), "该支付单状态为【" + po.statusLabel() + "】，无法发送核验提醒");
         require(!po.isExpired(now()), "该支付单已超过支付有效期，请重新发起充值");
@@ -3101,6 +3106,9 @@ public final class StationService implements AutoCloseable {
             if (actor.isStudent()) require(actor.id().equals(cur.studentId()), "只能取消本人提交的寄件单");
             require(!cur.isShipped(), "该寄件已由快递员揽收发出，无法取消");
             require(!cur.isCancelled(), "该寄件单已取消，请勿重复操作");
+            if (actor.isStaff()) {
+                require(!cur.isPaid(), "已支付寄件单的取消退款仅限管理员或下单学生本人操作");
+            }
 
             LocalDateTime ts = now();
             int changed = update(c, "UPDATE outbound_orders SET status='CANCELLED', courier_note=?, cancelled_at=? WHERE id=? AND status IN ('CREATED','WEIGHED','PAID')",
@@ -3177,11 +3185,14 @@ public final class StationService implements AutoCloseable {
 
     /**
      * 站员/管理员：为在库包裹发送或重发取件码 / 超期催取手机短信。
-     * 支持可选覆盖手机号（方便答辩或现场填写个人手机号真机验证），网络请求严格在写锁外执行。
+     * 管理员可临时覆盖手机号便于真机演示；站员严禁手填或覆盖陌生手机号（仅向包裹收件人预留手机号按标准模板发送），网络请求严格在写锁外执行。
      */
     public SmsRecord sendParcelSms(User actor, long parcelId, String rawOverridePhone, String rawScene) {
         verifySessionAndRole(actor, "ADMIN", "STAFF");
         String customPhone = trim(rawOverridePhone);
+        if (actor.isStaff() && !customPhone.isEmpty()) {
+            throw new IllegalArgumentException("站员仅可向包裹收件人预留手机号发送模板短信，禁止手动指定或覆盖其他手机号");
+        }
         if (!customPhone.isEmpty()) {
             validateMobilePhoneRequired(customPhone, "收件人手机号");
         }
@@ -3224,9 +3235,9 @@ public final class StationService implements AutoCloseable {
                 ctx.student().id(), req, true);
     }
 
-    /** 站员/管理员：向指定收件学生或任意 11 位手机号发送自定义通知短信（同步落库 sms_logs 并记录操作日志）。 */
+    /** 管理员专属：向指定收件学生或任意 11 位手机号发送自定义通知短信（同步落库 sms_logs 并记录操作日志，防止站员消耗外部短信额度或误发）。 */
     public SmsRecord sendCustomSms(User actor, String rawStudentId, String rawPhoneOverride, String rawBody) {
-        verifySessionAndRole(actor, "ADMIN", "STAFF");
+        verifySessionAndRole(actor, "ADMIN");
         String body = text(rawBody, "短信正文", 180);
         String stuIdInput = trim(rawStudentId);
         String phoneOverride = trim(rawPhoneOverride);
@@ -3234,7 +3245,7 @@ public final class StationService implements AutoCloseable {
             validateMobilePhoneRequired(phoneOverride, "收件手机号");
         }
         User targetStu = stuIdInput.isEmpty() ? null : as(actor, false, c ->
-                activeStudent(c, identifier(stuIdInput, "收件学生学号", 32)), "ADMIN", "STAFF");
+                activeStudent(c, identifier(stuIdInput, "收件学生学号", 32)), "ADMIN");
         String finalPhone = !phoneOverride.isEmpty()
                 ? phoneOverride
                 : (targetStu == null ? "" : trim(targetStu.phone()));

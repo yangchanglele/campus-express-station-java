@@ -47,6 +47,7 @@ public final class StationTest {
         test.alipaySandboxLoopbackAndV6Migration();
         test.multiChannelSmsAndV7Migration();
         test.personalQrAutoVerifyAndV8Migration();
+        test.staffLeastPrivilegeRbac();
         System.out.println("PASS  全部通过，共 " + test.checks + " 项断言（H2 内存数据库）");
     }
 
@@ -782,9 +783,9 @@ public final class StationTest {
             reject("管理员停用值班站员后，其已登录会话立即失效",
                     () -> svc.load(stf2));
 
-            // 7. 站员/管理员发布全站公告与定向站内通知
-            int broadcastCount = svc.publishNotice(stf, "ALL", "暴雨天气今日延长营业至 22:30，请同学们注意安全。");
-            int directCount = svc.publishNotice(adm, A, "您的易碎件已单独放至柜台内侧，请凭码领取。");
+            // 7. 管理员发布全站公告与站员定向站内通知
+            int broadcastCount = svc.publishNotice(adm, "ALL", "暴雨天气今日延长营业至 22:30，请同学们注意安全。");
+            int directCount = svc.publishNotice(stf, A, "您的易碎件已单独放至柜台内侧，请凭码领取。");
             check(broadcastCount >= 2 && directCount == 1
                     && svc.load(stuA).notices().stream().anyMatch(n -> n.body().contains("暴雨天气"))
                     && svc.load(stuA).notices().stream().anyMatch(n -> n.body().contains("易碎件已单独放至柜台内侧")),
@@ -892,10 +893,10 @@ public final class StationTest {
             check(disputed.isDisputed() && disputed.isActive(), "收件人申诉后交接单进入 DISPUTED 异常待仲裁状态");
             reject("学生无权自行仲裁代取异常申诉",
                     () -> svc.resolveDelegationDispute(stuB, p3.id(), "越权结案测试"));
-            svc.resolveDelegationDispute(stf, p3.id(), "已调取楼道监控并联系宿管找回，双方确认包裹完好归还");
+            svc.resolveDelegationDispute(adm, p3.id(), "已调取楼道监控并联系宿管找回，双方确认包裹完好归还");
             Delegation resolved = svc.load(adm).delegations().stream().filter(d -> d.parcelId() == p3.id()).findFirst().orElseThrow();
-            check(resolved.isResolved() && !resolved.isActive() && stf.id().equals(resolved.resolvedBy()),
-                    "站员介入核查并录入仲裁结论后正式结案并双向通知");
+            check(resolved.isResolved() && !resolved.isActive() && adm.id().equals(resolved.resolvedBy()),
+                    "管理员介入核查并录入仲裁结论后正式结案并双向通知");
 
             // 4. revision=2 历史在库已委托数据平滑升级至 revision=3 验证
             Db v2Db = new Db("jdbc:h2:mem:legacy_v2;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
@@ -1307,9 +1308,9 @@ public final class StationTest {
             svc.acceptDelegation(stuD, pArb.id(), "接单");
             svc.checkout(stf, pArb.tracking(), pArb.code(), stuD.id(), 0);
             svc.reportDelegationDispute(stuA, pArb.id(), "代取人久未交付且未回应");
-            svc.resolveDelegationDispute(stf, pArb.id(), "核实代取人未按约送达，判定严重违约", 15);
+            svc.resolveDelegationDispute(adm, pArb.id(), "核实代取人未按约送达，判定严重违约", 15);
             int dScore3 = svc.load(stuD).credits().stream().filter(c -> c.studentId().equals(stuD.id())).findFirst().orElseThrow().score();
-            check(dScore3 == dScore2 - 15, "站方仲裁按责扣减代取人信用分 -15 并同步写入信用流水");
+            check(dScore3 == dScore2 - 15, "管理员仲裁按责扣减代取人信用分 -15 并同步写入信用流水");
 
             reject("普通站员无权手工调整学生代取信用分", () -> svc.adjustStudentCredit(stf, stuD.id(), -20, "站员越权调分测试"));
             CreditSummary lowCredit = svc.adjustStudentCredit(adm, stuD.id(), -30, "多次违约暂降信用观察");
@@ -1410,9 +1411,9 @@ public final class StationTest {
             reject("学生无权越权直接调用柜台收款渠道支付寄件单",
                     () -> svc.payOutboundOrder(stuA, o1.id(), "CASH"));
 
-            WalletRecord topUp = svc.counterTopUp(stf, A, 5000, "WECHAT_COUNTER", "柜台微信扫码充值50元");
+            WalletRecord topUp = svc.counterTopUp(adm, A, 5000, "WECHAT_COUNTER", "柜台微信扫码充值50元");
             check(topUp.deltaCents() == 5000 && topUp.balanceAfter() == 5000,
-                    "站员柜台微信收款为学生钱包充值 ¥50.00 并写入不可篡改 wallet_ledger");
+                    "管理员柜台微信收款为学生钱包充值 ¥50.00 并写入不可篡改 wallet_ledger");
 
             PaymentOrder paidPo = svc.payOutboundOrder(stuA, o1.id(), "WALLET");
             OutboundOrder paidO1 = svc.load(stuA).outbounds().stream().filter(x -> x.id() == o1.id()).findFirst().orElseThrow();
@@ -1563,11 +1564,11 @@ public final class StationTest {
             check(fallbackPo.isPending() && fallbackPo.qrCode().startsWith("ZZUPAY|V1|"),
                     "未配置支付宝沙箱密钥时自动降级生成柜台核验二维码，保证离线演示零报错");
             long bal0 = svc.load(stuA).users().stream().filter(u -> u.id().equals(A)).findFirst().orElseThrow().walletCents();
-            svc.confirmPaymentOrder(stf, fallbackPo.outTradeNo(), "ALIPAY_COUNTER", "柜台确认到账");
+            svc.confirmPaymentOrder(adm, fallbackPo.outTradeNo(), "ALIPAY_COUNTER", "柜台确认到账");
             long bal1 = svc.load(stuA).users().stream().filter(u -> u.id().equals(A)).findFirst().orElseThrow().walletCents();
-            check(bal1 == bal0 + 1000, "站员柜台核验确认降级充值单后余额精确入账 +¥10.00");
+            check(bal1 == bal0 + 1000, "管理员核验确认降级充值单后余额精确入账 +¥10.00");
             reject("已确认入账的支付单严禁重复确认入账",
-                    () -> svc.confirmPaymentOrder(stf, fallbackPo.outTradeNo(), "ALIPAY_COUNTER", "重复入账测试"));
+                    () -> svc.confirmPaymentOrder(adm, fallbackPo.outTradeNo(), "ALIPAY_COUNTER", "重复入账测试"));
 
             // 2. 配置真实 2048-bit RSA2 密钥 + 本地 HTTP 环回网关 -> 真实验签 precreate
             AlipayConfig liveCfg = new AlipayConfig(
@@ -1716,21 +1717,21 @@ public final class StationTest {
                         && afterBatch.stream().anyMatch(r -> "SMS-BATCH-02".equals(r.tracking()) && "ARRIVAL".equals(r.scene())),
                 "批量入库上架在事务提交后于锁外逐件触发取件码短信");
 
-        // #246: 站员手工补发/超期催取短信支持临时指定 11 位收件手机号
-        SmsRecord overdueSms = service.sendParcelSms(staff, smsP1.id(), "13988887777", "OVERDUE");
+        // #246: 管理员手工补发/超期催取短信支持临时指定 11 位收件手机号（站员锁定收件人预留手机号）
+        SmsRecord overdueSms = service.sendParcelSms(admin, smsP1.id(), "13988887777", "OVERDUE");
         check("OVERDUE".equals(overdueSms.scene()) && "13988887777".equals(overdueSms.phone())
                         && smsP1.code().equals(overdueSms.pickupCode()) && overdueSms.content().contains(smsP1.tracking()),
-                "站员可对在库包裹手工发送超期催取短信并支持临时覆盖 11 位收件手机号");
+                "管理员可对在库包裹手工发送超期催取短信并支持临时覆盖 11 位收件手机号");
 
-        // #247: 站员发送自定义通知短信自动补齐签名并写审计日志
-        SmsRecord customSms = service.sendCustomSms(staff, "", "13766665555", "您的大件快递已到达驿站北门，请携带校园卡领取。");
+        // #247: 管理员发送自定义通知短信自动补齐签名并写审计日志
+        SmsRecord customSms = service.sendCustomSms(admin, "", "13766665555", "您的大件快递已到达驿站北门，请携带校园卡领取。");
         check("MANUAL".equals(customSms.scene()) && "13766665555".equals(customSms.phone())
                         && customSms.content().startsWith("【郑州大学快递驿站】")
                         && all().events().stream().anyMatch(e -> "发送手机短信".equals(e.action()) && e.detail().contains("137****5555")),
-                "站员可向指定 11 位手机号发送自定义短信，自动补齐签名并记录脱敏操作日志");
+                "管理员可向指定 11 位手机号发送自定义短信，自动补齐签名并记录脱敏操作日志");
 
         // #248-#251: 格式校验与 RBAC 越权拦截
-        reject("非法手机号被短信发送接口拒绝", () -> service.sendCustomSms(staff, "", "12345", "非法手机号测试"));
+        reject("非法手机号被短信发送接口拒绝", () -> service.sendCustomSms(admin, "", "12345", "非法手机号测试"));
         reject("学生无权调用包裹短信发送接口", () -> service.sendParcelSms(owner, smsP1.id(), "13800000001", "ARRIVAL"));
         reject("站员无权修改多通道短信网关配置", () -> service.updateSmsConfig(staff, SmsConfig.defaults(), false));
         reject("站员无权调用管理员专属测试短信接口", () -> service.sendTestSms(staff, "13800000001"));
@@ -1803,7 +1804,7 @@ public final class StationTest {
             // #253: 真实环回阿里云 SendSms：纯 JDK HMAC-SHA1 POP 验签通过 + SMS_154950909 单参数兼容 + SENT 回执
             service.updateSmsConfig(admin, new SmsConfig(SmsConfig.PROVIDER_ALIYUN, "阿里云短信测试",
                     aliUrl, "LTAI5tDemoKeyId01", aliSecret, "SMS_154950909", "", "", true), false);
-            SmsRecord aliSent = service.sendParcelSms(staff, smsP1.id(), "13800000001", "ARRIVAL");
+            SmsRecord aliSent = service.sendParcelSms(admin, smsP1.id(), "13800000001", "ARRIVAL");
             check("SENT".equals(aliSent.status()) && SmsConfig.PROVIDER_ALIYUN.equals(aliSent.channel())
                             && "BIZ-ALI-20261228".equals(aliSent.providerMsgId()) && aliSigVerified.get()
                             && ("{\"code\":\"" + smsP1.code() + "\"}").equals(aliSeenTplParam.get()),
@@ -1811,7 +1812,7 @@ public final class StationTest {
 
             // #254: 阿里云返回业务错误码时准确记录 FAILED 不崩主流程
             aliReturnError.set(true);
-            SmsRecord aliFailed = service.sendParcelSms(staff, smsP1.id(), "13800000001", "ARRIVAL");
+            SmsRecord aliFailed = service.sendParcelSms(admin, smsP1.id(), "13800000001", "ARRIVAL");
             check("FAILED".equals(aliFailed.status()) && aliFailed.detail().contains("isv.MOBILE_NUMBER_ILLEGAL"),
                     "阿里云网关返回错误码时准确落库 FAILED 审计回执并保留错误原因");
             aliReturnError.set(false);
@@ -1826,7 +1827,7 @@ public final class StationTest {
             // #256 (PNVS): 真实环回阿里云号码认证 SendSmsVerifyCode（免营业执照赠送模板 100001 + PhoneNumber + 嵌套 Model.BizId）
             service.updateSmsConfig(admin, new SmsConfig(SmsConfig.PROVIDER_ALIYUN, "恒创联众",
                     aliUrl, "LTAI5tDemoKeyId01", aliSecret, "100001", "", "", false), false);
-            SmsRecord pnvsSent = service.sendParcelSms(staff, smsP1.id(), "13800008888", "ARRIVAL");
+            SmsRecord pnvsSent = service.sendParcelSms(admin, smsP1.id(), "13800008888", "ARRIVAL");
             check("SENT".equals(pnvsSent.status()) && SmsConfig.PROVIDER_ALIYUN.equals(pnvsSent.channel())
                             && "SendSmsVerifyCode".equals(aliSeenAction.get())
                             && "13800008888".equals(aliSeenPhoneParam.get())
@@ -1838,7 +1839,7 @@ public final class StationTest {
             // #256: 真实环回 HTTP / Spug 短信 Webhook：Bearer 鉴权 + targets/phone/code/msg JSON 报文 + SENT
             service.updateSmsConfig(admin, new SmsConfig(SmsConfig.PROVIDER_HTTP_WEBHOOK, "郑州大学快递驿站",
                     SmsConfig.DEFAULT_ALIYUN_ENDPOINT, "", "", "", hookUrl, hookToken, true), false);
-            SmsRecord hookSent = service.sendParcelSms(staff, smsP1.id(), "13611112222", "ARRIVAL");
+            SmsRecord hookSent = service.sendParcelSms(admin, smsP1.id(), "13611112222", "ARRIVAL");
             check("SENT".equals(hookSent.status()) && SmsConfig.PROVIDER_HTTP_WEBHOOK.equals(hookSent.channel())
                             && "SPUG-20261228".equals(hookSent.providerMsgId())
                             && ("Bearer " + hookToken).equals(hookSeenAuth.get())
@@ -1854,7 +1855,7 @@ public final class StationTest {
 
             // #258: HTTP Webhook 返回业务错误 JSON 时准确识别为 FAILED
             hookReturnError.set(true);
-            SmsRecord hookFailed = service.sendCustomSms(staff, "", "13522223333", "配额不足测试");
+            SmsRecord hookFailed = service.sendCustomSms(admin, "", "13522223333", "配额不足测试");
             check("FAILED".equals(hookFailed.status()) && hookFailed.detail().contains("quota exceeded"),
                     "HTTP/Spug 网关返回非 200 业务码时准确识别为 FAILED 并记录原因");
         } finally {
@@ -2023,6 +2024,99 @@ public final class StationTest {
             PaymentOrder kept = ms.payments().stream().filter(x -> "PAY-V7-KEEP".equals(x.outTradeNo())).findFirst().orElse(null);
             check(rev == 8 && kept != null && kept.payableCents() == 1800 && v8Svc.listPersonalQrMeta().isEmpty(),
                     "revision=7 旧库无损升级至 revision=8，补齐 station_qr_assets 与精确金额列且存量支付单自动回填 payable_cents");
+        }
+    }
+
+    /** #272-#281: 站员（STAFF）最小权限与财务内控隔离专项验证（严防越权充值、核验、发自定义短信、全站广播、纠纷仲裁与已付退单）。 */
+    private void staffLeastPrivilegeRbac() throws Exception {
+        Db rbacDb = new Db("jdbc:h2:mem:staff_rbac;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+        Bootstrap.initialize(rbacDb, true);
+        try (StationService svc = new StationService(rbacDb)) {
+            User adm = svc.login("admin", "Admin123");
+            svc.updateSmsConfig(adm, SmsConfig.defaults(), false);
+            User stf = svc.login("staff", "Staff123");
+            User stu1 = svc.login("20250001", "Student123");
+            User stu2 = svc.login("20250002", "Student123");
+
+            // #272: 财务流水隔离：STAFF 快照严禁暴露全站 payment_orders 与 wallet_ledger
+            Snapshot staffSnap = svc.load(stf);
+            Snapshot adminSnap = svc.load(adm);
+            Snapshot stuSnap = svc.load(stu1);
+            check(staffSnap.payments().isEmpty() && staffSnap.walletLogs().isEmpty()
+                            && !adminSnap.payments().isEmpty() && !stuSnap.payments().isEmpty(),
+                    "财务内控隔离：站员快照严格裁剪全站支付单与资金流水，仅管理员与学生本人按域可见");
+
+            // #273: 禁止站员柜台直接充值
+            reject("最小权限拦截：站员禁止直接给学生钱包柜台充值",
+                    () -> svc.counterTopUp(stf, "20250001", 1000, "CASH", "越权充值测试"));
+
+            // #274-#276: 禁止站员核验收款、取消他人支付单、查单或触发核验提醒
+            PaymentOrder stuPo = svc.createRechargeOrder(stu1, 100, "ALIPAY_COUNTER", "RBAC测试单");
+            reject("最小权限拦截：站员禁止手动核验确认学生充值收款入账",
+                    () -> svc.confirmPaymentOrder(stf, stuPo.outTradeNo(), "ALIPAY_COUNTER", "越权核验"));
+            reject("最小权限拦截：站员禁止取消他人待支付充值单",
+                    () -> svc.cancelPaymentOrder(stf, stuPo.outTradeNo()));
+            boolean payReadsBlocked = false;
+            try { svc.getPaymentStatus(stf, stuPo.outTradeNo()); } catch (IllegalArgumentException e1) {
+                try { svc.pollAlipayOrder(stf, stuPo.outTradeNo()); } catch (IllegalArgumentException e2) {
+                    try { svc.notifyOwnerPaymentSubmitted(stf, stuPo.outTradeNo()); } catch (IllegalArgumentException e3) {
+                        payReadsBlocked = true;
+                    }
+                }
+            }
+            check(payReadsBlocked, "最小权限拦截：站员禁止查询/轮询或代催他人支付单状态");
+
+            // #277: 禁止站员发送自定义短信及手填覆盖手机号，仅允许按包裹模板发给收件人预留手机
+            Parcel rbacP = svc.receive(stf, "RBAC-SMS-01", "20250001", "NORMAL");
+            boolean customBlocked = false, overrideBlocked = false;
+            try { svc.sendCustomSms(stf, "", "13900001111", "越权自定义短信"); } catch (IllegalArgumentException e) { customBlocked = true; }
+            try { svc.sendParcelSms(stf, rbacP.id(), "13900002222", "ARRIVAL"); } catch (IllegalArgumentException e) { overrideBlocked = true; }
+            SmsRecord staffTplSms = svc.sendParcelSms(stf, rbacP.id(), "", "ARRIVAL");
+            check(customBlocked && overrideBlocked && "SIMULATED".equals(staffTplSms.status())
+                            && staffTplSms.phone().matches("1[3-9][0-9]{9}"),
+                    "短信安全边界：禁止站员发自定义短信与手填陌生号码，保留按包裹模板重发至预留手机号");
+
+            // #278: 禁止站员发布全站群发公告，保留向具体学号定向通知
+            boolean allBlocked = false, blankBlocked = false;
+            try { svc.publishNotice(stf, "ALL", "越权全站广播"); } catch (IllegalArgumentException e) { allBlocked = true; }
+            try { svc.publishNotice(stf, "", "越权空目标广播"); } catch (IllegalArgumentException e) { blankBlocked = true; }
+            int directed = svc.publishNotice(stf, "20250001", "您的快递在 2 号货架，请及时领取。");
+            check(allBlocked && blankBlocked && directed == 1,
+                    "公告分级管控：禁止站员发布全站群发公告，保留向具体学号发送一对一定向通知");
+
+            // #279: 禁止站员仲裁代取交接纠纷（保留查验现场留证照片辅助核查，最终仲裁归管理员）
+            Parcel dispP = svc.receive(stf, "RBAC-DISP-01", "20250001", "NORMAL");
+            svc.delegate(stu1, dispP.id(), "20250002", "DROP_OFF", "松园 1 栋", "", "", false);
+            svc.acceptDelegation(stu2, dispP.id(), "收到");
+            svc.checkout(stf, dispP.tracking(), dispP.code(), "20250002", 0);
+            svc.submitDelegationDelivery(stu2, dispP.id(), "DROP_OFF", "松园 1 栋门口", "已放好", "", tinyValidPng());
+            svc.reportDelegationDispute(stu1, dispP.id(), "现场未找到包裹请求仲裁");
+            Delegation disputed = svc.load(stf).delegations().stream().filter(d -> d.parcelId() == dispP.id()).findFirst().orElseThrow();
+            ProofPhoto staffViewPhoto = svc.loadDelegationPhoto(stf, disputed.id());
+            boolean arbBlocked = false;
+            try { svc.resolveDelegationDispute(stf, dispP.id(), "站员越权仲裁测试", 5); } catch (IllegalArgumentException e) { arbBlocked = true; }
+            svc.resolveDelegationDispute(adm, dispP.id(), "管理员核查监控后正式结案", 0);
+            check(arbBlocked && staffViewPhoto.bytes().length > 0,
+                    "仲裁分级管控：站员可查看送达照片辅助核查，最终纠纷仲裁与信用扣分严格收归管理员");
+
+            // #280: 寄件拒收与退款分级：站员可拒收取消未支付寄件单，禁止取消已支付寄件单触发退款
+            OutboundOrder unpaidOut = svc.createOutboundOrder(stu1, "陈先生", "13911112222", "河南省",
+                    "郑州市金水区文化路 1 号", "违禁液态物品", "圆通速递", 500, false, "");
+            OutboundOrder staffCancelled = svc.cancelOutboundOrder(stf, unpaidOut.id(), "开箱验视含禁寄物品拒收");
+            OutboundOrder paidOut = svc.createOutboundOrder(stu1, "陈先生", "13911112222", "河南省",
+                    "郑州市金水区文化路 1 号", "书籍", "圆通速递", 1000, false, "");
+            svc.weighOutboundOrder(stf, paidOut.id(), 1000, true, "圆通速递", false);
+            svc.payOutboundOrder(stu1, paidOut.id(), "WALLET");
+            boolean paidCancelBlocked = false;
+            try { svc.cancelOutboundOrder(stf, paidOut.id(), "站员越权取消已付寄件单"); } catch (IllegalArgumentException e) { paidCancelBlocked = true; }
+            check(staffCancelled.isCancelled() && paidCancelBlocked,
+                    "寄件退款边界：站员可拒收取消未支付寄件单，已支付寄件单取消退款收归管理员与下单学生本人");
+
+            // #281: 站员一线履约核心闭环（入库、核销、验视称重、揽收出站）全部不受影响且超期减免仍严格锁死管理员
+            OutboundOrder shipped = svc.dispatchOutboundOrder(stf, paidOut.id(), "圆通驻校张师傅揽收");
+            svc.checkout(stf, rbacP.tracking(), rbacP.code(), "20250001", 0);
+            check(shipped.isShipped() && !svc.load(stf).parcels().stream().filter(p -> p.id() == rbacP.id()).findFirst().orElseThrow().waiting(),
+                    "站员一线履约不受阻：入库上架、取件核销、验视核价与快递揽收出站全链路畅通");
         }
     }
 

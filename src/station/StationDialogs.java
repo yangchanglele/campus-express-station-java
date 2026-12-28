@@ -2005,10 +2005,12 @@ final class StationDialogs {
         });
     }
 
-    /** 管理员/站员发布全站公告或定向站内通知。 */
+    /** 发布站内通知（管理员支持 ALL 全站公告或定向通知；站员仅支持向具体学号发送定向通知）。 */
     void publishNotice() {
+        boolean canBroadcast = frame.admin();
         Form f = new Form(480);
-        JTextField target = field("ALL", "填 ALL 广播全部活跃学生，或填指定学号/姓名");
+        JTextField target = field(canBroadcast ? "ALL" : "",
+                canBroadcast ? "填 ALL 广播全部活跃学生，或填指定学号/姓名" : "输入活跃学生学号或姓名（站员仅可发定向通知）");
         JTextArea content = new JTextArea(4, 30);
         content.setLineWrap(true);
         content.setWrapStyleWord(true);
@@ -2019,22 +2021,28 @@ final class StationDialogs {
                 BorderFactory.createLineBorder(Color.BLACK, 1), gap(6, 8, 6, 8)));
         JScrollPane contentScroll = new JScrollPane(content);
         contentScroll.setBorder(null);
-        f.addRow("通知对象", target);
+        f.addRow(canBroadcast ? "通知对象" : "收件学生", target);
         f.addRow("通知内容", contentScroll);
         contentScroll.setPreferredSize(new Dimension(f.width, 96));
         f.rule(target, () -> {
             String t = target.getText().strip();
-            if (t.isEmpty() || "ALL".equalsIgnoreCase(t)) return null;
-            return resolveStudentInput(t) == null ? "请填 ALL（全员）或准确的活跃学生学号/唯一姓名" : null;
+            if (t.isEmpty() || "ALL".equalsIgnoreCase(t)) {
+                return canBroadcast ? null : "仅管理员可发布全站公告，站员请填写具体学生学号或姓名";
+            }
+            return resolveStudentInput(t) == null
+                    ? (canBroadcast ? "请填 ALL（全员）或准确的活跃学生学号/唯一姓名" : "请输入准确的活跃学生学号或唯一姓名")
+                    : null;
         });
         f.rule(content, () -> {
             String s = content.getText().strip();
             return s.isEmpty() || s.length() > 240 ? "通知内容须为 1 至 240 个字符" : null;
         });
-        f.tip("适用于期末营业时间调整、暴雨延时取件公告或对个别滞留同学发送专属提醒。");
-        if (!f.confirm("发布站内通知 / 全站公告", "立即发送")) return;
+        f.tip(canBroadcast
+                ? "适用于期末营业时间调整、暴雨延时取件公告或对个别滞留同学发送专属提醒。"
+                : "站员仅可向具体收件学生发送一对一定向站内通知；全站群发公告须由管理员发布。");
+        if (!f.confirm(canBroadcast ? "发布站内通知 / 全站公告" : "发送学生定向站内通知", "立即发送")) return;
         String rawTarget = target.getText().strip();
-        String finalTarget = (rawTarget.isEmpty() || "ALL".equalsIgnoreCase(rawTarget))
+        String finalTarget = (canBroadcast && (rawTarget.isEmpty() || "ALL".equalsIgnoreCase(rawTarget)))
                 ? "ALL" : resolveStudentInput(rawTarget).id();
         String body = content.getText().strip();
         frame.write(() -> {
@@ -3269,11 +3277,16 @@ final class StationDialogs {
         });
     }
 
-    /** 站员/管理员：针对在库包裹给收件人手机号发送/重发取件码或超期催取短信。 */
+    /** 站员/管理员：针对在库包裹给收件人手机号发送/重发取件码或超期催取短信（站员锁定收件人预留手机号，不可手填陌生号码）。 */
     void sendParcelSms(Parcel p, boolean overdueDefault) {
         if (!waiting(p)) return;
+        boolean canOverridePhone = frame.admin();
         User owner = frame.data.users().stream().filter(u -> u.id().equals(p.studentId())).findFirst().orElse(null);
         String defaultPhone = owner == null ? "" : owner.phone();
+        if (!canOverridePhone && !defaultPhone.matches("1[3-9][0-9]{9}")) {
+            frame.warn("该收件学生尚未登记有效 11 位手机号，站员不可手动指定陌生号码；请先联系学生在「资料」中补充手机号或由管理员处理。");
+            return;
+        }
         SmsConfig sc = frame.service.getSmsConfig();
         Form f = new Form(490);
         f.label("运单号 / 货位 / 取件码", p.tracking() + " · " + p.slotId() + " · " + p.code());
@@ -3284,16 +3297,22 @@ final class StationDialogs {
                 new Choice("OVERDUE", "到期/超期催取短信（含当前预估费用）")
         });
         sceneBox.setSelectedIndex(overdueDefault ? 1 : 0);
-        JTextField phone = field(defaultPhone, "11 位中国大陆手机号（可临时改为本人手机号测试）");
         f.addRow("短信模板场景", sceneBox);
-        f.addRow("收件手机号", phone);
-        f.rule(phone, () -> phone.getText().strip().matches("1[3-9][0-9]{9}") ? null : "请填写有效的 11 位中国大陆手机号");
+        JTextField phone = null;
+        if (canOverridePhone) {
+            phone = field(defaultPhone, "11 位中国大陆手机号（管理员可临时改为本人手机号真机测试）");
+            f.addRow("收件手机号", phone);
+            JTextField phoneRef = phone;
+            f.rule(phoneRef, () -> phoneRef.getText().strip().matches("1[3-9][0-9]{9}") ? null : "请填写有效的 11 位中国大陆手机号");
+        } else {
+            f.label("收件人预留手机号", defaultPhone + "（站员仅限模板重发至预留号码）");
+        }
         f.tip("网络请求严格在写锁外执行；已配置阿里云 SMS 或 HTTP/Spug 网关时真实下发至手机，未配置时自动写入仿真手机收件箱。");
         if (!f.confirm("发送收件人手机短信", "立即发送短信")) return;
-        String targetPhone = phone.getText().strip();
+        String overridePhone = canOverridePhone ? phone.getText().strip() : "";
         String scene = ((Choice) sceneBox.getSelectedItem()).key();
         frame.write(() -> {
-            SmsRecord rec = frame.service.sendParcelSms(frame.actor, p.id(), targetPhone, scene);
+            SmsRecord rec = frame.service.sendParcelSms(frame.actor, p.id(), overridePhone, scene);
             return "手机短信已处理：" + rec.statusLabel() + "（" + rec.channelLabel() + "）\n收件手机号："
                     + rec.phone() + "\n短信内容：" + rec.content();
         });

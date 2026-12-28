@@ -321,9 +321,14 @@
   }
 
   function availablePages() {
-    return isStudent()
-      ? ['PARCEL', 'DELEGATED', 'POOL', 'OUTBOUND', 'WALLET', 'NOTICE']
-      : ['PARCEL', 'OVERDUE', 'OUTBOUND', 'WALLET', 'POOL', 'CHART', 'NOTICE', 'LOG', 'STUDENT', 'SLOT', 'TYPE'];
+    if (isStudent()) {
+      return ['PARCEL', 'DELEGATED', 'POOL', 'OUTBOUND', 'WALLET', 'NOTICE'];
+    }
+    if (isAdmin()) {
+      return ['PARCEL', 'OVERDUE', 'OUTBOUND', 'WALLET', 'POOL', 'CHART', 'NOTICE', 'LOG', 'STUDENT', 'SLOT', 'TYPE'];
+    }
+    // 站员（STAFF）最小权限工作台：与财务/收银台账严格隔离
+    return ['PARCEL', 'OVERDUE', 'OUTBOUND', 'POOL', 'CHART', 'NOTICE', 'LOG', 'STUDENT', 'SLOT', 'TYPE'];
   }
 
   function indexSnapshot(snap) {
@@ -1087,7 +1092,7 @@
             el('span', { text: '|' }),
             el('span', null, '待办寄件 ', el('span', { className: 'kpi-num', style: { cursor: 'pointer', textDecoration: 'underline' }, text: String(counts.pendingOutbound), onClick: () => { state.page = 'OUTBOUND'; renderShell(); } })),
           ] : []),
-          ...(counts.pendingPayment > 0 ? [
+          ...(isAdmin() && counts.pendingPayment > 0 ? [
             el('span', { text: '|' }),
             el('span', { style: { color: '#9B1C1C' } }, '待审收银 ', el('span', { className: 'kpi-num is-alert', style: { cursor: 'pointer', textDecoration: 'underline' }, text: String(counts.pendingPayment), onClick: () => { state.page = 'WALLET'; renderShell(); } })),
           ] : []),
@@ -1818,7 +1823,7 @@
                 list.push({ label: '破损', run: openReportExceptionDialog });
               }
             }
-          } else if (del && del.status === 'DISPUTED') {
+          } else if (isAdmin() && del && del.status === 'DISPUTED') {
             list.push({ label: '处理异常', kind: 'accent', run: openResolveDisputeDialog });
           }
         }
@@ -1839,7 +1844,9 @@
       const ms = snap.mailStatus || {};
       const eng = ms.engine || {};
       const sentCnt = (snap.reminders || []).filter((r) => r.status === 'SENT').length;
-      const summaryText = `QQ 邮箱到期提醒：${ms.summary || '1265466664@qq.com (smtp.qq.com:465)'} · 提前 ${ms.leadHours || 2} 小时预警 · 已送达 ${sentCnt} 封 · 异步线程 ${eng.dispatcherState || 'NEW'}（wait/notify 队列 ${eng.queuedNow || 0}/${eng.capacity || 64}）`;
+      const summaryText = isAdmin()
+        ? `QQ 邮箱到期提醒：${ms.summary || '1265466664@qq.com (smtp.qq.com:465)'} · 提前 ${ms.leadHours || 2} 小时预警 · 已送达 ${sentCnt} 封 · 异步线程 ${eng.dispatcherState || 'NEW'}（wait/notify 队列 ${eng.queuedNow || 0}/${eng.capacity || 64}）`
+        : `QQ 邮箱到期提醒：提前 ${ms.leadHours || 2} 小时自动预警 · 已送达 ${sentCnt} 封（通道参数由管理员统一维护）`;
       container.appendChild(el('div', {
         className: 'page-footnote',
         text: summaryText,
@@ -2154,7 +2161,7 @@
       const detail = (n) => showInfoDialog('站内通知', ['时间', fullDate(n.created), '收件人', whoOf(n.studentId), '内容', n.body]);
       const actions = [{ label: '查看通知', glyph: 'notice', requiresRecord: true, run: detail }];
       if (!student) {
-        actions.push({ label: '发布通知', glyph: 'plus', primary: true, requiresRecord: false, run: openPublishNoticeDialog });
+        actions.push({ label: isAdmin() ? '发布通知' : '发定向通知', glyph: 'plus', primary: true, requiresRecord: false, run: openPublishNoticeDialog });
       }
       buildDataTable(container, {
         pageKey: 'NOTICE',
@@ -2267,7 +2274,7 @@
       '触发经办 / 时间', `${whoOf(r.actorId)} · ${fullDate(r.sentAt)}`,
     ]);
     const actions = [
-      { label: '发手机短信', glyph: 'plus', primary: true, requiresRecord: false, run: () => openSendCustomSmsDialog('', '') },
+      ...(isAdmin() ? [{ label: '发手机短信', glyph: 'plus', primary: true, requiresRecord: false, run: () => openSendCustomSmsDialog('', '') }] : []),
       { label: '查看回执', glyph: 'notice', requiresRecord: true, run: detail },
       { label: '导出 CSV', glyph: 'export', requiresRecord: false, run: (getVis) => exportTableCsv('手机短信审计台账', columns, getVis()) },
     ];
@@ -2281,7 +2288,9 @@
       actions,
       rowClass: (r) => (r.status === 'FAILED' || r.status === 'SKIPPED' ? 'row-is-overdue' : r.status === 'SIMULATED' ? 'row-is-warn' : ''),
       onDetail: detail,
-      emptyMessage: '包裹入库上架后将自动向收件人发送取件码短信，也可在上方点击「发手机短信」即时触发。',
+      emptyMessage: isAdmin()
+        ? '包裹入库上架后将自动向收件人发送取件码短信，也可在上方点击「发手机短信」即时触发。'
+        : '包裹入库上架后将自动向收件人发送取件码短信；站员可在包裹台账或超时预警页对在库件按模板重发短信。',
     });
   }
 
@@ -4292,26 +4301,54 @@
   }
 
   function openPublishNoticeDialog() {
+    const canBroadcast = isAdmin();
     const dlId = 'noticeStudentList';
-    const targetIn = el('input', { id: 'ntTarget', type: 'text', list: dlId, className: 'text-input', value: 'ALL', placeholder: '填 ALL 广播全部活跃学生，或输入学号/姓名' });
-    const bodyIn = el('textarea', { id: 'ntBody', rows: 4, className: 'text-input', placeholder: '例如：期末周 12 月 28 日起营业时间延长至 22:00，请同学们错峰取件。' });
+    const targetIn = el('input', {
+      id: 'ntTarget',
+      type: 'text',
+      list: dlId,
+      className: 'text-input',
+      value: canBroadcast ? 'ALL' : '',
+      placeholder: canBroadcast ? '填 ALL 广播全部活跃学生，或输入学号/姓名' : '输入活跃学生学号或姓名（站员仅可发送定向通知）',
+    });
+    const bodyIn = el('textarea', {
+      id: 'ntBody',
+      rows: 4,
+      className: 'text-input',
+      placeholder: canBroadcast
+        ? '例如：期末周 12 月 28 日起营业时间延长至 22:00，请同学们错峰取件。'
+        : '例如：您的易碎包裹已放至柜台内侧，请凭取件码到站核验领取。',
+    });
     openModal({
-      title: '发布站内通知 / 全站公告',
+      title: canBroadcast ? '发布站内通知 / 全站公告' : '发送学生定向站内通知',
       primaryText: '立即发送',
       cancelText: '取消',
       bodyNodes: [
-        formField({ label: '通知对象（ALL 或学号/姓名）', input: targetIn, required: true }),
+        formField({ label: canBroadcast ? '通知对象（ALL 或学号/姓名）' : '收件学生（学号或姓名）', input: targetIn, required: true }),
         buildStudentDatalist(dlId),
         formField({ label: '通知内容', input: bodyIn, required: true }),
-        el('div', { className: 'form-tip', text: '填 ALL 可一键广播给全部活跃学生；填写具体学号或姓名可定向发送提醒。' }),
+        el('div', {
+          className: 'form-tip',
+          text: canBroadcast
+            ? '填 ALL 可一键广播给全部活跃学生；填写具体学号或姓名可定向发送提醒。'
+            : '站员仅可向具体收件学生发送一对一定向站内通知；全站群发公告仅限管理员发布。',
+        }),
       ],
       onSubmit({ setError, close }) {
         const rawTarget = targetIn.value.trim();
         const body = bodyIn.value.trim();
         let finalTarget = 'ALL';
-        if (rawTarget && rawTarget.toUpperCase() !== 'ALL') {
+        if (!rawTarget || rawTarget.toUpperCase() === 'ALL') {
+          if (!canBroadcast) {
+            setError('仅管理员有权发布全站群发公告，站员请填写具体学生学号或姓名', targetIn);
+            return false;
+          }
+        } else {
           const stu = resolveActiveStudent(rawTarget);
-          if (!stu) { setError('请填 ALL（全员）或准确的活跃学生学号/唯一姓名', targetIn); return false; }
+          if (!stu) {
+            setError(canBroadcast ? '请填 ALL（全员）或准确的活跃学生学号/唯一姓名' : '请填写准确的活跃学生学号或唯一姓名', targetIn);
+            return false;
+          }
           finalTarget = stu.id;
         }
         if (!body || body.length > 240) { setError('通知内容须为 1 至 240 个字符', bodyIn); return false; }
@@ -5432,7 +5469,7 @@
           } else if (o.status === 'PAID') {
             acts.push({ label: '快递揽收', kind: 'primary', run: openDispatchOutboundDialog });
             acts.push({ label: '面单', run: openOutboundWaybillDialog });
-            acts.push({ label: '取消退款', run: openCancelOutboundDialog });
+            if (isAdmin()) acts.push({ label: '取消退款', run: openCancelOutboundDialog });
           } else if (o.status === 'SHIPPED') {
             acts.push({ label: '打印面单', run: openOutboundWaybillDialog });
           }
@@ -5454,6 +5491,11 @@
   function renderWalletPage(container) {
     const snap = state.snapshot;
     const student = isStudent();
+    if (!student && !isAdmin()) {
+      state.page = 'PARCEL';
+      renderShell();
+      return;
+    }
     const payments = snap.payments || [];
     const alipay = snap.alipayStatus || { configured: false, summary: '未配置（柜台审核降级模式）' };
 
@@ -6691,20 +6733,26 @@
       showMessage('操作提示', '仅支持为仍在库待取的包裹发送手机短信。');
       return;
     }
+    const canOverridePhone = isAdmin();
     const owner = (state.snapshot.users || []).find((u) => u.id === p.studentId);
+    const ownerPhone = (owner && owner.phone) || '';
+    if (!canOverridePhone && !/^1[3-9][0-9]{9}$/.test(ownerPhone)) {
+      showMessage('操作提示', '该收件学生尚未登记有效 11 位手机号，站员不可手填陌生号码；请提醒学生在「资料」中补充手机号或联系管理员处理。');
+      return;
+    }
     const smsSt = state.snapshot.smsStatus || {};
     const sceneSel = el('select', { id: 'smsParcelScene', className: 'select-input' },
       el('option', { value: 'ARRIVAL', text: '入库取件码短信（货位 + 6 位取件码）', selected: !overdueDefault }),
       el('option', { value: 'OVERDUE', text: '到期/超期催取短信（含当前预估费用）', selected: Boolean(overdueDefault) })
     );
-    const phoneIn = el('input', {
+    const phoneIn = canOverridePhone ? el('input', {
       id: 'smsParcelPhone',
       type: 'text',
       className: 'text-input',
-      value: (owner && owner.phone) || '',
-      placeholder: '11 位中国大陆手机号（可改为自己的手机号现场真机测试）',
+      value: ownerPhone,
+      placeholder: '11 位中国大陆手机号（管理员可临时改为本人手机号真机测试）',
       maxlength: '11',
-    });
+    }) : null;
     openModal({
       title: `向收件人发送手机短信 · ${p.tracking}`,
       primaryText: '立即发送短信',
@@ -6715,23 +6763,30 @@
         detailRow('收件学生', whoOf(p.studentId)),
         detailRow('当前生效通道', `${smsSt.effectiveProviderLabel || '离线仿真手机收件箱'}（签名【${smsSt.signName || '郑州大学快递驿站'}】）`),
         formField({ label: '短信场景模板', input: sceneSel }),
-        formField({ label: '收件人 11 位手机号', input: phoneIn, required: true }),
+        canOverridePhone
+          ? formField({ label: '收件人 11 位手机号', input: phoneIn, required: true })
+          : detailRow('收件人预留手机号', `${ownerPhone}（站员仅限向预留号码按模板重发）`),
         el('div', {
           className: 'form-tip',
           text: '外部短信 HTTP 请求严格执行在写锁之外；若已接入阿里云 SMS 或 Spug/HTTP 网关将真实送达该手机号，未配置密钥时自动投递至站内仿真手机收件箱并写入 sms_logs 审计台账。',
         }),
       ],
       onSubmit({ setError, close }) {
-        const phone = phoneIn.value.trim();
-        if (!/^1[3-9][0-9]{9}$/.test(phone)) {
-          setError('请输入有效的 11 位中国大陆手机号（以 1 开头）', phoneIn);
-          return false;
+        let overridePhone = '';
+        let displayPhone = ownerPhone;
+        if (canOverridePhone) {
+          overridePhone = phoneIn.value.trim();
+          if (!/^1[3-9][0-9]{9}$/.test(overridePhone)) {
+            setError('请输入有效的 11 位中国大陆手机号（以 1 开头）', phoneIn);
+            return false;
+          }
+          displayPhone = overridePhone;
         }
         const scene = sceneSel.value;
         close();
-        runMutation(`正在向 ${phone} 发送手机短信…`, () => api('api/sms/parcel', {
+        runMutation(`正在向 ${displayPhone} 发送手机短信…`, () => api('api/sms/parcel', {
           method: 'POST',
-          body: { parcelId: p.id, phone, scene },
+          body: { parcelId: p.id, phone: overridePhone, scene },
         }));
         return false;
       },

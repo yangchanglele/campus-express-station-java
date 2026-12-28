@@ -23,7 +23,7 @@ FONT_BOLD = REPO / "src" / "station" / "assets" / "LXGWWenKai-Bold.ttf"
 OUT_PDF = REPO / "docs" / "feature-map.pdf"
 WEB_PDF = REPO / "web-workbench" / "web" / "feature-map.pdf"
 
-# 5 Level-1 Domain Pillars (v1 -> v7 complete functional inventory, balanced semantic line breaks)
+# 5 Level-1 Domain Pillars (v1 -> v8+ RBAC least-privilege complete functional inventory)
 PILLARS = [
     {
         "title": "站务入出库与逆向处置",
@@ -120,7 +120,7 @@ PILLARS = [
                 "items": [
                     "24h 阶梯超期费与封顶装饰器\n入库固化费率快照",
                     "余额 / 微信 / 支付宝 / 一卡通\n与现金多渠道收款登记",
-                    "管理员专属超期费减免\n与四联钱包收银对账看板",
+                    "管理员专属收银与超期减免\n站员与财务台账彻底隔离",
                 ],
             },
         ],
@@ -136,7 +136,7 @@ PILLARS = [
                     "单件与批量入库提交后\n锁外自动触发取件码短信",
                     "阿里云号码认证 SendSmsVerifyCode\n免执照纯 JDK 真发任意 11 位手机",
                     "HTTP / Spug Webhook 推送\n与离线仿真手机收件箱降级",
-                    "学生按学号严格隔离收件箱\n站员支持按单重发与催取",
+                    "学生按学号严格隔离收件箱\n站员锁定预留号按模板重发",
                 ],
             },
             {
@@ -150,9 +150,9 @@ PILLARS = [
             },
             {
                 "name": "身份认证与权限隔离",
-                "tag": "v1 / v2",
+                "tag": "v1–v8",
                 "items": [
-                    "管理员 / 站员 / 学生三端\nRBAC 隔离与弱引用验真",
+                    "三端 RBAC 最小权限与财务隔离\n收银/仲裁/公告/退款分级控权",
                     "PBKDF2-HMAC-SHA256\n60 万轮迭代口令哈希存储",
                     "QQ 邮箱 6 位验证码自助注册\n与找回密码（重置踢旧会话）",
                 ],
@@ -174,7 +174,7 @@ PILLARS = [
             },
             {
                 "name": "双端界面与离线工具",
-                "tag": "v1–v7",
+                "tag": "v1–v8",
                 "items": [
                     "Swing 桌面端（FlatLaf）\nSwingWorker 异步零卡顿 EDT",
                     "Web 工作台（JDK HttpServer）\n自适应桌面与 390px 手机端",
@@ -183,7 +183,7 @@ PILLARS = [
             },
             {
                 "name": "双引擎持久化与并发",
-                "tag": "v1–v7",
+                "tag": "v1–v8",
                 "items": [
                     "本地 H2（CHECKPOINT SYNC）\n与远程 MySQL 8.0 双引擎",
                     "v1→v8 无损平滑迁移\n18 张业务表、6 处可空唯一列",
@@ -223,7 +223,7 @@ def build_svg() -> str:
     )
     parts.append(
         f'<text x="{W - margin_x}" y="13.8" text-anchor="end" font-family="WenKai" font-weight="400" font-size="2.85" fill="#000000">'
-        f'基线 v8（Schema v8 · 18 张表 · 25 record）  |  Java 17 零框架双端（Swing + Web）  |  271 项断言全绿</text>'
+        f'基线 v8（Schema v8 · 18 张表 · 25 record · 站员最小权限）  |  Java 17 零框架双端  |  281 项断言全绿</text>'
     )
     parts.append(f'<line x1="{margin_x}" y1="16.8" x2="{W - margin_x}" y2="16.8" stroke="#000000" stroke-width="0.32"/>')
 
@@ -388,8 +388,8 @@ def build_svg() -> str:
     )
     parts.append(
         f'<text x="{margin_x + 22.8}" y="{foot_y + 4.7}" font-family="WenKai" font-weight="400" font-size="2.75" fill="#000000">'
-        f'管理员（全站台账 · 收银对账 · 超期费减免 · 72h 清架 · 邮箱/支付宝/短信网关配置）   |   '
-        f'站员（入出库核销 · 寄件验视称重 · 破损/退件处置 · 发短信催取）</text>'
+        f'管理员（全站台账 · 收银/退款 · 纠纷仲裁 · 全站公告 · 邮箱/支付/短信网关）   |   '
+        f'站员（入出库核销 · 寄件验视揽收 · 破损/退件 · 定向通知与模板催取）</text>'
     )
     parts.append(
         f'<line x1="{margin_x}" y1="{foot_y + 6.4}" x2="{W - margin_x}" y2="{foot_y + 6.4}" '

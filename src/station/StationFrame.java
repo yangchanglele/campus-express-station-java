@@ -495,9 +495,14 @@ public final class StationFrame extends JFrame {
     }
 
     private Page[] pages() {
-        return student()
-                ? new Page[]{Page.PARCEL, Page.DELEGATED, Page.POOL, Page.OUTBOUND, Page.WALLET, Page.NOTICE}
-                : new Page[]{Page.PARCEL, Page.OVERDUE, Page.OUTBOUND, Page.WALLET, Page.POOL, Page.CHART, Page.NOTICE, Page.LOG, Page.STUDENT, Page.SLOT, Page.TYPE};
+        if (student()) {
+            return new Page[]{Page.PARCEL, Page.DELEGATED, Page.POOL, Page.OUTBOUND, Page.WALLET, Page.NOTICE};
+        }
+        if (admin()) {
+            return new Page[]{Page.PARCEL, Page.OVERDUE, Page.OUTBOUND, Page.WALLET, Page.POOL, Page.CHART, Page.NOTICE, Page.LOG, Page.STUDENT, Page.SLOT, Page.TYPE};
+        }
+        // 站员（STAFF）最小权限工作台：与财务/收银台账隔离，聚焦入库、出库、异常件、寄件履约与常规催取
+        return new Page[]{Page.PARCEL, Page.OVERDUE, Page.OUTBOUND, Page.POOL, Page.CHART, Page.NOTICE, Page.LOG, Page.STUDENT, Page.SLOT, Page.TYPE};
     }
 
     private void navigate(Page target) {
@@ -715,7 +720,7 @@ public final class StationFrame extends JFrame {
                 kpi.add(text("待办寄件", 13f, true, INK));
                 kpi.add(numLabel(Integer.toString(counts.pendingOutbound), 14f, true, CSAI_NAVY));
             }
-            if (counts.pendingPayment > 0) {
+            if (admin() && counts.pendingPayment > 0) {
                 kpi.add(text("|", 13f, true, INK));
                 kpi.add(text("待审收银", 13f, true, ALERT_RED));
                 kpi.add(numLabel(Integer.toString(counts.pendingPayment), 14f, true, ALERT_RED));
@@ -1034,7 +1039,7 @@ public final class StationFrame extends JFrame {
                             acts.add(new StationTable.RowAction("破损", false, () -> dialogs.reportException(p)));
                         }
                     }
-                } else if (del != null && del.isDisputed()) {
+                } else if (admin() && del != null && del.isDisputed()) {
                     acts.add(new StationTable.RowAction("处理异常", true, () -> dialogs.resolveDispute(p)));
                 }
             }
@@ -1209,7 +1214,7 @@ public final class StationFrame extends JFrame {
                 } else if (o.isPaid()) {
                     acts.add(new StationTable.RowAction("快递揽收", true, () -> dialogs.dispatchOutbound(o)));
                     acts.add(new StationTable.RowAction("面单", false, () -> dialogs.outboundWaybill(o)));
-                    acts.add(new StationTable.RowAction("取消退款", false, () -> dialogs.cancelOutbound(o)));
+                    if (admin()) acts.add(new StationTable.RowAction("取消退款", false, () -> dialogs.cancelOutbound(o)));
                 } else if (o.isShipped()) {
                     acts.add(new StationTable.RowAction("打印面单", false, () -> dialogs.outboundWaybill(o)));
                 }
@@ -1418,8 +1423,8 @@ public final class StationFrame extends JFrame {
         if (student()) {
             t.addAction("手机短信收件箱 (" + data.smsLogs().size() + ")", "notice", true, false, dialogs::smsLog);
         } else {
-            t.addAction("发布通知", "plus", true, false, dialogs::publishNotice);
-            t.addAction("发手机短信", "notice", false, false, () -> dialogs.sendCustomSms(null));
+            t.addAction(admin() ? "发布通知" : "发定向通知", "plus", true, false, dialogs::publishNotice);
+            if (admin()) t.addAction("发手机短信", "notice", false, false, () -> dialogs.sendCustomSms(null));
             t.addAction("短信记录 (" + data.smsLogs().size() + ")", null, false, false, dialogs::smsLog);
             if (admin()) t.addAction("短信网关配置", "edit", false, false, dialogs::smsConfig);
         }
@@ -1431,7 +1436,8 @@ public final class StationFrame extends JFrame {
         String smsFoot = student()
                 ? "收件人手机短信通道：" + sc.effectiveProviderLabel() + " · 您当前共有 " + data.smsLogs().size()
                 + " 条手机短信记录（可点击右上角「手机短信收件箱」查阅取件码短信）。"
-                : "多通道手机短信网关：" + sc.maskedSummary() + " · 累计记录 " + data.smsLogs().size()
+                : (admin() ? ("多通道手机短信网关：" + sc.maskedSummary()) : ("当前手机短信通道：" + sc.effectiveProviderLabel()))
+                + " · 累计记录 " + data.smsLogs().size()
                 + " 条（真发送达 " + realSent + " / 仿真收件箱 " + simSent + "）。";
         JLabel foot = text(smsFoot, 12.2f, true, INK);
         foot.setBorder(gap(2, 2, 0, 2));

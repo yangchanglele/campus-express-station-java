@@ -1059,8 +1059,8 @@ public final class WebServer {
                 Session s = requireSession(ex);
                 StationService svc = this.service;
                 if ("GET".equals(method)) {
-                    if (!s.user.isAdmin() && !s.user.isStaff()) {
-                        throw new IllegalArgumentException("当前账号无权查看支付宝沙箱配置");
+                    if (!s.user.isAdmin()) {
+                        throw new IllegalArgumentException("仅管理员有权查看支付宝沙箱配置");
                     }
                     StringBuilder sb = new StringBuilder();
                     appendAlipayStatus(sb, svc);
@@ -1414,8 +1414,8 @@ public final class WebServer {
                 Session s = requireSession(ex);
                 StationService svc = this.service;
                 if ("GET".equals(method)) {
-                    if (!s.user.isAdmin() && !s.user.isStaff()) {
-                        throw new IllegalArgumentException("当前账号无权查看邮箱配置");
+                    if (!s.user.isAdmin()) {
+                        throw new IllegalArgumentException("仅管理员有权查看 QQ 邮箱通道配置");
                     }
                     StringBuilder sb = new StringBuilder();
                     appendMailStatus(sb, svc);
@@ -1511,8 +1511,8 @@ public final class WebServer {
                 Session s = requireSession(ex);
                 StationService svc = this.service;
                 if ("GET".equals(method)) {
-                    if (!s.user.isAdmin() && !s.user.isStaff()) {
-                        throw new IllegalArgumentException("当前账号无权查看短信网关配置");
+                    if (!s.user.isAdmin()) {
+                        throw new IllegalArgumentException("仅管理员有权查看多通道短信网关配置");
                     }
                     StringBuilder sb = new StringBuilder();
                     appendSmsStatus(sb, svc);
@@ -2058,23 +2058,23 @@ public final class WebServer {
               .append('}');
         }
         sb.append("],\"smsStatus\":");
-        if (isStudent) {
+        if (!actor.isAdmin()) {
             SmsConfig sc = svc.getSmsConfig();
             sb.append("{\"configured\":").append(sc.isRealChannelConfigured())
               .append(",\"effectiveProvider\":").append(q(sc.effectiveProvider()))
               .append(",\"effectiveProviderLabel\":").append(q(sc.effectiveProviderLabel()))
               .append(",\"signName\":").append(q(sc.signName()))
               .append(",\"autoOnReceive\":").append(sc.autoOnReceive())
-              .append(",\"summary\":").append(q(sc.maskedSummary())).append('}');
+              .append(",\"summary\":").append(q(sc.effectiveProviderLabel())).append('}');
         } else {
             appendSmsStatus(sb, svc);
         }
         sb.append(",\"alipayStatus\":");
-        if (isStudent) {
+        if (!actor.isAdmin()) {
             AlipayConfig ac = svc.getAlipayConfig();
             sb.append("{\"configured\":").append(ac.isConfigured())
               .append(",\"sandbox\":").append(ac.sandbox())
-              .append(",\"summary\":").append(q(ac.maskedSummary())).append('}');
+              .append(",\"summary\":").append(q(ac.isConfigured() ? "已对接官方沙箱" : "未配沙箱（站长核验模式）")).append('}');
         } else {
             appendAlipayStatus(sb, svc);
         }
@@ -2082,9 +2082,11 @@ public final class WebServer {
         appendPersonalPayStatus(sb, svc, actor.isAdmin());
         sb.append(",\"shippingRule\":").append(q(svc.describeShippingFee()));
         sb.append(",\"mailStatus\":");
-        if (isStudent) {
-            sb.append("{\"fromAddress\":").append(q(svc.getMailConfig().fromAddress()))
-              .append(",\"leadHours\":").append(svc.getMailConfig().leadHours()).append('}');
+        if (!actor.isAdmin()) {
+            MailConfig mc = svc.getMailConfig();
+            sb.append("{\"configured\":").append(mc.isConfigured())
+              .append(",\"fromAddress\":").append(q(mc.fromAddress()))
+              .append(",\"leadHours\":").append(mc.leadHours()).append('}');
         } else {
             appendMailStatus(sb, svc);
         }

@@ -59,6 +59,8 @@ public final class GuiTest {
             logout();
 
             login("站员", "staff");
+            check(edt(() -> widgets(frame, AbstractButton.class).stream().noneMatch(b -> "收银".equals(b.getText()) || "钱包收银".equals(b.getText()))),
+                    "站员工作台左侧导航栏应彻底隐藏「收银 / 钱包收银」财务入口");
             selectParcel();
             rowOperation("核验出库", "已出库");
             selectParcel();

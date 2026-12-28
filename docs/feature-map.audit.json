@@ -4,7 +4,7 @@
     297.011,
     209.889
   ],
-  "placed_width_mm": 297.0,
+  "placed_width_mm": 297.011,
   "effective_glyph_pt": {
     "min": 6.66,
     "median": 7.36,
@@ -32,6 +32,6 @@
   "visual_review_required": true,
   "scientific_validity_not_assessed": true,
   "preview": "feature-map_pdf_preview.png",
-  "grayscale_preview": "feature-map_gray_preview.png",
-  "sha256": "3599d5edb78b3f29a4ce183390801aa9fe46eb54b8d1c419cfbedadb510b29e7"
+  "grayscale_preview": null,
+  "sha256": "5c1d2f0235da766bc8c51347c20c2c9dc5f7804d3bde811b9174aabe5fe63449"
 }
