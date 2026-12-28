@@ -45,6 +45,12 @@ public final class StationService implements AutoCloseable {
     public record VerificationDispatch(
             String email, int ttlMinutes, int cooldownSeconds, String message) {}
 
+    public record PaymentStatusView(
+            PaymentOrder payment, long walletCents, long remainingSeconds, boolean expired) {}
+
+    public record QuickApprovePreview(
+            PaymentOrder payment, String studentName, long remainingSeconds, boolean expired) {}
+
     private final Db db;
     private final SlotStrategy allocation;
     private final FeePolicy fees;
@@ -55,6 +61,8 @@ public final class StationService implements AutoCloseable {
     private volatile AlipayConfig alipayConfig;
     private final SmsTransport smsTransport;
     private volatile SmsConfig smsConfig;
+    private volatile PersonalPayConfig personalPayConfig;
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> ownerNotifyCooldowns = new java.util.concurrent.ConcurrentHashMap<>();
     private final ExpiryReminderEngine reminderEngine;
     private final EmailVerificationService verification;
     private final SecureRandom random = new SecureRandom();
@@ -114,6 +122,7 @@ public final class StationService implements AutoCloseable {
         this.alipayConfig = Objects.requireNonNull(alipayConfig);
         this.smsTransport = Objects.requireNonNull(smsTransport);
         this.smsConfig = Objects.requireNonNull(smsConfig);
+        this.personalPayConfig = PersonalPayConfig.fromEnvironment();
         this.verification = Objects.requireNonNull(verification);
         this.reminderEngine = new ExpiryReminderEngine(this, this.mailTransport);
         if (this.mailConfig.autoEnabled() && this.mailConfig.isConfigured()) {
@@ -147,6 +156,7 @@ public final class StationService implements AutoCloseable {
     public MailConfig getMailConfig() { return mailConfig; }
     public AlipayConfig getAlipayConfig() { return alipayConfig; }
     public SmsConfig getSmsConfig() { return smsConfig; }
+    public PersonalPayConfig getPersonalPayConfig() { return personalPayConfig; }
     public ExpiryReminderEngine.EngineStatus reminderEngineStatus() { return reminderEngine.status(); }
 
     public void startReminderDaemon() { reminderEngine.start(); }
@@ -2428,16 +2438,18 @@ public final class StationService implements AutoCloseable {
 
     /**
      * 学生发起在线余额充值单：
-     * - 若管理员已配置支付宝官方沙箱密钥且选择 ALIPAY_SANDBOX，则在数据库锁外调用真实 alipay.trade.precreate 获取官方 qr_code；
-     * - 若未配置沙箱密钥或选择柜台方式，则自动降级为 PENDING 柜台审核单并签发内部凭证码 ZZUPAY|V1|<outTradeNo>|<cents>。
+     * - ALIPAY_COUNTER / WECHAT_COUNTER：走「个人收款码 + 精确到分唯一金额微调 + 5 分钟倒计时 + 自动回调/站长手机一键放行」；
+     * - ALIPAY_SANDBOX：若配置了沙箱密钥则调用真实 alipay.trade.precreate，否则降级柜台凭证码；
+     * - 支持最低 ¥0.01（1 分钱体验测试）至 ¥2000.00。
      */
     public PaymentOrder createRechargeOrder(User actor, int amountCents, String rawChannel, String rawNote) {
         verifySessionAndRole(actor, "STUDENT");
-        require(amountCents >= 100 && amountCents <= 200_000, "单次充值金额须在 ¥1.00 至 ¥2000.00 之间");
+        require(amountCents >= 1 && amountCents <= 200_000, "单次充值金额须在 ¥0.01 至 ¥2000.00 之间");
         String channel = normalizeOnlineOrCounterChannel(rawChannel);
         String note = optionalText(rawNote, "充值备注", 160);
         String outTradeNo = nextTradeNo("PAY");
         String subject = "校园快递驿站余额充值 ¥" + yuan(amountCents);
+        boolean isPersonal = "ALIPAY_COUNTER".equals(channel) || "WECHAT_COUNTER".equals(channel);
 
         String qrCode = "ZZUPAY|V1|" + outTradeNo + "|" + amountCents;
         String finalNote = note;
@@ -2458,17 +2470,45 @@ public final class StationService implements AutoCloseable {
                     : finalNote;
         }
 
-        final String savedQr = qrCode;
-        final String savedNote = finalNote;
-        return as(actor, true, c -> {
+        final String initialQr = qrCode;
+        final String initialNote = finalNote;
+        PaymentOrder created = as(actor, true, c -> {
             LocalDateTime ts = now();
+            expireStalePersonalOrdersInTx(c, ts);
+            int payableCents = amountCents;
+            LocalDateTime expiresAt = null;
+            String livePayableKey = null;
+            String savedQr = initialQr;
+            String savedNote = initialNote;
+            if (isPersonal) {
+                PersonalPayConfig ppc = this.personalPayConfig;
+                payableCents = allocateUniquePayableCents(c, channel, amountCents);
+                expiresAt = ts.plusMinutes(ppc.expireMinutes());
+                livePayableKey = channel + ":" + payableCents;
+                savedQr = "ZZUPAY|V2|" + outTradeNo + "|" + channel + "|" + payableCents;
+                if (savedNote.isEmpty()) {
+                    savedNote = payableCents != amountCents
+                            ? ("为自动核验您的转账，系统已为您锁定唯一应付金额 ¥" + yuan(payableCents) + "（到账 ¥" + yuan(amountCents) + "）")
+                            : ("请使用" + Models.channelLabel(channel) + "精确支付 ¥" + yuan(payableCents) + "，系统将自动核验秒到账");
+                }
+            }
             update(c, """
-                INSERT INTO payment_orders(out_trade_no,student_id,biz_type,amount_cents,channel,status,qr_code,subject,note,created_by,created_at)
-                VALUES(?,?,'RECHARGE',?,?,'PENDING',?,?,?,?,?)
-                """, outTradeNo, actor.id(), amountCents, channel, savedQr, subject, savedNote, actor.id(), Timestamp.valueOf(ts));
-            log(c, actor, "发起余额充值", outTradeNo + " · ¥" + yuan(amountCents) + " · " + Models.channelLabel(channel));
+                INSERT INTO payment_orders(out_trade_no,student_id,biz_type,amount_cents,payable_cents,channel,status,qr_code,subject,note,created_by,created_at,expires_at,live_payable_key)
+                VALUES(?,?,'RECHARGE',?,?,?,'PENDING',?,?,?,?,?,?,?)
+                """, outTradeNo, actor.id(), amountCents, payableCents, channel, savedQr, subject, savedNote,
+                    actor.id(), Timestamp.valueOf(ts), expiresAt == null ? null : Timestamp.valueOf(expiresAt), livePayableKey);
+            log(c, actor, "发起余额充值", outTradeNo + " · 充 ¥" + yuan(amountCents)
+                    + (payableCents != amountCents ? "（实付 ¥" + yuan(payableCents) + "）" : "")
+                    + " · " + Models.channelLabel(channel));
             return findPaymentByTradeNo(c, outTradeNo);
         }, "STUDENT");
+
+        if (isPersonal && this.personalPayConfig.autoEmailOnOrder() && created != null && this.mailConfig.isConfigured()) {
+            try {
+                dispatchOwnerQuickApproveEmailBestEffort(created, actor.name());
+            } catch (RuntimeException ignored) {}
+        }
+        return created;
     }
 
     /** 站员/管理员在柜台核验收款后确认待支付订单（充值单入账余额 / 寄件单转已支付并签发出站单号），严格幂等防重复入账。 */
@@ -2494,7 +2534,7 @@ public final class StationService implements AutoCloseable {
             require(po != null, "未找到对应的支付单");
             if (actor.isStudent()) require(actor.id().equals(po.studentId()), "只能取消本人的支付单");
             require(po.isPending(), "仅待支付订单可取消");
-            int changed = update(c, "UPDATE payment_orders SET status='CANCELLED' WHERE out_trade_no=? AND status='PENDING'", tradeNo);
+            int changed = update(c, "UPDATE payment_orders SET status='CANCELLED', live_payable_key=NULL WHERE out_trade_no=? AND status='PENDING'", tradeNo);
             require(changed == 1, "支付单状态已变化，请刷新");
             log(c, actor, "取消支付单", tradeNo + " · ¥" + yuan(po.amountCents()));
             return null;
@@ -2566,6 +2606,325 @@ public final class StationService implements AutoCloseable {
                     "admin", "支付宝官方沙箱 RSA2 异步回调验签入账");
             return "success";
         });
+    }
+
+    // ==================== 个人收款码自动核验与 iPhone 快捷指令 / 邮件一键放行（v8） ====================
+
+    /** 管理员更新个人收款码自动核验配置（回调密钥、通知邮箱、公网回调基址与有效期）。 */
+    public PersonalPayConfig updatePersonalPayConfig(User actor, PersonalPayConfig incoming, boolean persistLocal) {
+        Objects.requireNonNull(incoming, "个人收款码配置不能为空");
+        return as(actor, true, c -> {
+            PersonalPayConfig merged = incoming.withSecretPreserved(this.personalPayConfig);
+            if (!merged.ownerEmail().isEmpty()) {
+                require(merged.ownerEmail().matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"), "站长通知邮箱格式不正确");
+            }
+            this.personalPayConfig = merged;
+            if (persistLocal) {
+                try {
+                    PersonalPayConfig.saveLocal(merged);
+                } catch (IOException e) {
+                    throw new IllegalStateException("写入本机私有个人收款码配置失败：" + e.getMessage(), e);
+                }
+            }
+            log(c, actor, "更新个人收款配置", "有效期 " + merged.expireMinutes() + " 分钟 · 回调密钥 " + merged.maskedToken());
+            return merged;
+        }, "ADMIN");
+    }
+
+    /** 管理员轮换个人收款码回调密钥（旧密钥与旧放行链接立即失效）。 */
+    public PersonalPayConfig rotatePersonalPayToken(User actor, boolean persistLocal) {
+        return as(actor, true, c -> {
+            PersonalPayConfig cur = this.personalPayConfig;
+            PersonalPayConfig next = new PersonalPayConfig(PersonalPayConfig.generateToken(),
+                    cur.ownerEmail(), cur.publicBaseUrl(), cur.expireMinutes(), cur.autoEmailOnOrder());
+            this.personalPayConfig = next;
+            if (persistLocal) {
+                try {
+                    PersonalPayConfig.saveLocal(next);
+                } catch (IOException e) {
+                    throw new IllegalStateException("写入本机私有个人收款码配置失败：" + e.getMessage(), e);
+                }
+            }
+            log(c, actor, "轮换个人收款密钥", "新密钥摘要 " + next.maskedToken());
+            return next;
+        }, "ADMIN");
+    }
+
+    /** 管理员上传个人支付宝或个人微信真实收款码图片（魔数防伪 + ≤1MB + SHA-256 持久化）。 */
+    public StationQrAsset uploadPersonalQrAsset(User actor, String rawChannel, byte[] photoBytes) {
+        String channel = normalizePersonalQrChannel(rawChannel);
+        require(photoBytes != null && photoBytes.length > 0, "请先选择有效的收款码图片文件");
+        require(photoBytes.length <= 1_048_576, "收款码图片不能超过 1 MB，请压缩后重新上传");
+        String mime = detectImageMime(photoBytes);
+        require(mime != null, "仅支持 PNG / JPG / WebP 真实图片文件（已拦截伪造扩展名）");
+        String sha = sha256Hex(photoBytes);
+        byte[] cleanData = photoBytes.clone();
+        return as(actor, true, c -> {
+            LocalDateTime ts = now();
+            update(c, "DELETE FROM station_qr_assets WHERE channel=?", channel);
+            update(c, """
+                INSERT INTO station_qr_assets(channel,mime,size_bytes,sha256,data,updated_by,updated_at)
+                VALUES(?,?,?,?,?,?,?)
+                """, channel, mime, cleanData.length, sha, cleanData, actor.id(), Timestamp.valueOf(ts));
+            log(c, actor, "上传个人收款码", Models.channelLabel(channel) + " · " + mime + " · " + (cleanData.length / 1024) + " KB");
+            return new StationQrAsset(channel, mime, cleanData.length, sha, cleanData, actor.id(), ts);
+        }, "ADMIN");
+    }
+
+    /** 管理员清除已上传的个人收款码图片。 */
+    public void deletePersonalQrAsset(User actor, String rawChannel) {
+        String channel = normalizePersonalQrChannel(rawChannel);
+        as(actor, true, c -> {
+            update(c, "DELETE FROM station_qr_assets WHERE channel=?", channel);
+            log(c, actor, "清除个人收款码", Models.channelLabel(channel));
+            return null;
+        }, "ADMIN");
+    }
+
+    /** 读取指定渠道已上传的个人收款码原图（供学生充值收银台与管理员预览展示）。 */
+    public StationQrAsset loadPersonalQrAsset(String rawChannel) {
+        String channel = normalizePersonalQrChannel(rawChannel);
+        return transaction(false, c -> first(c, """
+            SELECT channel,mime,size_bytes,sha256,data,updated_by,updated_at
+            FROM station_qr_assets WHERE channel=?
+            """, r -> new StationQrAsset(
+                r.getString("channel"), r.getString("mime"), r.getInt("size_bytes"), r.getString("sha256"),
+                r.getBytes("data"), r.getString("updated_by"), time(r, "updated_at")), channel));
+    }
+
+    /** 读取全部个人收款码元信息（不含二进制数据，供页面状态展示与快速切换）。 */
+    public Map<String, StationQrAsset> listPersonalQrMeta() {
+        return transaction(false, c -> {
+            List<StationQrAsset> rows = list(c, """
+                SELECT channel,mime,size_bytes,sha256,updated_by,updated_at
+                FROM station_qr_assets
+                """, r -> new StationQrAsset(
+                    r.getString("channel"), r.getString("mime"), r.getInt("size_bytes"), r.getString("sha256"),
+                    new byte[0], r.getString("updated_by"), time(r, "updated_at")));
+            Map<String, StationQrAsset> map = new LinkedHashMap<>();
+            for (StationQrAsset a : rows) map.put(a.channel(), a);
+            return map;
+        });
+    }
+
+    /** 轻量级支付状态查询（供学生收银台每 2 秒自动轮询；若个人收款单已过 5 分钟有效期自动释放金额槽位）。 */
+    public PaymentStatusView getPaymentStatus(User actor, String rawOutTradeNo) {
+        String tradeNo = identifier(rawOutTradeNo, "支付单号", 64).toUpperCase(Locale.ROOT);
+        PaymentOrder pre = as(actor, false, c -> {
+            PaymentOrder po = findPaymentByTradeNo(c, tradeNo);
+            require(po != null, "未找到对应的支付单");
+            if (actor.isStudent()) require(actor.id().equals(po.studentId()), "只能查询本人的支付单");
+            return po;
+        }, "ADMIN", "STAFF", "STUDENT");
+
+        LocalDateTime nowTs = now();
+        if (pre.isPending() && pre.isExpired(nowTs)) {
+            pre = as(actor, true, c -> {
+                expireStalePersonalOrdersInTx(c, now());
+                return findPaymentByTradeNo(c, tradeNo);
+            }, "ADMIN", "STAFF", "STUDENT");
+        }
+        final PaymentOrder cur = pre;
+        long bal = as(actor, false, c -> {
+            Long w = first(c, "SELECT wallet_cents FROM users WHERE id=?", r -> r.getLong(1), cur.studentId());
+            return w == null ? 0L : w;
+        }, "ADMIN", "STAFF", "STUDENT");
+        long rem = 0L;
+        if (cur.isPending() && cur.expiresAt() != null) {
+            rem = Math.max(0L, Duration.between(now(), cur.expiresAt()).getSeconds());
+        }
+        boolean expired = !cur.isPaid() && cur.expiresAt() != null && (rem <= 0L || "CANCELLED".equals(cur.status()));
+        return new PaymentStatusView(cur, bal, rem, expired);
+    }
+
+    /**
+     * 个人收款码自动回调入账入口（支持 iPhone 快捷指令 / Android SmsForwarder 自动监听收款通知）：
+     * - 校验 X-Callback-Token / JSON token 或 X-Signature HMAC-SHA256 常量时间验签；
+     * - 支持结构化 channel/amount 或原始中文收款文本（如「支付宝收款到账0.01元」「微信支付收款19.99元」）；
+     * - 在 station_lock 排他事务内通过 live_payable_key 精确命中唯一待付单并幂等入账。
+     */
+    public PaymentOrder handlePersonalPayCallback(String providedToken, String providedHmac, String rawBody,
+                                                  String rawChannel, String rawAmount, Integer rawCents,
+                                                  String rawText, String rawGatewayTradeNo) {
+        PersonalPayConfig cfg = this.personalPayConfig;
+        require(cfg.verifyWebhookAuth(providedToken, rawBody, providedHmac), "个人收款回调鉴权失败（Token 或 HMAC 签名无效）");
+        PersonalPayConfig.ParsedPaymentNotice parsed = PersonalPayConfig.parseNotification(rawChannel, rawAmount, rawCents, rawText);
+        String gwNo = optionalText(rawGatewayTradeNo, "外部收款流水号", 80);
+        if (gwNo.isEmpty()) gwNo = "AUTO-CB-" + nextTradeNo("").substring(0, Math.min(14, nextTradeNo("").length()));
+        final String finalGwNo = gwNo;
+
+        return transaction(true, c -> {
+            LocalDateTime ts = now();
+            expireStalePersonalOrdersInTx(c, ts);
+            PaymentOrder matched;
+            if (!parsed.channel().isEmpty()) {
+                String key = parsed.channel() + ":" + parsed.cents();
+                matched = first(c, "SELECT * FROM payment_orders WHERE live_payable_key=? AND status='PENDING'",
+                        StationService::readPaymentOrder, key);
+                require(matched != null, "未找到 " + Models.channelLabel(parsed.channel())
+                        + " 精确应付金额为 ¥" + yuan(parsed.cents()) + " 的有效待支付单（可能已过期或金额不符）");
+            } else {
+                List<PaymentOrder> candidates = list(c, """
+                    SELECT * FROM payment_orders
+                    WHERE status='PENDING' AND live_payable_key IS NOT NULL AND payable_cents=?
+                    ORDER BY created_at DESC
+                    """, StationService::readPaymentOrder, parsed.cents());
+                require(!candidates.isEmpty(), "未找到精确应付金额为 ¥" + yuan(parsed.cents()) + " 的有效待支付单");
+                require(candidates.size() == 1, "同时存在多渠道同金额待支付单，请在回调中注明支付宝或微信");
+                matched = candidates.get(0);
+            }
+            String settleChannel = parsed.channel().isEmpty() ? matched.channel() : parsed.channel();
+            String note = matched.isAmountAdjusted()
+                    ? ("个人收款自动回调入账（实付 ¥" + yuan(matched.payableCents()) + " → 到账 ¥" + yuan(matched.amountCents()) + "）")
+                    : ("个人收款自动回调入账（精确核验 ¥" + yuan(matched.payableCents()) + "）");
+            return settlePendingPaymentInTx(c, matched, settleChannel, finalGwNo, "admin", note);
+        });
+    }
+
+    /** 管理员在后台发起个人收款自动回调联调测试（真实走完鉴权、文本解析与精确金额入账闭环）。 */
+    public PaymentOrder testPersonalPayCallback(User actor, String rawChannel, String rawAmount, String rawText) {
+        verifySessionAndRole(actor, "ADMIN");
+        PersonalPayConfig cfg = this.personalPayConfig;
+        return handlePersonalPayCallback(cfg.callbackToken(), "", "", rawChannel, rawAmount, null, rawText,
+                "SIM-CB-" + nextTradeNo(""));
+    }
+
+    /**
+     * 学生点击「我已扫码付款，加速通知核验」后，向站长 iPhone 邮箱发送带 10 分钟 HMAC-SHA256 一次性签名的
+     * 免登录一键放行卡片（30 秒单笔防刷冷却，网络发信严格在数据库锁外执行）。
+     */
+    public String notifyOwnerPaymentSubmitted(User actor, String rawOutTradeNo) {
+        String tradeNo = identifier(rawOutTradeNo, "支付单号", 64).toUpperCase(Locale.ROOT);
+        PaymentOrder po = as(actor, false, c -> {
+            PaymentOrder found = findPaymentByTradeNo(c, tradeNo);
+            require(found != null, "未找到对应的支付单");
+            if (actor.isStudent()) require(actor.id().equals(found.studentId()), "只能为本人的充值单发送核验提醒");
+            return found;
+        }, "ADMIN", "STAFF", "STUDENT");
+        if (po.isPaid()) return "该充值单已完成入账，无需重复提醒！";
+        require(po.isPending(), "该支付单状态为【" + po.statusLabel() + "】，无法发送核验提醒");
+        require(!po.isExpired(now()), "该支付单已超过支付有效期，请重新发起充值");
+
+        long nowMs = System.currentTimeMillis();
+        Long lastMs = ownerNotifyCooldowns.get(tradeNo);
+        if (lastMs != null && nowMs - lastMs < 30_000L) {
+            long waitSec = Math.max(1L, (30_000L - (nowMs - lastMs) + 999L) / 1000L);
+            throw new IllegalArgumentException("已通知站长核验，请稍候 " + waitSec + " 秒后再重试提醒");
+        }
+        ownerNotifyCooldowns.put(tradeNo, nowMs);
+        dispatchOwnerQuickApproveEmail(po, actor.name());
+        return "已向站长手机发送免登录一键放行通知，站长确认收款后约 2 秒内将自动到账！";
+    }
+
+    private void dispatchOwnerQuickApproveEmailBestEffort(PaymentOrder po, String studentName) {
+        try {
+            dispatchOwnerQuickApproveEmail(po, studentName);
+        } catch (RuntimeException ignored) {}
+    }
+
+    private void dispatchOwnerQuickApproveEmail(PaymentOrder po, String studentName) {
+        MailConfig mcfg = this.mailConfig;
+        require(mcfg.isConfigured(), "站长 QQ 邮箱提醒通道尚未配置；请等待手机快捷指令回调或由站员在「钱包收银」核验收款");
+        PersonalPayConfig pcfg = this.personalPayConfig;
+        String ownerTo = pcfg.effectiveOwnerEmail(mcfg);
+        require(!ownerTo.isEmpty(), "未配置站长通知接收邮箱");
+
+        long expEpoch = java.time.Instant.now().getEpochSecond() + 600L; // 10 分钟一次性有效
+        String approveUrl = pcfg.buildQuickApproveUrl(po.outTradeNo(), expEpoch);
+        String payYuan = yuan(po.payableCents());
+        String creditYuan = yuan(po.amountCents());
+        String subj = "【收款核验】" + studentName + " 提交 " + po.channelLabel() + " ¥" + payYuan + "（" + po.outTradeNo() + "）";
+        String plain = "学生 " + studentName + "（" + po.studentId() + "）提交了个人扫码充值：\n"
+                + "支付渠道：" + po.channelLabel() + "\n"
+                + "精确应付金额：¥" + payYuan + (po.isAmountAdjusted() ? "（到账 ¥" + creditYuan + "）" : "") + "\n"
+                + "商户单号：" + po.outTradeNo() + "\n\n"
+                + "确认手机已收到 ¥" + payYuan + " 后，点此 1 秒免登录放行入账（10 分钟内有效）：\n"
+                + approveUrl + "\n";
+        String html = "<div style=\"font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;max-width:520px;margin:0 auto;border:1px solid #111;background:#fff;color:#000;\">"
+                + "<div style=\"background:#0E2F56;color:#fff;padding:14px 18px;font-size:16px;font-weight:700;\">校园快递驿站 · 个人收款一键核验放行</div>"
+                + "<div style=\"padding:18px;line-height:1.7;font-size:14px;\">"
+                + "<p style=\"margin:0 0 10px;\">学生 <strong>" + escHtml(studentName) + "（" + escHtml(po.studentId()) + "）</strong> 刚刚报告已完成扫码转账：</p>"
+                + "<div style=\"background:#FFF7D6;border:1px solid #000;padding:12px 14px;margin:12px 0;\">"
+                + "<div style=\"font-size:12px;\">请核对手机收款金额（" + escHtml(po.channelLabel()) + "）</div>"
+                + "<div style=\"font-size:28px;font-weight:800;color:#880000;letter-spacing:0.5px;\">¥" + payYuan + "</div>"
+                + (po.isAmountAdjusted() ? "<div style=\"font-size:12px;\">金额微调防撞单 · 确认后将给学生入账 <strong>¥" + creditYuan + "</strong></div>" : "")
+                + "<div style=\"font-size:12px;margin-top:4px;\">支付单号：" + escHtml(po.outTradeNo()) + "</div>"
+                + "</div>"
+                + "<p style=\"margin:16px 0;\"><a href=\"" + escHtml(approveUrl) + "\" style=\"display:inline-block;background:#880000;color:#fff;text-decoration:none;padding:12px 22px;font-weight:700;font-size:15px;\">确认已收到 ¥" + payYuan + " · 立即自动入账 →</a></p>"
+                + "<p style=\"font-size:12px;color:#000;margin:10px 0 0;\">安全说明：本链接带 HMAC-SHA256 一次性签名，10 分钟内有效且严格幂等防重；点开核对后点击确认，学生端页面将在 2 秒内自动弹出「支付成功」。</p>"
+                + "</div></div>";
+        try {
+            mailTransport.send(mcfg, new MailTransport.MailMessage(ownerTo, subj, plain, html));
+        } catch (IOException e) {
+            throw new IllegalStateException("发送站长核验邮件失败：" + e.getMessage(), e);
+        }
+    }
+
+    /** 只读预览站长手机免登录放行单（GET 安全，不修改数据库，防邮件客户端预抓取误入账）。 */
+    public QuickApprovePreview inspectQuickApprove(String rawOutTradeNo, long expEpochSec, String sig) {
+        String tradeNo = identifier(rawOutTradeNo, "支付单号", 64).toUpperCase(Locale.ROOT);
+        require(this.personalPayConfig.verifyQuickApprove(tradeNo, expEpochSec, sig),
+                "放行链接签名无效或已超过 10 分钟有效期，请登录「钱包收银」核验");
+        return transaction(false, c -> {
+            PaymentOrder po = findPaymentByTradeNo(c, tradeNo);
+            require(po != null, "未找到对应的支付单：" + tradeNo);
+            String stuName = first(c, "SELECT name FROM users WHERE id=?", r -> r.getString(1), po.studentId());
+            long rem = po.expiresAt() == null ? 0L : Math.max(0L, Duration.between(now(), po.expiresAt()).getSeconds());
+            boolean expired = po.isPending() && po.isExpired(now());
+            return new QuickApprovePreview(po, stuName == null ? po.studentId() : stuName, rem, expired);
+        });
+    }
+
+    /** 执行站长手机免登录一键放行入账（POST 触发，严格验证 HMAC-SHA256 且幂等防重复加钱）。 */
+    public PaymentOrder executeQuickApprove(String rawOutTradeNo, long expEpochSec, String sig) {
+        String tradeNo = identifier(rawOutTradeNo, "支付单号", 64).toUpperCase(Locale.ROOT);
+        require(this.personalPayConfig.verifyQuickApprove(tradeNo, expEpochSec, sig),
+                "放行链接签名无效或已超过 10 分钟有效期");
+        return transaction(true, c -> {
+            PaymentOrder po = findPaymentByTradeNo(c, tradeNo);
+            require(po != null, "未找到对应的支付单：" + tradeNo);
+            if (po.isPaid()) return po; // 幂等：重复点击放行绝不重复入账
+            require(po.isPending(), "该支付单状态为【" + po.statusLabel() + "】，无法放行");
+            String note = po.isAmountAdjusted()
+                    ? ("站长手机一键放行入账（实收 ¥" + yuan(po.payableCents()) + " → 到账 ¥" + yuan(po.amountCents()) + "）")
+                    : ("站长手机一键放行入账（实收 ¥" + yuan(po.payableCents()) + "）");
+            return settlePendingPaymentInTx(c, po, po.channel(), "IPHONE-OK-" + tradeNo.substring(Math.max(0, tradeNo.length() - 8)),
+                    "admin", note);
+        });
+    }
+
+    private static void expireStalePersonalOrdersInTx(Connection c, LocalDateTime ts) throws SQLException {
+        update(c, """
+            UPDATE payment_orders
+            SET status='CANCELLED', live_payable_key=NULL
+            WHERE status='PENDING' AND expires_at IS NOT NULL AND expires_at <= ?
+            """, Timestamp.valueOf(ts));
+    }
+
+    private static int allocateUniquePayableCents(Connection c, String channel, int requestedCents) throws SQLException {
+        for (int delta = 0; delta <= 30; delta++) {
+            int[] candidates = delta == 0 ? new int[]{requestedCents}
+                    : new int[]{requestedCents - delta, requestedCents + delta};
+            for (int cand : candidates) {
+                if (cand < 1 || cand > 200_000) continue;
+                if (!exists(c, "SELECT 1 FROM payment_orders WHERE live_payable_key=?", channel + ":" + cand)) {
+                    return cand;
+                }
+            }
+        }
+        throw new IllegalStateException("当前该金额段并发待付订单较多，请稍候 1 分钟或更换充值金额重试");
+    }
+
+    private static String normalizePersonalQrChannel(String raw) {
+        String s = trim(raw).toUpperCase(Locale.ROOT);
+        if ("ALIPAY".equals(s) || "ALIPAY_COUNTER".equals(s)) return "ALIPAY_COUNTER";
+        if ("WECHAT".equals(s) || "WECHAT_COUNTER".equals(s)) return "WECHAT_COUNTER";
+        throw new IllegalArgumentException("个人收款码渠道仅支持 ALIPAY_COUNTER（个人支付宝）或 WECHAT_COUNTER（个人微信）");
+    }
+
+    private static String escHtml(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
     }
 
     /** 学生在线提交寄件预约单（创建 CREATED 订单，待到站开箱验视与称重核价）。 */
@@ -2984,7 +3343,7 @@ public final class StationService implements AutoCloseable {
         LocalDateTime ts = now();
         int changed = update(c, """
             UPDATE payment_orders
-            SET status='PAID', channel=?, gateway_trade_no=?, confirmed_by=?, note=?, paid_at=?
+            SET status='PAID', channel=?, gateway_trade_no=?, confirmed_by=?, note=?, paid_at=?, live_payable_key=NULL
             WHERE out_trade_no=? AND status='PENDING'
             """, finalChannel, safeClip(gatewayTradeNo, 80), actorId, safeClip(note, 180),
                 Timestamp.valueOf(ts), po.outTradeNo());
@@ -3009,7 +3368,7 @@ public final class StationService implements AutoCloseable {
                 WHERE id=? AND status='WEIGHED'
                 """, trackingNo, finalChannel, Timestamp.valueOf(ts), o.id());
             require(up == 1, "关联寄件单状态已变化");
-            update(c, "UPDATE payment_orders SET status='CANCELLED' WHERE biz_type='SHIPPING' AND biz_ref_id=? AND status='PENDING' AND out_trade_no<>?",
+            update(c, "UPDATE payment_orders SET status='CANCELLED', live_payable_key=NULL WHERE biz_type='SHIPPING' AND biz_ref_id=? AND status='PENDING' AND out_trade_no<>?",
                     o.id(), po.outTradeNo());
             notifyStudent(c, po.studentId(), "寄件单 " + o.orderNo() + " 已通过【" + Models.channelLabel(finalChannel)
                     + "】完成支付 ¥" + yuan(po.amountCents()) + "，出站运单号：" + trackingNo + "，等待快递员揽收。");
@@ -3156,13 +3515,16 @@ public final class StationService implements AutoCloseable {
     private static PaymentOrder readPaymentOrder(ResultSet r) throws SQLException {
         long refVal = r.getLong("biz_ref_id");
         Long bizRefId = r.wasNull() ? null : refVal;
+        int amountCents = r.getInt("amount_cents");
+        int payableCents = r.getInt("payable_cents");
+        if (payableCents <= 0) payableCents = amountCents;
         return new PaymentOrder(
                 r.getLong("id"), r.getString("out_trade_no"), r.getString("student_id"),
-                r.getString("biz_type"), bizRefId, r.getInt("amount_cents"),
+                r.getString("biz_type"), bizRefId, amountCents, payableCents,
                 r.getString("channel"), r.getString("status"), r.getString("qr_code"),
                 r.getString("gateway_trade_no"), r.getString("subject"), r.getString("note"),
                 r.getString("created_by"), r.getString("confirmed_by"),
-                time(r, "created_at"), time(r, "paid_at"));
+                time(r, "created_at"), time(r, "paid_at"), time(r, "expires_at"));
     }
 
     private static OutboundOrder readOutboundOrder(ResultSet r) throws SQLException {

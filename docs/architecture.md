@@ -22,7 +22,7 @@
 
 ### 2.1 不可变领域模型（`src/station/Models.java`）
 
-核心领域实体使用 24 个 Java 17 `record` 表示：基础 7 类（`User`、`Kind`、`Slot`、`Parcel`、`Notice`、`Event`、`Snapshot`）、邮箱与代取扩展 3 类（`EmailReminder`、`Delegation`、`ProofPhoto`）、扫码合单与逆向异常件扩展 5 类（`ParcelCase`、`CasePhoto`、`BundleItem`、`PickupBundle`、`BatchCheckoutResult`）、批量入库与公开代取广场信用体系扩展 5 类（`BatchReceiveRequest`、`BatchReceiveResult`、`PoolOrder`、`CreditSummary`、`CreditRecord`），以及在线寄件、校园钱包、支付网关与多通道手机短信扩展 4 类（`WalletRecord`、`PaymentOrder`、`OutboundOrder`、`SmsRecord`）。
+核心领域实体使用 25 个 Java 17 `record` 表示：基础 7 类（`User`、`Kind`、`Slot`、`Parcel`、`Notice`、`Event`、`Snapshot`）、邮箱与代取扩展 3 类（`EmailReminder`、`Delegation`、`ProofPhoto`）、扫码合单与逆向异常件扩展 5 类（`ParcelCase`、`CasePhoto`、`BundleItem`、`PickupBundle`、`BatchCheckoutResult`）、批量入库与公开代取广场信用体系扩展 5 类（`BatchReceiveRequest`、`BatchReceiveResult`、`PoolOrder`、`CreditSummary`、`CreditRecord`），以及在线寄件、校园钱包、支付网关、多通道手机短信与个人收款码资产扩展 5 类（`WalletRecord`、`PaymentOrder`、`OutboundOrder`、`SmsRecord`、`StationQrAsset`）。
 
 - `Snapshot` 在紧凑构造器中对全部集合执行 `List.copyOf()` 冻结，`ProofPhoto` 与 `CasePhoto` 对原始图片字节执行防御性拷贝，避免表现层意外修改共享数据；
 - `Parcel` 通过收件人、代取人与实取人三个学号字段关联 `User`，并新增 `disposal` 枚举列区分正常出库（`PICKED`）、拒收退回（`RETURNED`）与滞留清架（`CLEARED`）；`Delegation` 与 `ParcelCase` 分别独立承载代取交接与逆向/异常件处置生命周期；
@@ -51,17 +51,18 @@
 
 ## 3. 数据库不变量与并发控制
 
-底层在 `revision=7` 下共包含 17 张业务表（`users`、`kinds`、`slots`、`parcels`、`notices`、`events`、`email_reminders`、`delegations`、`delegation_photos`、`parcel_cases`、`parcel_case_photos`、`delegation_pool`、`credit_ledger`、`wallet_ledger`、`payment_orders`、`outbound_orders`、`sms_logs`）与 1 张单行协调锁表（`station_lock`），H2（MySQL 兼容模式，初始化与迁移自动执行 `CHECKPOINT SYNC` 落盘）与 MySQL 8.0 共用同一套建表、平滑迁移（`v1 → v2 → v3 → v4 → v5 → v6 → v7`）与查询 SQL。
+底层在 `revision=8` 下共包含 18 张业务表（`users`、`kinds`、`slots`、`parcels`、`notices`、`events`、`email_reminders`、`delegations`、`delegation_photos`、`parcel_cases`、`parcel_case_photos`、`delegation_pool`、`credit_ledger`、`wallet_ledger`、`payment_orders`、`outbound_orders`、`sms_logs`、`station_qr_assets`）与 1 张单行协调锁表（`station_lock`），H2（MySQL 兼容模式，初始化与迁移自动执行 `CHECKPOINT SYNC` 落盘）与 MySQL 8.0 共用同一套建表、平滑迁移（`v1 → v2 → v3 → v4 → v5 → v6 → v7 → v8`）与查询 SQL。
 
 ### 3.1 可空唯一列与双向 `CHECK` 约束
 
-为了在释放活跃资源的同时完整留存历史台账，系统在五处核心表复用了“可空唯一列”技法：
+为了在释放活跃资源的同时完整留存历史台账，系统在六处核心表复用了“可空唯一列”技法：
 
 - **`parcels(live_slot, live_code)`**：在库状态（`picked IS NULL`）时分别等于 `slot_id` 与当前有效 6 位取件码，由 `UNIQUE` 索引守住“一格一单、在库取件码唯一”；出库、退回或清架后置为 `NULL` 立刻释放货位与取件码空间，同时保留历史归档；
 - **`email_reminders(dedupe_key)`**：同包裹同阶段提醒发送成功（`SENT`）时写入 `<parcel_id>:<stage>` 根绝重复骚扰；发送失败（`FAILED`）置为 `NULL`，既留存失败流水又允许下轮自动补发；
 - **`delegations(live_parcel_id)`**：活跃代取阶段（`PENDING_ACCEPT / ACCEPTED / PICKED / DELIVERED / DISPUTED`）写入 `parcel_id` 确保同包裹至多存在一条进行中的代取交接单；完结、撤改、退回或自取后置为 `NULL`；
 - **`parcel_cases(live_parcel_id)`**：待处理逆向/异常件工单（`status='OPEN'`：`RETURN_REQUEST` 或 `DAMAGE_HOLD`）写入 `parcel_id` 确保单件至多存在一条活跃处置单；退回快递、解除挂起、滞留清架或撤回后置为 `NULL`；
 - **`delegation_pool(live_parcel_id)`**：公开代取广场待抢阶段（`status='OPEN'`）写入 `parcel_id` 且约束 `claimed_by IS NULL`，防止同包裹重复挂单；一旦被抢单（`CLAIMED`）、撤回（`CANCELLED`）或因自取/异常下架（`EXPIRED`）即置为 `NULL`。
+- **`payment_orders(live_payable_key)`**：个人支付宝/微信收款码充值在 5 分钟有效窗口内写入 `<channel>:<payable_cents>`，确保并发待付单的精确应付金额全局唯一（同金额并发下单自动按分微调防撞单）；一旦自动回调入账、站长一键放行、取消或超时关闭即置为 `NULL` 释放金额槽位。
 
 ### 3.2 安全代取、离线二维码合单核销、批量入库与公开代取广场
 

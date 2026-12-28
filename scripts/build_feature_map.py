@@ -106,12 +106,12 @@ PILLARS = [
                 ],
             },
             {
-                "name": "校园钱包与支付宝沙箱",
-                "tag": "v6",
+                "name": "校园钱包与自动核验收银",
+                "tag": "v6 / v8",
                 "items": [
-                    "学生余额钱包、扫码充值\n与不可篡改资金对账流水",
-                    "纯 JDK 支付宝沙箱 RSA2\n下单、查单与幂等回调入账",
-                    "未配置密钥时自动降级为\n柜台审核核验二维码",
+                    "个人支付宝/微信实码上传\n支持 ¥0.01 起精确到分防撞单",
+                    "收银台 2 秒自动轮询与倒计时\n快捷指令回调 + 邮件 1 秒放行",
+                    "纯 JDK 支付宝沙箱 RSA2 网关\n不可篡改流水与柜台人工兜底",
                 ],
             },
             {
@@ -186,7 +186,7 @@ PILLARS = [
                 "tag": "v1–v7",
                 "items": [
                     "本地 H2（CHECKPOINT SYNC）\n与远程 MySQL 8.0 双引擎",
-                    "v1→v7 无损平滑迁移\n17 张业务表、5 处可空唯一列",
+                    "v1→v8 无损平滑迁移\n18 张业务表、6 处可空唯一列",
                     "station_lock 排他行锁串行写\n与可重复读免锁并发快照",
                 ],
             },
@@ -223,7 +223,7 @@ def build_svg() -> str:
     )
     parts.append(
         f'<text x="{W - margin_x}" y="13.8" text-anchor="end" font-family="WenKai" font-weight="400" font-size="2.85" fill="#000000">'
-        f'基线 v7（Schema v7 · 17 张表 · 24 record）  |  Java 17 零框架双端（Swing + Web）  |  261 项断言全绿</text>'
+        f'基线 v8（Schema v8 · 18 张表 · 25 record）  |  Java 17 零框架双端（Swing + Web）  |  271 项断言全绿</text>'
     )
     parts.append(f'<line x1="{margin_x}" y1="16.8" x2="{W - margin_x}" y2="16.8" stroke="#000000" stroke-width="0.32"/>')
 

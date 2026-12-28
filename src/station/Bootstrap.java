@@ -18,7 +18,7 @@ import static station.Sql.*;
  */
 final class Bootstrap {
     private Bootstrap() {}
-    private static final int CURRENT_REVISION = 7;
+    private static final int CURRENT_REVISION = 8;
 
     private static final String EMAIL_REMINDERS_DDL = """
         CREATE TABLE IF NOT EXISTS email_reminders(
@@ -201,6 +201,7 @@ final class Bootstrap {
             biz_type VARCHAR(24) NOT NULL,
             biz_ref_id BIGINT,
             amount_cents INT NOT NULL,
+            payable_cents INT NOT NULL DEFAULT 0,
             channel VARCHAR(24) NOT NULL,
             status VARCHAR(24) NOT NULL,
             qr_code VARCHAR(255) NOT NULL DEFAULT '',
@@ -211,6 +212,8 @@ final class Bootstrap {
             confirmed_by VARCHAR(32),
             created_at DATETIME NOT NULL,
             paid_at DATETIME,
+            expires_at DATETIME,
+            live_payable_key VARCHAR(40) UNIQUE,
             FOREIGN KEY(student_id) REFERENCES users(id),
             FOREIGN KEY(created_by) REFERENCES users(id),
             FOREIGN KEY(confirmed_by) REFERENCES users(id),
@@ -276,6 +279,19 @@ final class Bootstrap {
             CHECK(scene IN ('ARRIVAL','OVERDUE','MANUAL','DELEGATION','OUTBOUND','TEST')),
             CHECK(channel IN ('SIMULATED','ALIYUN','HTTP_WEBHOOK')),
             CHECK(status IN ('SENT','SIMULATED','FAILED','SKIPPED')))
+        """;
+
+    private static final String STATION_QR_ASSETS_DDL = """
+        CREATE TABLE IF NOT EXISTS station_qr_assets(
+            channel VARCHAR(24) PRIMARY KEY,
+            mime VARCHAR(32) NOT NULL,
+            size_bytes INT NOT NULL,
+            sha256 VARCHAR(64) NOT NULL,
+            data BLOB NOT NULL,
+            updated_by VARCHAR(32) NOT NULL,
+            updated_at DATETIME NOT NULL,
+            CHECK(channel IN ('ALIPAY_COUNTER','WECHAT_COUNTER')),
+            CHECK(size_bytes > 0 AND size_bytes <= 1048576))
         """;
 
     private static final String[] SCHEMA = {
@@ -345,7 +361,8 @@ final class Bootstrap {
         WALLET_LEDGER_DDL,
         PAYMENT_ORDERS_DDL,
         OUTBOUND_ORDERS_DDL,
-        SMS_LOGS_DDL
+        SMS_LOGS_DDL,
+        STATION_QR_ASSETS_DDL
     };
 
     static void initialize(Db db, boolean demo) throws SQLException {
@@ -364,6 +381,7 @@ final class Bootstrap {
                     migrateV4ToV5(c, st);
                     migrateV5ToV6(c, st, scope);
                     migrateV6ToV7(c, st);
+                    migrateV7ToV8(c, st, scope);
                     checkpointIfH2(isH2, st);
                     return;
                 }
@@ -373,6 +391,7 @@ final class Bootstrap {
                     migrateV4ToV5(c, st);
                     migrateV5ToV6(c, st, scope);
                     migrateV6ToV7(c, st);
+                    migrateV7ToV8(c, st, scope);
                     checkpointIfH2(isH2, st);
                     return;
                 }
@@ -381,6 +400,7 @@ final class Bootstrap {
                     migrateV4ToV5(c, st);
                     migrateV5ToV6(c, st, scope);
                     migrateV6ToV7(c, st);
+                    migrateV7ToV8(c, st, scope);
                     checkpointIfH2(isH2, st);
                     return;
                 }
@@ -388,17 +408,25 @@ final class Bootstrap {
                     migrateV4ToV5(c, st);
                     migrateV5ToV6(c, st, scope);
                     migrateV6ToV7(c, st);
+                    migrateV7ToV8(c, st, scope);
                     checkpointIfH2(isH2, st);
                     return;
                 }
                 if (version != null && version == 5) {
                     migrateV5ToV6(c, st, scope);
                     migrateV6ToV7(c, st);
+                    migrateV7ToV8(c, st, scope);
                     checkpointIfH2(isH2, st);
                     return;
                 }
                 if (version != null && version == 6) {
                     migrateV6ToV7(c, st);
+                    migrateV7ToV8(c, st, scope);
+                    checkpointIfH2(isH2, st);
+                    return;
+                }
+                if (version != null && version == 7) {
+                    migrateV7ToV8(c, st, scope);
                     checkpointIfH2(isH2, st);
                     return;
                 }
@@ -554,6 +582,31 @@ final class Bootstrap {
         st.execute(SMS_LOGS_DDL);
         c.setAutoCommit(false);
         try {
+            update(c, "UPDATE station_lock SET revision=7 WHERE id=1");
+            c.commit();
+        } catch (SQLException | RuntimeException e) {
+            c.rollback();
+            throw e;
+        } finally {
+            c.setAutoCommit(true);
+        }
+    }
+
+    /** 兼容已有 revision=7 教学/云端库：无损补齐个人收款码资产表 station_qr_assets 与精确金额唯一微调列。 */
+    private static void migrateV7ToV8(Connection c, Statement st, String scope) throws SQLException {
+        if (columnMissing(c, scope, "payment_orders", "payable_cents")) {
+            st.execute("ALTER TABLE payment_orders ADD COLUMN payable_cents INT NOT NULL DEFAULT 0");
+        }
+        if (columnMissing(c, scope, "payment_orders", "expires_at")) {
+            st.execute("ALTER TABLE payment_orders ADD COLUMN expires_at DATETIME");
+        }
+        if (columnMissing(c, scope, "payment_orders", "live_payable_key")) {
+            st.execute("ALTER TABLE payment_orders ADD COLUMN live_payable_key VARCHAR(40) UNIQUE");
+        }
+        st.execute(STATION_QR_ASSETS_DDL);
+        c.setAutoCommit(false);
+        try {
+            update(c, "UPDATE payment_orders SET payable_cents=amount_cents WHERE payable_cents=0");
             update(c, "UPDATE station_lock SET revision=? WHERE id=1", CURRENT_REVISION);
             c.commit();
         } catch (SQLException | RuntimeException e) {

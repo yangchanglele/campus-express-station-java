@@ -2968,18 +2968,18 @@ final class StationDialogs {
         f.label("当前可用余额", yuan(frame.walletCentsOf(frame.actor.id())));
         JTextField amount = field("20.00", "输入充值金额（¥1.00 至 ¥2000.00）");
         JPanel presets = panel(new FlowLayout(FlowLayout.LEADING, 6, 0));
-        for (String v : new String[]{"10.00", "20.00", "50.00", "100.00"}) {
+        for (String v : new String[]{"0.01", "0.10", "5.00", "10.00", "20.00", "50.00"}) {
             presets.add(linkButton("¥" + v, true, () -> amount.setText(v)));
         }
         JComboBox<Choice> chBox = new JComboBox<>();
         chBox.setFont(font(13.5f, true));
         chBox.setForeground(INK);
         chBox.setBackground(WHITE);
+        chBox.addItem(new Choice("ALIPAY_COUNTER", "个人支付宝收款码（精确金额防撞单 · 自动核验秒到账）"));
+        chBox.addItem(new Choice("WECHAT_COUNTER", "个人微信收款码（精确金额防撞单 · 自动核验秒到账）"));
         chBox.addItem(new Choice("ALIPAY_SANDBOX", frame.service.getAlipayConfig().isConfigured()
                 ? "支付宝官方沙箱扫码（真实 precreate + 查单/回调）"
-                : "支付宝沙箱/扫码充值单（未配密钥自动降级柜台审核）"));
-        chBox.addItem(new Choice("WECHAT_COUNTER", "柜台微信扫码充值（站员核验入账）"));
-        chBox.addItem(new Choice("ALIPAY_COUNTER", "柜台支付宝扫码充值（站员核验入账）"));
+                : "支付宝官方沙箱（未配密钥自动降级柜台审核）"));
         chBox.addItem(new Choice("CAMPUS_CARD", "校园一卡通柜台充值"));
         chBox.addItem(new Choice("CASH", "柜台现金充值"));
         JTextField note = field("", "充值备注（选填，最多 160 字）");
@@ -2992,10 +2992,10 @@ final class StationDialogs {
             String s = amount.getText().strip();
             if (!s.matches("[0-9]{1,4}(\\.[0-9]{1,2})?")) return "请输入有效的充值金额（最多两位小数）";
             int cents = new BigDecimal(s).movePointRight(2).intValueExact();
-            return (cents < 100 || cents > 200_000) ? "单次充值金额须在 ¥1.00 至 ¥2000.00 之间" : null;
+            return (cents < 1 || cents > 200_000) ? "单次充值金额须在 ¥0.01 至 ¥2000.00 之间" : null;
         });
-        f.tip("若管理员已配置支付宝官方沙箱密钥，提交后将实时请求 openapi-sandbox.dl.alipaydev.com 签发真实扫码二维码；未配置时自动生成站内凭证码供站员柜台核验入账。");
-        if (!f.confirm("校园余额在线充值", "生成付款码")) return;
+        f.tip("选择个人支付宝/微信收款码后，系统将在 5 分钟窗口内自动分配全站唯一的精确应付金额（最低支持 ¥0.01 体验测试），手机付款后自动核验入账。");
+        if (!f.confirm("校园余额在线充值", "打开扫码收银台")) return;
         int cents = new BigDecimal(amount.getText().strip()).movePointRight(2).intValueExact();
         String ch = ((Choice) chBox.getSelectedItem()).key();
         String nt = note.getText().strip();
@@ -3010,13 +3010,34 @@ final class StationDialogs {
         });
     }
 
-    /** 展示支付单离线二维码与支付宝沙箱主动查单入口。 */
+    /** 展示支付单实拍个人收款码 / 离线二维码与 2 秒自动核验入口。 */
     void showPaymentQr(PaymentOrder po) {
-        Form f = new Form(490);
+        Form f = new Form(510);
         f.label("商户支付单号", po.outTradeNo());
         f.label("业务类型 / 渠道", po.bizTypeLabel() + " · " + po.channelLabel());
-        f.number("待付金额", yuan(po.amountCents()));
-        if (!po.qrCode().isEmpty()) {
+        f.number(po.isAmountAdjusted() ? "精确应付金额（到账 " + yuan(po.amountCents()) + "）" : "精确应付金额", yuan(po.payableCents()));
+        StationQrAsset personalQr = po.isPersonalQr() ? frame.service.loadPersonalQrAsset(po.channel()) : null;
+        if (personalQr != null && personalQr.data().length > 0) {
+            try {
+                BufferedImage qrImg = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(personalQr.dataCopy()));
+                if (qrImg != null) {
+                    JPanel qrCard = new JPanel(new BorderLayout(12, 0));
+                    qrCard.setBackground(WHITE);
+                    qrCard.setBorder(BorderFactory.createCompoundBorder(
+                            BorderFactory.createLineBorder(Color.BLACK, 1), gap(10, 12, 10, 12)));
+                    qrCard.add(new JLabel(new ImageIcon(fitImage(qrImg, 176, 176))), BorderLayout.WEST);
+                    JPanel info = new JPanel();
+                    info.setOpaque(false);
+                    info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
+                    info.add(text("站长真实" + po.channelLabel() + "码 · 自动核验", 13f, true, INK));
+                    info.add(Box.createVerticalStrut(6));
+                    info.add(value("请用手机扫描左侧真实收款码，严格输入应付金额 " + yuan(po.payableCents())
+                            + " 完成付款；付款后可点击下方「我已付款 · 通知站长核验」，站长确认或快捷指令回调后自动到账。", 260));
+                    qrCard.add(info, BorderLayout.CENTER);
+                    f.line(qrCard, 6, 6);
+                }
+            } catch (Exception ignored) {}
+        } else if (!po.qrCode().isEmpty()) {
             JPanel qrCard = new JPanel(new BorderLayout(12, 0));
             qrCard.setBackground(WHITE);
             qrCard.setBorder(BorderFactory.createCompoundBorder(
@@ -3028,16 +3049,20 @@ final class StationDialogs {
             info.setOpaque(false);
             info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
             boolean isLiveAlipay = po.qrCode().startsWith("http");
-            info.add(text(isLiveAlipay ? "支付宝官方沙箱当面付二维码" : "驿站柜台核验付款凭证二维码", 13f, true, INK));
+            info.add(text(isLiveAlipay ? "支付宝官方沙箱当面付二维码" : "驿站收银核验付款凭证二维码", 13f, true, INK));
             info.add(Box.createVerticalStrut(6));
             info.add(value(isLiveAlipay
                     ? "请使用「支付宝沙箱版」App 扫码付款；付款完成后点击下方「我已支付·主动查单」或等待异步回调自动入账。"
-                    : "当前为柜台核验模式：请向值班站员出示单号 " + po.outTradeNo() + " 并完成线下付款，站员在「钱包收银」点击核验收款即刻入账。", 250));
+                    : "请管理员先在「个人收款码」上传支付宝/微信实码，或出示单号 " + po.outTradeNo() + " 由柜台核验收款即刻入账。", 250));
             qrCard.add(info, BorderLayout.CENTER);
             f.line(qrCard, 6, 6);
         }
         if (!po.note().isEmpty()) f.tip(po.note());
         JPanel btns = panel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+        if (po.isPending() && po.isPersonalQr()) {
+            btns.add(button("我已付款 · 通知站长核验", null, true, () ->
+                    frame.write(() -> frame.service.notifyOwnerPaymentSubmitted(frame.actor, po.outTradeNo()))));
+        }
         if (po.isPending() && "ALIPAY_SANDBOX".equals(po.channel())) {
             btns.add(button("我已支付 · 主动查单", null, true, () -> pollPayment(po)));
         }
@@ -3047,7 +3072,65 @@ final class StationDialogs {
             frame.info("已复制支付单号：" + po.outTradeNo());
         }));
         f.line(btns, 4, 2);
-        f.showInfo("扫码支付与核验凭证");
+        f.showInfo("在线扫码收银台");
+    }
+
+    /** 管理员专属：个人收款码（支付宝/微信实码上传）与自动核验回调参数配置。 */
+    void personalPayConfig() {
+        PersonalPayConfig cur = frame.service.getPersonalPayConfig();
+        Map<String, StationQrAsset> qrs = frame.service.listPersonalQrMeta();
+        Form f = new Form(560);
+        f.label("收款码上传状态", (qrs.containsKey("ALIPAY_COUNTER") ? "个人支付宝实码已上传" : "个人支付宝待上传")
+                + "  ·  " + (qrs.containsKey("WECHAT_COUNTER") ? "个人微信实码已上传" : "个人微信待上传"));
+        f.label("自动回调 Webhook", cur.callbackEndpointUrl());
+        f.label("回调密钥（摘要）", cur.maskedToken());
+        JPanel qrBtns = panel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+        qrBtns.add(button("上传个人支付宝收款码", null, true, () -> uploadPersonalQrFile("ALIPAY_COUNTER", "个人支付宝收款码")));
+        qrBtns.add(button("上传个人微信收款码", null, false, () -> uploadPersonalQrFile("WECHAT_COUNTER", "个人微信收款码")));
+        qrBtns.add(button("复制回调密钥", null, false, () -> {
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
+                    new java.awt.datatransfer.StringSelection(frame.service.getPersonalPayConfig().callbackToken()), null);
+            frame.info("已复制个人收款自动回调密钥（X-Callback-Token）");
+        }));
+        f.line(qrBtns, 4, 6);
+        JTextField ownerEmail = field(cur.effectiveOwnerEmail(frame.service.getMailConfig()), "站长接收一键放行邮件的 QQ 邮箱");
+        JTextField baseUrl = field(cur.publicBaseUrl(), PersonalPayConfig.DEFAULT_PUBLIC_BASE_URL);
+        JTextField expMin = field(Integer.toString(cur.expireMinutes()), "防撞单有效窗口分钟数（2–30）");
+        JCheckBox autoEmail = new JCheckBox("学生下单时自动向站长手机发送一键放行邮件", cur.autoEmailOnOrder());
+        JCheckBox persist = new JCheckBox("保存到本机私有配置（~/.campus-express-personal-pay.properties）", false);
+        f.addRow("站长通知邮箱", ownerEmail);
+        f.addRow("公网回调基址", baseUrl);
+        f.addRow("防撞单窗口(分)", expMin);
+        f.addRow("自动发核验邮件", autoEmail);
+        f.addRow("本地持久化", persist);
+        f.tip("支持 iPhone 快捷指令自动化向 Webhook POST {\"text\":\"支付宝收款到账0.01元\"}（Header 带 X-Callback-Token），或直接点收到的 QQ 邮箱一次性签名卡片 1 秒放行入账。");
+        if (!f.confirm("个人收款码与自动核验配置", "保存参数")) return;
+        int minutes = 5;
+        try { minutes = Integer.parseInt(expMin.getText().strip()); } catch (NumberFormatException ignored) {}
+        PersonalPayConfig next = new PersonalPayConfig("", ownerEmail.getText().strip(),
+                baseUrl.getText().strip(), minutes, autoEmail.isSelected());
+        boolean saveLocal = persist.isSelected();
+        frame.write(() -> {
+            frame.service.updatePersonalPayConfig(frame.actor, next, saveLocal);
+            return "个人收款码自动核验参数已更新生效。";
+        });
+    }
+
+    private void uploadPersonalQrFile(String channel, String title) {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("选择" + title + "图片（PNG / JPG / WebP，≤ 1 MB）");
+        if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+        java.io.File selected = chooser.getSelectedFile();
+        if (selected == null) return;
+        frame.write(() -> {
+            try {
+                byte[] bytes = java.nio.file.Files.readAllBytes(selected.toPath());
+                StationQrAsset saved = frame.service.uploadPersonalQrAsset(frame.actor, channel, bytes);
+                return saved.channelLabel() + "个人收款码已上传生效（" + (saved.sizeBytes() / 1024) + " KB）。";
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException("读取收款码图片失败：" + e.getMessage(), e);
+            }
+        });
     }
 
     /** 站员/管理员柜台直接为学生充值校园余额。 */

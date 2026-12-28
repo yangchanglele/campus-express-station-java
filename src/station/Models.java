@@ -439,15 +439,17 @@ final class Models {
         public String channelLabel() { return Models.channelLabel(channel); }
     }
 
-    /** 统一收款与充值支付单（支持支付宝官方沙箱当面付预下单/查单/RSA2 回调与柜台审核降级）。 */
+    /** 统一收款与充值支付单（支持个人收款码唯一金额微调自动核验、支付宝官方沙箱与柜台审核）。 */
     public record PaymentOrder(long id, String outTradeNo, String studentId, String bizType, Long bizRefId,
-                               int amountCents, String channel, String status, String qrCode,
+                               int amountCents, int payableCents, String channel, String status, String qrCode,
                                String gatewayTradeNo, String subject, String note, String createdBy,
-                               String confirmedBy, LocalDateTime createdAt, LocalDateTime paidAt) {
+                               String confirmedBy, LocalDateTime createdAt, LocalDateTime paidAt,
+                               LocalDateTime expiresAt) {
         public PaymentOrder {
             outTradeNo = outTradeNo == null ? "" : outTradeNo;
             studentId = studentId == null ? "" : studentId;
             bizType = bizType == null ? "" : bizType;
+            payableCents = payableCents > 0 ? payableCents : amountCents;
             channel = channel == null ? "" : channel;
             status = status == null ? "" : status;
             qrCode = qrCode == null ? "" : qrCode;
@@ -460,6 +462,9 @@ final class Models {
 
         public boolean isPending() { return "PENDING".equals(status); }
         public boolean isPaid() { return "PAID".equals(status); }
+        public boolean isPersonalQr() { return "ALIPAY_COUNTER".equals(channel) || "WECHAT_COUNTER".equals(channel); }
+        public boolean isAmountAdjusted() { return payableCents > 0 && payableCents != amountCents; }
+        public boolean isExpired(LocalDateTime at) { return expiresAt != null && at != null && !at.isBefore(expiresAt); }
 
         public String bizTypeLabel() {
             return switch (bizType) {
@@ -480,6 +485,21 @@ final class Models {
             };
         }
 
+        public String channelLabel() { return Models.channelLabel(channel); }
+    }
+
+    /** 站长上传的个人收款码二进制图片资产（支付宝 / 微信收款码，魔数防伪 + SHA-256 校验）。 */
+    public record StationQrAsset(String channel, String mime, int sizeBytes, String sha256,
+                                 byte[] data, String updatedBy, LocalDateTime updatedAt) {
+        public StationQrAsset {
+            channel = channel == null ? "" : channel;
+            mime = mime == null ? "image/png" : mime;
+            sha256 = sha256 == null ? "" : sha256;
+            data = data == null ? new byte[0] : data.clone();
+            updatedBy = updatedBy == null ? "" : updatedBy;
+        }
+
+        public byte[] dataCopy() { return data.clone(); }
         public String channelLabel() { return Models.channelLabel(channel); }
     }
 
@@ -537,8 +557,8 @@ final class Models {
         return switch (channel) {
             case "WALLET" -> "校园余额";
             case "ALIPAY_SANDBOX" -> "支付宝沙箱扫码";
-            case "WECHAT_COUNTER" -> "柜台微信扫码";
-            case "ALIPAY_COUNTER" -> "柜台支付宝扫码";
+            case "WECHAT_COUNTER" -> "微信扫码收款";
+            case "ALIPAY_COUNTER" -> "支付宝扫码收款";
             case "CAMPUS_CARD" -> "校园一卡通";
             case "CASH" -> "现金";
             case "WAIVED" -> "管理员免单";

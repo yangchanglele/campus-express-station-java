@@ -1299,7 +1299,10 @@ public final class StationFrame extends JFrame {
         } else {
             t.addAction("柜台余额充值", "plus", true, false, () -> dialogs.counterTopUp(null));
             t.addAction("余额流水总账", null, false, false, () -> dialogs.walletLedger(null));
-            if (admin()) t.addAction("支付宝沙箱配置", "edit", false, false, dialogs::alipayConfig);
+            if (admin()) {
+                t.addAction("个人收款码", "edit", false, false, dialogs::personalPayConfig);
+                t.addAction("支付宝沙箱", "edit", false, false, dialogs::alipayConfig);
+            }
             t.addAction("导出 CSV", "export", false, false, () -> exportCsv(t, "钱包收银对账单"));
         }
         table = t;

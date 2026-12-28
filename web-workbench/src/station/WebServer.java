@@ -1094,6 +1094,190 @@ public final class WebServer {
                     sendPlain(ex, 400, "failure");
                 }
             }
+            case "/api/pay/status" -> {
+                if (!"GET".equals(method)) { sendJson(ex, 405, errorJson("仅支持 GET")); return; }
+                Session s = requireSession(ex);
+                Map<String, String> qm = parseFormUrlEncoded(ex.getRequestURI().getRawQuery());
+                String outTradeNo = str(qm.get("outTradeNo"));
+                StationService svc = this.service;
+                StationService.PaymentStatusView st = svc.getPaymentStatus(s.user, outTradeNo);
+                StringBuilder sb = new StringBuilder(1024);
+                sb.append("{\"ok\":true,\"status\":").append(q(st.payment().status()))
+                  .append(",\"paid\":").append(st.payment().isPaid())
+                  .append(",\"expired\":").append(st.expired())
+                  .append(",\"remainingSeconds\":").append(st.remainingSeconds())
+                  .append(",\"walletCents\":").append(st.walletCents())
+                  .append(",\"payment\":");
+                appendPaymentOrder(sb, st.payment(), false);
+                sb.append('}');
+                sendJson(ex, 200, sb.toString());
+            }
+            case "/api/pay/personal/qr" -> {
+                if (!"GET".equals(method)) { sendPlain(ex, 405, "Method Not Allowed"); return; }
+                Map<String, String> qm = parseFormUrlEncoded(ex.getRequestURI().getRawQuery());
+                String qTok = str(qm.get("token"));
+                if (!qTok.isEmpty()) {
+                    Session qs = sessions.get(qTok);
+                    if (qs == null || System.currentTimeMillis() - qs.lastSeen > SESSION_TTL_MS) {
+                        sendPlain(ex, 401, "Unauthorized");
+                        return;
+                    }
+                    qs.lastSeen = System.currentTimeMillis();
+                } else {
+                    requireSession(ex);
+                }
+                String ch = str(qm.get("channel"));
+                StationQrAsset asset = this.service.loadPersonalQrAsset(ch);
+                if (asset == null || asset.data().length == 0) {
+                    sendJson(ex, 404, errorJson("管理员尚未上传该渠道的个人收款码"));
+                    return;
+                }
+                byte[] img = asset.dataCopy();
+                ex.getResponseHeaders().set("Content-Type", asset.mime());
+                ex.getResponseHeaders().set("Cache-Control", "no-cache, no-store");
+                ex.getResponseHeaders().set("ETag", "\"" + asset.sha256().substring(0, Math.min(16, asset.sha256().length())) + "\"");
+                ex.sendResponseHeaders(200, img.length);
+                try (OutputStream out = ex.getResponseBody()) {
+                    out.write(img);
+                }
+            }
+            case "/api/pay/personal/config" -> {
+                Session s = requireSession(ex);
+                StationService svc = this.service;
+                if ("GET".equals(method)) {
+                    if (!s.user.isAdmin()) throw new IllegalArgumentException("仅管理员有权查看个人收款码与自动回调配置");
+                    StringBuilder sb = new StringBuilder(1024);
+                    appendPersonalPayStatus(sb, svc, true);
+                    sendJson(ex, 200, sb.toString());
+                    return;
+                }
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 GET 或 POST")); return; }
+                Map<String, Object> body = readJsonObject(ex, 2 * 1024 * 1024);
+                String action = str(body.get("action")).strip().toLowerCase(Locale.ROOT);
+                String msg;
+                if ("upload_qr".equals(action)) {
+                    String ch = str(body.get("channel"));
+                    byte[] imgBytes = decodeBase64Photo(str(body.get("qrBase64")));
+                    StationQrAsset saved = svc.uploadPersonalQrAsset(s.user, ch, imgBytes);
+                    msg = saved.channelLabel() + "个人收款码已上传生效（" + (saved.sizeBytes() / 1024) + " KB）。";
+                } else if ("delete_qr".equals(action)) {
+                    String ch = str(body.get("channel"));
+                    svc.deletePersonalQrAsset(s.user, ch);
+                    msg = "已清除该渠道个人收款码。";
+                } else if ("rotate_token".equals(action)) {
+                    boolean persist = boolVal(body.get("persistLocal"), false);
+                    PersonalPayConfig next = svc.rotatePersonalPayToken(s.user, persist);
+                    msg = "回调密钥已轮换（新摘要 " + next.maskedToken() + "），请同步更新手机快捷指令。";
+                } else {
+                    PersonalPayConfig cur = svc.getPersonalPayConfig();
+                    String tok = str(body.get("callbackToken")).strip();
+                    String email = body.containsKey("ownerEmail") ? str(body.get("ownerEmail")).strip() : cur.ownerEmail();
+                    String baseUrl = body.containsKey("publicBaseUrl") ? str(body.get("publicBaseUrl")).strip() : cur.publicBaseUrl();
+                    int expMin = body.containsKey("expireMinutes") ? intVal(body.get("expireMinutes"), "订单有效期") : cur.expireMinutes();
+                    boolean autoEmail = boolVal(body.get("autoEmailOnOrder"), cur.autoEmailOnOrder());
+                    boolean persist = boolVal(body.get("persistLocal"), false);
+                    svc.updatePersonalPayConfig(s.user, new PersonalPayConfig(tok, email, baseUrl, expMin, autoEmail), persist);
+                    msg = "个人收款码自动核验配置已保存生效。";
+                }
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, msg, s.user, snap, svc);
+            }
+            case "/api/pay/personal/callback" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                String rawBody = readRawBody(ex, MAX_BODY_BYTES);
+                String headerTok = ex.getRequestHeaders().getFirst("X-Callback-Token");
+                if (headerTok == null || headerTok.isBlank()) {
+                    String auth = ex.getRequestHeaders().getFirst("Authorization");
+                    if (auth != null && auth.regionMatches(true, 0, "Bearer ", 0, 7)) {
+                        headerTok = auth.substring(7).strip();
+                    }
+                }
+                String headerSig = ex.getRequestHeaders().getFirst("X-Signature");
+                Map<String, Object> body;
+                String ct = Objects.toString(ex.getRequestHeaders().getFirst("Content-Type"), "").toLowerCase(Locale.ROOT);
+                if (ct.contains("application/x-www-form-urlencoded")) {
+                    body = new LinkedHashMap<>(parseFormUrlEncoded(rawBody));
+                } else if (rawBody.strip().startsWith("{")) {
+                    Object parsed = new MiniJsonParser(rawBody.strip()).parseValue();
+                    if (!(parsed instanceof Map<?, ?> m)) throw new IllegalArgumentException("回调 JSON 必须是对象");
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> casted = (Map<String, Object>) m;
+                    body = casted;
+                } else {
+                    body = new LinkedHashMap<>();
+                    body.put("text", rawBody);
+                }
+                String tok = (headerTok != null && !headerTok.isBlank()) ? headerTok : str(body.get("token"));
+                String ch = str(body.get("channel"));
+                String amt = str(body.get("amount"));
+                Integer centsObj = body.get("amountCents") == null ? null : intVal(body.get("amountCents"), "金额(分)");
+                String text = str(body.get("text"));
+                if (text.isEmpty()) text = str(body.get("msg"));
+                if (text.isEmpty()) text = str(body.get("content"));
+                String gwNo = str(body.get("tradeNo"));
+                PaymentOrder settled = this.service.handlePersonalPayCallback(tok, headerSig, rawBody, ch, amt, centsObj, text, gwNo);
+                StringBuilder sb = new StringBuilder(512);
+                sb.append("{\"ok\":true,\"settled\":true,\"outTradeNo\":").append(q(settled.outTradeNo()))
+                  .append(",\"amountCents\":").append(settled.amountCents())
+                  .append(",\"payableCents\":").append(settled.payableCents())
+                  .append(",\"channel\":").append(q(settled.channel()))
+                  .append(",\"message\":").append(q("收款自动核验成功！订单 " + settled.outTradeNo() + "（¥" + yuanPlain(settled.amountCents()) + "）已入账"))
+                  .append('}');
+                sendJson(ex, 200, sb.toString());
+            }
+            case "/api/pay/personal/test-callback" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                String ch = str(body.get("channel"));
+                String amt = str(body.get("amount"));
+                String text = str(body.get("text"));
+                StationService svc = this.service;
+                PaymentOrder settled = svc.testPersonalPayCallback(s.user, ch, amt, text);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "自动回调模拟成功！已精确匹配并入账订单 " + settled.outTradeNo()
+                        + "（实付 ¥" + yuanPlain(settled.payableCents()) + " → 到账 ¥" + yuanPlain(settled.amountCents()) + "）。",
+                        s.user, snap, svc);
+            }
+            case "/api/pay/personal/notify-owner" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                String outTradeNo = str(body.get("outTradeNo"));
+                StationService svc = this.service;
+                String msg = svc.notifyOwnerPaymentSubmitted(s.user, outTradeNo);
+                sendJson(ex, 200, "{\"ok\":true,\"message\":" + q(msg) + "}");
+            }
+            case "/api/pay/personal/quick-approve" -> {
+                if ("GET".equals(method)) {
+                    Map<String, String> qm = parseFormUrlEncoded(ex.getRequestURI().getRawQuery());
+                    String payNo = str(qm.get("payNo"));
+                    long exp = parseLongSafe(qm.get("exp"));
+                    String sig = str(qm.get("sig"));
+                    try {
+                        StationService.QuickApprovePreview pv = this.service.inspectQuickApprove(payNo, exp, sig);
+                        sendHtml(ex, 200, renderQuickApproveHtml(pv, exp, sig, false, null));
+                    } catch (RuntimeException err) {
+                        sendHtml(ex, 400, renderQuickApproveErrorHtml(err.getMessage()));
+                    }
+                } else if ("POST".equals(method)) {
+                    String rawBody = readRawBody(ex, MAX_BODY_BYTES);
+                    Map<String, String> fm = parseFormUrlEncoded(rawBody);
+                    String payNo = str(fm.get("payNo"));
+                    long exp = parseLongSafe(fm.get("exp"));
+                    String sig = str(fm.get("sig"));
+                    try {
+                        PaymentOrder done = this.service.executeQuickApprove(payNo, exp, sig);
+                        StationService.QuickApprovePreview pv = new StationService.QuickApprovePreview(done, done.studentId(), 0L, false);
+                        sendHtml(ex, 200, renderQuickApproveHtml(pv, exp, sig, true,
+                                "已确认收到 ¥" + yuanPlain(done.payableCents()) + " 并自动入账学生钱包 ¥" + yuanPlain(done.amountCents()) + "！学生端页面 2 秒内自动显示支付成功。"));
+                    } catch (RuntimeException err) {
+                        sendHtml(ex, 400, renderQuickApproveErrorHtml(err.getMessage()));
+                    }
+                } else {
+                    sendPlain(ex, 405, "Method Not Allowed");
+                }
+            }
             case "/api/parcels/relocate" -> {
                 if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
                 Session s = requireSession(ex);
@@ -1894,6 +2078,8 @@ public final class WebServer {
         } else {
             appendAlipayStatus(sb, svc);
         }
+        sb.append(",\"personalPayStatus\":");
+        appendPersonalPayStatus(sb, svc, actor.isAdmin());
         sb.append(",\"shippingRule\":").append(q(svc.describeShippingFee()));
         sb.append(",\"mailStatus\":");
         if (isStudent) {
@@ -2024,12 +2210,40 @@ public final class WebServer {
           .append(",\"summary\":").append(q(ac.maskedSummary())).append('}');
     }
 
+    private static void appendPersonalPayStatus(StringBuilder sb, StationService svc, boolean includeAdminSecrets) {
+        PersonalPayConfig cfg = svc.getPersonalPayConfig();
+        Map<String, StationQrAsset> qrs = svc.listPersonalQrMeta();
+        StationQrAsset ali = qrs.get("ALIPAY_COUNTER");
+        StationQrAsset wx = qrs.get("WECHAT_COUNTER");
+        sb.append("{\"hasAlipayQr\":").append(ali != null)
+          .append(",\"hasWechatQr\":").append(wx != null)
+          .append(",\"alipayUpdatedAt\":").append(ali == null || ali.updatedAt() == null ? "null" : q(FULL.format(ali.updatedAt())))
+          .append(",\"wechatUpdatedAt\":").append(wx == null || wx.updatedAt() == null ? "null" : q(FULL.format(wx.updatedAt())))
+          .append(",\"alipaySha\":").append(q(ali == null ? "" : ali.sha256()))
+          .append(",\"wechatSha\":").append(q(wx == null ? "" : wx.sha256()))
+          .append(",\"expireMinutes\":").append(cfg.expireMinutes())
+          .append(",\"mailReady\":").append(svc.getMailConfig().isConfigured());
+        if (includeAdminSecrets) {
+            sb.append(",\"callbackUrl\":").append(q(cfg.callbackEndpointUrl()))
+              .append(",\"callbackToken\":").append(q(cfg.callbackToken()))
+              .append(",\"maskedToken\":").append(q(cfg.maskedToken()))
+              .append(",\"ownerEmail\":").append(q(cfg.effectiveOwnerEmail(svc.getMailConfig())))
+              .append(",\"publicBaseUrl\":").append(q(cfg.publicBaseUrl()))
+              .append(",\"autoEmailOnOrder\":").append(cfg.autoEmailOnOrder());
+        }
+        sb.append('}');
+    }
+
     private static void appendPaymentOrder(StringBuilder sb, PaymentOrder po, boolean includeQrSvg) {
         String svg = "";
         if (includeQrSvg && !po.qrCode().isEmpty()) {
             try {
                 svg = QrCode.toSvg(po.qrCode(), 5, 2);
             } catch (RuntimeException ignored) {}
+        }
+        long remSec = 0L;
+        if (po.isPending() && po.expiresAt() != null) {
+            remSec = Math.max(0L, Duration.between(LocalDateTime.now(), po.expiresAt()).getSeconds());
         }
         sb.append("{\"id\":").append(po.id())
           .append(",\"outTradeNo\":").append(q(po.outTradeNo()))
@@ -2038,6 +2252,9 @@ public final class WebServer {
           .append(",\"bizTypeLabel\":").append(q(po.bizTypeLabel()))
           .append(",\"bizRefId\":").append(po.bizRefId() == null ? "null" : po.bizRefId())
           .append(",\"amountCents\":").append(po.amountCents())
+          .append(",\"payableCents\":").append(po.payableCents())
+          .append(",\"amountAdjusted\":").append(po.isAmountAdjusted())
+          .append(",\"personalQr\":").append(po.isPersonalQr())
           .append(",\"channel\":").append(q(po.channel()))
           .append(",\"channelLabel\":").append(q(po.channelLabel()))
           .append(",\"status\":").append(q(po.status()))
@@ -2051,6 +2268,8 @@ public final class WebServer {
           .append(",\"confirmedBy\":").append(q(po.confirmedBy()))
           .append(",\"createdAt\":").append(po.createdAt() == null ? "null" : q(FULL.format(po.createdAt())))
           .append(",\"paidAt\":").append(po.paidAt() == null ? "null" : q(FULL.format(po.paidAt())))
+          .append(",\"expiresAt\":").append(po.expiresAt() == null ? "null" : q(FULL.format(po.expiresAt())))
+          .append(",\"remainingSeconds\":").append(remSec)
           .append(",\"pending\":").append(po.isPending())
           .append(",\"paid\":").append(po.isPaid())
           .append('}');
@@ -2080,6 +2299,83 @@ public final class WebServer {
         try (OutputStream out = ex.getResponseBody()) {
             out.write(bytes);
         }
+    }
+
+    private static void sendHtml(HttpExchange ex, int status, String html) throws IOException {
+        byte[] bytes = html.getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+        ex.getResponseHeaders().set("Cache-Control", "no-store");
+        ex.sendResponseHeaders(status, bytes.length);
+        try (OutputStream out = ex.getResponseBody()) {
+            out.write(bytes);
+        }
+    }
+
+    private static long parseLongSafe(String raw) {
+        if (raw == null || raw.isBlank()) return 0L;
+        try { return Long.parseLong(raw.strip()); } catch (NumberFormatException e) { return 0L; }
+    }
+
+    private static String escHtml(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+    }
+
+    private static String renderQuickApproveHtml(StationService.QuickApprovePreview pv, long exp, String sig,
+                                                 boolean settledNow, String successMsg) {
+        PaymentOrder po = pv.payment();
+        String payYuan = yuanPlain(po.payableCents());
+        String creditYuan = yuanPlain(po.amountCents());
+        boolean done = settledNow || po.isPaid();
+        String badge = done ? "<span style=\"background:#E4F2E8;border:1px solid #000;padding:3px 8px;font-weight:700;\">✓ 已确认入账</span>"
+                : (po.isPending() ? "<span style=\"background:#FFF7D6;border:1px solid #000;padding:3px 8px;font-weight:700;\">待确认收款</span>"
+                : "<span style=\"background:#FDE8E8;border:1px solid #000;padding:3px 8px;font-weight:700;\">" + escHtml(po.statusLabel()) + "</span>");
+        String actionBlock;
+        if (done) {
+            actionBlock = "<div style=\"background:#E4F2E8;border:1.5px solid #000;padding:14px;font-weight:700;margin-top:16px;\">"
+                    + escHtml(successMsg != null ? successMsg : ("该充值单（¥" + creditYuan + "）已完成入账，幂等防重保护已生效。"))
+                    + "</div>";
+        } else if (po.isPending()) {
+            actionBlock = "<form method=\"POST\" style=\"margin-top:18px;\">"
+                    + "<input type=\"hidden\" name=\"payNo\" value=\"" + escHtml(po.outTradeNo()) + "\">"
+                    + "<input type=\"hidden\" name=\"exp\" value=\"" + exp + "\">"
+                    + "<input type=\"hidden\" name=\"sig\" value=\"" + escHtml(sig) + "\">"
+                    + "<button type=\"submit\" style=\"width:100%;padding:14px;background:#880000;color:#fff;border:1.5px solid #000;font-size:16px;font-weight:800;cursor:pointer;\">"
+                    + "确认手机已收到 ¥" + payYuan + " · 立即入账</button>"
+                    + "</form>";
+        } else {
+            actionBlock = "<div style=\"background:#FDE8E8;border:1px solid #000;padding:12px;margin-top:16px;\">当前订单状态为【"
+                    + escHtml(po.statusLabel()) + "】，无需操作。</div>";
+        }
+        return "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
+                + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                + "<title>站长手机一键核验放行</title></head>"
+                + "<body style=\"margin:0;padding:18px;background:#F7F5EF;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;color:#000;\">"
+                + "<div style=\"max-width:440px;margin:0 auto;background:#fff;border:1.5px solid #000;\">"
+                + "<div style=\"background:#0E2F56;color:#fff;padding:14px 16px;font-size:16px;font-weight:800;\">校园快递驿站 · 个人收款放行核验</div>"
+                + "<div style=\"padding:16px;line-height:1.65;font-size:14px;\">"
+                + "<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;\">"
+                + "<strong>" + escHtml(po.outTradeNo()) + "</strong>" + badge + "</div>"
+                + "<div style=\"background:#FFF7D6;border:1px solid #000;padding:12px;text-align:center;margin-bottom:12px;\">"
+                + "<div style=\"font-size:12px;\">" + escHtml(po.channelLabel()) + " · 请核对手机实收金额</div>"
+                + "<div style=\"font-size:32px;font-weight:800;color:#880000;\">¥" + payYuan + "</div>"
+                + (po.isAmountAdjusted() ? "<div style=\"font-size:12px;\">微调防撞单 · 入账学生钱包 <strong>¥" + creditYuan + "</strong></div>" : "")
+                + "</div>"
+                + "<div>学生账号：<strong>" + escHtml(pv.studentName()) + "（" + escHtml(po.studentId()) + "）</strong></div>"
+                + "<div>下单时间：" + (po.createdAt() == null ? "—" : FULL.format(po.createdAt())) + "</div>"
+                + actionBlock
+                + "</div></div></body></html>";
+    }
+
+    private static String renderQuickApproveErrorHtml(String msg) {
+        return "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
+                + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                + "<title>核验链接无效</title></head>"
+                + "<body style=\"margin:0;padding:20px;background:#F7F5EF;font-family:-apple-system,sans-serif;color:#000;\">"
+                + "<div style=\"max-width:440px;margin:0 auto;background:#fff;border:1.5px solid #000;padding:18px;\">"
+                + "<h3 style=\"margin:0 0 10px;color:#880000;\">放行链接校验未通过</h3>"
+                + "<p style=\"margin:0;font-size:14px;\">" + escHtml(msg) + "</p>"
+                + "</div></body></html>";
     }
 
     private static String readRawBody(HttpExchange ex, int maxBytes) throws IOException {

@@ -46,6 +46,7 @@ public final class StationTest {
         test.outboundAndWalletPaymentLifecycle();
         test.alipaySandboxLoopbackAndV6Migration();
         test.multiChannelSmsAndV7Migration();
+        test.personalQrAutoVerifyAndV8Migration();
         System.out.println("PASS  全部通过，共 " + test.checks + " 项断言（H2 内存数据库）");
     }
 
@@ -1664,9 +1665,9 @@ public final class StationTest {
             try (Connection c = v5Db.open(); Statement st = c.createStatement(); var rs = st.executeQuery("SELECT revision FROM station_lock WHERE id=1")) {
                 rev = rs.next() ? rs.getInt(1) : -1;
             }
-            check(rev == 7 && ms.parcels().size() == 1 && ms.outbounds().isEmpty()
+            check(rev == 8 && ms.parcels().size() == 1 && ms.outbounds().isEmpty()
                     && ms.payments().isEmpty() && ms.walletLogs().isEmpty() && ms.smsLogs().isEmpty(),
-                    "revision=5 库启动时自动无损升级至最新 revision=7，扩展钱包/寄件/支付与短信表且原数据零丢失");
+                    "revision=5 库启动时自动无损升级至最新 revision=8，扩展钱包/寄件/支付/短信与收款码表且原数据零丢失");
         }
     }
 
@@ -1882,15 +1883,147 @@ public final class StationTest {
                 rev = rs.next() ? rs.getInt(1) : -1;
             }
             User keptStu = ms.users().stream().filter(u -> "s1".equals(u.id())).findFirst().orElse(null);
-            check(rev == 7 && ms.parcels().size() == 1 && keptStu != null && keptStu.walletCents() == 2500L && ms.smsLogs().isEmpty(),
-                    "revision=6 库启动时自动无损升级至 revision=7，新增 sms_logs 表且原余额与包裹零丢失");
+            check(rev == 8 && ms.parcels().size() == 1 && keptStu != null && keptStu.walletCents() == 2500L && ms.smsLogs().isEmpty(),
+                    "revision=6 库启动时自动无损升级至最新 revision=8，新增 sms_logs 与收款码表且原余额与包裹零丢失");
         }
 
-        // #260: 全新教学演示初始化预置学生仿真手机短信收件箱记录（含入库取件码与超期提醒短信）
+        // #261: 全新教学演示初始化预置学生仿真手机短信收件箱记录（含入库取件码与超期提醒短信）
         List<SmsRecord> seededSms = all().smsLogs();
         check(seededSms.stream().anyMatch(r -> "SIM-INIT-1001".equals(r.providerMsgId()))
                         && seededSms.stream().anyMatch(r -> "OVERDUE".equals(r.scene()) && "SIM-OVERDUE-1016".equals(r.providerMsgId())),
                 "教学演示库开箱预置入库取件码与超期催取仿真手机短信记录");
+    }
+
+    /** #262-#271: 个人收款码实码上传、精确到分防撞单、手机快捷指令自动回调验签、iPhone 邮件一键放行与 v7->v8 迁移。 */
+    private void personalQrAutoVerifyAndV8Migration() throws Exception {
+        // 强制使用隔离的个人收款配置，避免受本机私有文件影响
+        String initToken = "test-personal-callback-token-2026";
+        service.updatePersonalPayConfig(admin, new PersonalPayConfig(
+                initToken, "owner@test.local", "https://39.107.82.193/express", 5, false), false);
+
+        // #262: 管理员上传个人支付宝/微信收款码（魔数防伪 + SHA-256），拒绝伪造文件与越权上传
+        byte[] png = tinyValidPng();
+        StationQrAsset aliQr = service.uploadPersonalQrAsset(admin, "ALIPAY_COUNTER", png);
+        StationQrAsset wxQr = service.uploadPersonalQrAsset(admin, "WECHAT_COUNTER", png);
+        StationQrAsset loadedAli = service.loadPersonalQrAsset("ALIPAY_COUNTER");
+        boolean rejectedFake = false;
+        try { service.uploadPersonalQrAsset(admin, "ALIPAY_COUNTER", "NOT_AN_IMAGE".getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+        catch (IllegalArgumentException expected) { rejectedFake = true; }
+        boolean rejectedStaff = false;
+        try { service.uploadPersonalQrAsset(staff, "ALIPAY_COUNTER", png); }
+        catch (IllegalArgumentException expected) { rejectedStaff = true; }
+        check("image/png".equals(aliQr.mime()) && "image/png".equals(wxQr.mime())
+                        && loadedAli != null && loadedAli.data().length == png.length
+                        && aliQr.sha256().length() == 64 && rejectedFake && rejectedStaff,
+                "管理员可上传个人支付宝/微信真实收款码（魔数+SHA-256），严格拦截伪造图片与非管理员越权上传");
+
+        // #263: 精确到分防撞单 + 1 分钱测试充值：同渠道同金额并发下单自动微调 payableCents
+        PaymentOrder pOneCent = service.createRechargeOrder(owner, 1, "WECHAT_COUNTER", "1分钱体验");
+        PaymentOrder pAli1 = service.createRechargeOrder(owner, 1000, "ALIPAY_COUNTER", "并发单1");
+        PaymentOrder pAli2 = service.createRechargeOrder(helper, 1000, "ALIPAY_COUNTER", "并发单2");
+        PaymentOrder pWx1 = service.createRechargeOrder(helper, 1000, "WECHAT_COUNTER", "跨渠道独立");
+        check(pOneCent.payableCents() == 1 && pAli1.payableCents() == 1000 && pAli2.payableCents() == 999
+                        && pAli2.isAmountAdjusted() && pWx1.payableCents() == 1000 && pAli2.expiresAt() != null,
+                "个人收款码支持 ¥0.01 测试充值并在并发下单时按渠道自动微调唯一应付金额（10.00 / 9.99 防撞单）");
+
+        // #264: 伪造 Token 与伪造 HMAC 签名被自动回调严格拦截
+        reject("错误回调 Token 被个人收款回调拒绝", () -> service.handlePersonalPayCallback(
+                "wrong-token", "", "", "ALIPAY", "9.99", null, "", ""));
+
+        // #265: 中文通知原文自动解析（支付宝收款到账9.99元）精准匹配微调单并按原充值额 ¥10.00 满额入账
+        long helperBalBefore = all().users().stream().filter(u -> B.equals(u.id())).findFirst().orElseThrow().walletCents();
+        PaymentOrder settledAli2 = service.handlePersonalPayCallback(
+                initToken, "", "", "", "", null, "支付宝收款到账9.99元", "ALI-NOTIFY-01");
+        long helperBalAfter = all().users().stream().filter(u -> B.equals(u.id())).findFirst().orElseThrow().walletCents();
+        check(settledAli2.isPaid() && pAli2.outTradeNo().equals(settledAli2.outTradeNo())
+                        && helperBalAfter == helperBalBefore + 1000L,
+                "中文收款通知原文自动解析精确匹配微调单（实付 ¥9.99）并按原额入账 ¥10.00，释放金额槽位");
+
+        // #266: HMAC-SHA256 X-Signature 签名验签结算 1 分钱微信订单
+        String rawJson = "{\"text\":\"微信支付收款0.01元\"}";
+        String hmacSig = PersonalPayConfig.hmacSha256Hex(initToken, rawJson);
+        long ownerBalBefore = all().users().stream().filter(u -> A.equals(u.id())).findFirst().orElseThrow().walletCents();
+        PaymentOrder settledOneCent = service.handlePersonalPayCallback(
+                "", "sha256=" + hmacSig, rawJson, "", "", null, "微信支付收款0.01元", "");
+        long ownerBalAfter = all().users().stream().filter(u -> A.equals(u.id())).findFirst().orElseThrow().walletCents();
+        check(settledOneCent.isPaid() && pOneCent.outTradeNo().equals(settledOneCent.outTradeNo())
+                        && ownerBalAfter == ownerBalBefore + 1L,
+                "HMAC-SHA256 请求体签名验签通过并自动结算 ¥0.01 微信测试单入账 +¥0.01");
+
+        // #267: 轮换密钥后旧 Token 立即失效，新 Token 生效
+        PersonalPayConfig rotated = service.rotatePersonalPayToken(admin, false);
+        boolean oldRejected = false;
+        try { service.handlePersonalPayCallback(initToken, "", "", "ALIPAY", "10.00", null, "", ""); }
+        catch (IllegalArgumentException expected) { oldRejected = true; }
+        check(oldRejected && !initToken.equals(rotated.callbackToken()),
+                "管理员轮换个人收款回调密钥后旧密钥与旧放行链接立即作废");
+
+        // #268: iPhone 一次性 HMAC-SHA256 签名一键放行（GET 只读预览 + POST 幂等入账 + 伪造/过期拒收）
+        long expFuture = java.time.Instant.now().getEpochSecond() + 600L;
+        String validSig = rotated.signQuickApprove(pAli1.outTradeNo(), expFuture);
+        StationService.QuickApprovePreview pv = service.inspectQuickApprove(pAli1.outTradeNo(), expFuture, validSig);
+        boolean badSigRejected = false;
+        try { service.executeQuickApprove(pAli1.outTradeNo(), expFuture, "0000bad"); }
+        catch (IllegalArgumentException expected) { badSigRejected = true; }
+        PaymentOrder approved1 = service.executeQuickApprove(pAli1.outTradeNo(), expFuture, validSig);
+        long balAfter1 = all().users().stream().filter(u -> A.equals(u.id())).findFirst().orElseThrow().walletCents();
+        PaymentOrder approved2 = service.executeQuickApprove(pAli1.outTradeNo(), expFuture, validSig); // 二次点击严格幂等
+        long balAfter2 = all().users().stream().filter(u -> A.equals(u.id())).findFirst().orElseThrow().walletCents();
+        check(pv.payment().isPending() && badSigRejected && approved1.isPaid() && approved2.isPaid()
+                        && balAfter1 == ownerBalAfter + 1000L && balAfter2 == balAfter1,
+                "站长手机 HMAC-SHA256 一键放行：只读预览防预抓取、拦截伪造签名且重复点击严格幂等只入账一次");
+
+        // #269: 轻量级 getPaymentStatus 轮询接口实时返回已支付状态与最新余额
+        StationService.PaymentStatusView stPaid = service.getPaymentStatus(owner, pAli1.outTradeNo());
+        check(stPaid.payment().isPaid() && stPaid.walletCents() == balAfter2,
+                "前端 2 秒轮询接口 getPaymentStatus 实时返回已支付状态与最新校园余额");
+
+        // #270: 学生触发「我已付款·通知站长核验」经 MailTransport 发送含签名链接的邮件并受 30 秒冷却防刷
+        List<MailTransport.MailMessage> capturedOwnerMails = new ArrayList<>();
+        MailTransport mockOwnerMail = (cfg, msg) -> capturedOwnerMails.add(msg);
+        Db mailPayDb = new Db("jdbc:h2:mem:personal_pay_mail;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+        Bootstrap.initialize(mailPayDb, true);
+        try (StationService mpSvc = new StationService(mailPayDb, new LeastLoadedZone(), new StartedDayFee(),
+                mockOwnerMail, new MailConfig("smtp.qq.com", 465, "1265466664@qq.com", "auth-pass",
+                        "1265466664@qq.com", "郑州大学校园快递驿站", 2, false, 60))) {
+            User mpAdmin = mpSvc.login("admin", "Admin123");
+            mpSvc.updateSmsConfig(mpAdmin, SmsConfig.defaults(), false);
+            User mpStu = mpSvc.login("20250001", "Student123");
+            PaymentOrder mpOrder = mpSvc.createRechargeOrder(mpStu, 500, "ALIPAY_COUNTER", "通知站长测试");
+            mpSvc.notifyOwnerPaymentSubmitted(mpStu, mpOrder.outTradeNo());
+            boolean cooldownHit = false;
+            try { mpSvc.notifyOwnerPaymentSubmitted(mpStu, mpOrder.outTradeNo()); }
+            catch (IllegalArgumentException expected) { cooldownHit = true; }
+            check(capturedOwnerMails.size() == 1 && capturedOwnerMails.get(0).htmlBody().contains("/api/pay/personal/quick-approve")
+                            && capturedOwnerMails.get(0).subject().contains("5.00") && cooldownHit,
+                    "学生点击「我已付款」成功发送含签名一键放行链接的站长核验邮件，并受 30 秒防刷冷却保护");
+        }
+
+        // #271: revision=7 旧库无损升至 revision=8，补齐 station_qr_assets 与精确金额唯一列且原数据零丢失
+        Db v7Db = new Db("jdbc:h2:mem:migrate_v7_to_v8;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+        Bootstrap.initialize(v7Db, false);
+        try (Connection c = v7Db.open(); Statement st = c.createStatement()) {
+            st.execute("DROP TABLE station_qr_assets");
+            st.execute("ALTER TABLE payment_orders DROP COLUMN live_payable_key");
+            st.execute("ALTER TABLE payment_orders DROP COLUMN expires_at");
+            st.execute("ALTER TABLE payment_orders DROP COLUMN payable_cents");
+            st.execute("UPDATE station_lock SET revision=7 WHERE id=1");
+            st.execute("INSERT INTO users(id,name,role,phone,email,active,pwd,wallet_cents) VALUES('admin','管理员','ADMIN','','',TRUE,'" + Passwords.hash("Admin123") + "',0)");
+            st.execute("INSERT INTO users(id,name,role,phone,email,active,pwd,wallet_cents) VALUES('s1','甲','STUDENT','13800001111','',TRUE,'" + Passwords.hash("Student123") + "',1800)");
+            st.execute("INSERT INTO payment_orders(out_trade_no,student_id,biz_type,amount_cents,channel,status,subject,created_by,created_at) VALUES('PAY-V7-KEEP','s1','RECHARGE',1800,'ALIPAY_COUNTER','PAID','v7存量单','s1',CURRENT_TIMESTAMP)");
+        }
+        Bootstrap.initialize(v7Db, false);
+        try (StationService v8Svc = new StationService(v7Db)) {
+            User ma = v8Svc.login("admin", "Admin123");
+            Snapshot ms = v8Svc.load(ma);
+            int rev;
+            try (Connection c = v7Db.open(); Statement st = c.createStatement(); var rs = st.executeQuery("SELECT revision FROM station_lock WHERE id=1")) {
+                rev = rs.next() ? rs.getInt(1) : -1;
+            }
+            PaymentOrder kept = ms.payments().stream().filter(x -> "PAY-V7-KEEP".equals(x.outTradeNo())).findFirst().orElse(null);
+            check(rev == 8 && kept != null && kept.payableCents() == 1800 && v8Svc.listPersonalQrMeta().isEmpty(),
+                    "revision=7 旧库无损升级至 revision=8，补齐 station_qr_assets 与精确金额列且存量支付单自动回填 payable_cents");
+        }
     }
 
     private static byte[] tinyValidPng() throws Exception {

@@ -5528,7 +5528,10 @@
       : [
           { label: '柜台余额充值', glyph: 'plus', primary: true, requiresRecord: false, run: () => openCounterTopUpDialog(null) },
           { label: '余额流水总账', requiresRecord: false, run: () => openWalletLedgerDialog(null) },
-          ...(isAdmin() ? [{ label: '支付宝沙箱配置', glyph: 'edit', requiresRecord: false, run: openAlipayConfigDialog }] : []),
+          ...(isAdmin() ? [
+            { label: '个人收款码配置', glyph: 'edit', requiresRecord: false, run: openPersonalPayConfigDialog },
+            { label: '支付宝沙箱配置', glyph: 'edit', requiresRecord: false, run: openAlipayConfigDialog },
+          ] : []),
           { label: '导出 CSV', glyph: 'export', requiresRecord: false, run: (getVis) => exportTableCsv('钱包收银对账单', columns, getVis()) },
         ];
 
@@ -5536,10 +5539,10 @@
       '商户支付单号', po.outTradeNo,
       '学生账号', whoOf(po.studentId),
       '业务类型', po.bizTypeLabel,
-      '交易金额', yuan(po.amountCents),
+      '充值 / 实付金额', po.amountAdjusted ? `${yuan(po.amountCents)}（防撞单实付 ${yuan(po.payableCents)}）` : yuan(po.amountCents),
       '支付渠道', po.channelLabel,
       '当前状态', po.statusLabel,
-      '支付宝交易号', po.gatewayTradeNo || '—',
+      '交易 / 核验流水号', po.gatewayTradeNo || '—',
       '摘要说明', po.subject,
       '备注', po.note || '—',
       '创建 / 入账时间', `${fullDate(po.createdAt)}  /  ${fullDate(po.paidAt)}`,
@@ -5580,9 +5583,14 @@
         : '暂无待审核或历史收银单；可点击「柜台余额充值」为学生即时入账。',
     });
 
+    const pp = snap.personalPayStatus || {};
+    const qrReadyText = [
+      pp.hasAlipayQr ? '个人支付宝实码已就绪' : '支付宝实码待上传',
+      pp.hasWechatQr ? '个人微信实码已就绪' : '微信实码待上传',
+    ].join(' / ');
     container.appendChild(el('div', {
       className: 'page-footnote',
-      text: `支付宝通道状态：${alipay.summary} · 支持支付宝官方沙箱当面付 RSA2 验签回调与柜台全渠道幂等对账。`,
+      text: `个人收款码自动核验：${qrReadyText}（精确到分防撞单 + 2 秒自动轮询 + 站长手机快捷指令/邮件一键放行） · 支付宝沙箱：${alipay.summary}`,
     }));
   }
 
@@ -5971,20 +5979,42 @@
   }
 
   function openRechargeWalletDialog() {
-    const amtIn = el('input', { id: 'rechAmt', type: 'text', className: 'text-input', value: '20.00', placeholder: '充值金额（¥1.00 至 ¥2000.00）' });
+    const pp = state.snapshot.personalPayStatus || {};
+    const amtIn = el('input', { id: 'rechAmt', type: 'text', className: 'text-input', value: '10.00', placeholder: '充值金额（¥0.01 至 ¥2000.00）' });
     const chips = el('div', { className: 'quick-chips-row' },
-      ['10.00', '20.00', '50.00', '100.00'].map((v) => el('button', {
+      [
+        ['0.01', '¥0.01 (1分体验)'],
+        ['0.10', '¥0.10'],
+        ['1.00', '¥1'],
+        ['5.00', '¥5'],
+        ['10.00', '¥10'],
+        ['20.00', '¥20'],
+        ['50.00', '¥50'],
+      ].map(([v, lbl]) => el('button', {
         type: 'button',
         className: 'quick-chip',
-        text: `¥${v}`,
+        text: lbl,
         onClick: () => { amtIn.value = v; amtIn.focus(); },
       }))
     );
     const alipayLive = Boolean(state.snapshot.alipayStatus?.configured);
     const chSel = el('select', { id: 'rechCh', className: 'select-input' },
-      el('option', { value: 'ALIPAY_SANDBOX', text: alipayLive ? '支付宝官方沙箱扫码（真实当面付 precreate + 查单/回调）' : '支付宝沙箱/扫码充值单（未配密钥自动降级柜台审核）' }),
-      el('option', { value: 'WECHAT_COUNTER', text: '柜台微信扫码充值（站员核验入账）' }),
-      el('option', { value: 'ALIPAY_COUNTER', text: '柜台支付宝扫码充值（站员核验入账）' }),
+      el('option', {
+        value: 'ALIPAY_COUNTER',
+        text: pp.hasAlipayQr
+          ? '个人支付宝收款码（已上传实码 · 精确金额自动秒到账）'
+          : '个人支付宝收款码（扫码转账 · 自动核验入账）',
+      }),
+      el('option', {
+        value: 'WECHAT_COUNTER',
+        text: pp.hasWechatQr
+          ? '个人微信收款码（已上传实码 · 精确金额自动秒到账）'
+          : '个人微信收款码（扫码转账 · 自动核验入账）',
+      }),
+      el('option', {
+        value: 'ALIPAY_SANDBOX',
+        text: alipayLive ? '支付宝官方沙箱扫码（当面付 precreate + 查单/回调）' : '支付宝官方沙箱（未配密钥自动降级柜台审核）',
+      }),
       el('option', { value: 'CAMPUS_CARD', text: '校园一卡通柜台充值' }),
       el('option', { value: 'CASH', text: '柜台现金充值' })
     );
@@ -5992,26 +6022,29 @@
 
     openModal({
       title: '校园余额钱包在线充值',
-      primaryText: '生成付款二维码',
+      primaryText: '立即前往扫码收银台',
       cancelText: '取消',
       primaryAccent: true,
       bodyNodes: [
         detailRow('当前可用余额', yuan(walletCentsOf(state.snapshot.actor.id))),
-        formField({ label: '充值金额（元）', input: amtIn, required: true }),
+        formField({ label: '充值金额（元，最低支持 ¥0.01 一分钱体验）', input: amtIn, required: true }),
         chips,
-        formField({ label: '充值支付方式', input: chSel }),
+        formField({ label: '选择收款方式', input: chSel }),
         formField({ label: '备注（选填）', input: noteIn }),
-        el('div', { className: 'form-tip', text: '管理员配置支付宝个人沙箱密钥后，系统实时向 openapi-sandbox.dl.alipaydev.com 申请官方当面付二维码；未配置密钥时自动生成站内凭证码供站员柜台核验入账。' }),
+        el('div', {
+          className: 'form-tip',
+          text: '选择个人支付宝/微信收款码后，系统在 5 分钟窗口内自动分配全站唯一的精确应付金额（防撞单），收银台每 2 秒自动检测付款状态，到账即刻自动充值余额。',
+        }),
       ],
       onSubmit({ setError, close }) {
         const raw = amtIn.value.trim();
         if (!/^[0-9]{1,4}(\.[0-9]{1,2})?$/.test(raw)) { setError('请输入有效金额（最多两位小数）', amtIn); return false; }
         const amountCents = Math.round(parseFloat(raw) * 100);
-        if (amountCents < 100 || amountCents > 200000) { setError('单次充值金额须在 ¥1.00 至 ¥2000.00 之间', amtIn); return false; }
+        if (amountCents < 1 || amountCents > 200000) { setError('单次充值金额须在 ¥0.01 至 ¥2000.00 之间', amtIn); return false; }
         const channel = chSel.value;
         const note = noteIn.value.trim();
         close();
-        setBusy(true, '正在向网关申请付款二维码…');
+        setBusy(true, '正在锁定精确应付金额并打开收银台…');
         api('api/wallet/recharge', { method: 'POST', body: { amountCents, channel, note } })
           .then((data) => {
             setBusy(false);
@@ -6032,15 +6065,80 @@
   }
 
   function openPaymentQrDialog(po) {
+    const pp = state.snapshot.personalPayStatus || {};
+    const isPersonal = Boolean(po.personalQr || po.channel === 'ALIPAY_COUNTER' || po.channel === 'WECHAT_COUNTER');
     const isLiveAlipay = Boolean(po.qrCode && /^https?:\/\//i.test(po.qrCode));
+    const hasUploadedPersonalQr = (po.channel === 'ALIPAY_COUNTER' && pp.hasAlipayQr)
+      || (po.channel === 'WECHAT_COUNTER' && pp.hasWechatQr);
+    const payCents = po.payableCents > 0 ? po.payableCents : po.amountCents;
+    const payYuanPlain = (payCents / 100).toFixed(2);
+
     const qrBox = el('div', { className: 'pay-qr-box' });
-    if (po.qrSvg) {
+    if (isPersonal && hasUploadedPersonalQr) {
+      const sha = po.channel === 'ALIPAY_COUNTER' ? (pp.alipaySha || '') : (pp.wechatSha || '');
+      const imgUrl = `api/pay/personal/qr?channel=${encodeURIComponent(po.channel)}&token=${encodeURIComponent(state.token)}&v=${encodeURIComponent(sha.slice(0, 10))}`;
+      qrBox.appendChild(el('img', {
+        className: 'cashier-qr-img',
+        src: imgUrl,
+        alt: `${po.channelLabel}个人收款码`,
+      }));
+    } else if (po.qrSvg) {
       qrBox.innerHTML = po.qrSvg;
     } else {
       qrBox.appendChild(el('span', { style: { fontSize: '12px', textAlign: 'center' }, text: po.qrCode || '无二维码载荷' }));
     }
+
+    const countdownEl = el('span', { className: 'mono-num' });
+    const liveStatusText = el('span', {
+      text: isPersonal ? '正在等待付款到账（每 2 秒自动核验中…）' : '待支付/待确认',
+    });
+    const liveBar = el('div', { className: 'cashier-live-bar' },
+      el('span', null, el('span', { className: 'cashier-live-dot' }), liveStatusText),
+      countdownEl
+    );
     const copyFeedback = el('div', { className: 'otp-status' });
+    const stageWrap = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } });
+
+    const fmtSec = (sec) => {
+      const s = Math.max(0, Math.floor(sec));
+      const m = String(Math.floor(s / 60)).padStart(2, '0');
+      const r = String(s % 60).padStart(2, '0');
+      return `${m}:${r}`;
+    };
+
+    let remSec = Number.isFinite(po.remainingSeconds) ? po.remainingSeconds : 0;
+    const updateCountdown = () => {
+      if (!isPersonal || !po.expiresAt) {
+        countdownEl.textContent = '';
+        return;
+      }
+      countdownEl.textContent = remSec > 0 ? `剩余有效时间 ${fmtSec(remSec)}` : '订单已超时关闭';
+    };
+    updateCountdown();
+
+    const notifyBtn = (po.pending && isPersonal) ? el('button', {
+      type: 'button',
+      className: 'btn btn-crimson',
+      text: '我已扫码付款 · 加速通知核验',
+      onClick: async () => {
+        notifyBtn.disabled = true;
+        copyFeedback.textContent = '正在向站长手机发送一键核验提醒…';
+        try {
+          const r = await api('api/pay/personal/notify-owner', {
+            method: 'POST',
+            body: { outTradeNo: po.outTradeNo },
+          });
+          copyFeedback.textContent = r.message || '已通知站长手机核验，确认后 2 秒内自动到账！';
+        } catch (err) {
+          copyFeedback.textContent = err.message || '通知发送失败，请稍候重试';
+        } finally {
+          setTimeout(() => { notifyBtn.disabled = false; }, 3500);
+        }
+      },
+    }) : null;
+
     const btnBar = el('div', { className: 'photo-upload-bar' },
+      notifyBtn,
       po.pending && po.channel === 'ALIPAY_SANDBOX' ? el('button', {
         type: 'button',
         className: 'btn btn-crimson',
@@ -6050,6 +6148,19 @@
           pollPaymentOrder(po);
         },
       }) : null,
+      el('button', {
+        type: 'button',
+        className: 'btn',
+        text: `复制应付金额 ¥${payYuanPlain}`,
+        onClick: async () => {
+          try {
+            await navigator.clipboard.writeText(payYuanPlain);
+            copyFeedback.textContent = `已复制精确应付金额：${payYuanPlain}`;
+          } catch {
+            copyFeedback.textContent = `应付金额：${payYuanPlain}`;
+          }
+        },
+      }),
       el('button', {
         type: 'button',
         className: 'btn',
@@ -6065,31 +6176,326 @@
       })
     );
 
+    const amtHero = el('div', { className: 'cashier-amt-hero' },
+      el('div', null,
+        el('div', { style: { fontSize: '12.5px', fontWeight: '700' }, text: po.amountAdjusted ? `防撞单精确应付金额（实到账 ${yuan(po.amountCents)}）` : '请严格支付以下精确金额' }),
+        po.amountAdjusted ? el('div', { style: { fontSize: '11.5px', marginTop: '2px' }, text: '为自动识别您的转账，请按此分位金额支付，系统仍按原额入账' }) : null
+      ),
+      el('div', { className: 'cashier-amt-num', text: yuan(payCents) })
+    );
+
+    const badgeText = isPersonal
+      ? (hasUploadedPersonalQr ? `站长真实${po.channelLabel}码 · 自动核验` : `${po.channelLabel}（待管理员上传实码）`)
+      : (isLiveAlipay ? '支付宝官方沙箱当面付 QR' : '柜台核验付款凭证 QR');
+
+    const guideText = isPersonal
+      ? (hasUploadedPersonalQr
+        ? `请使用手机${po.channel === 'ALIPAY_COUNTER' ? '支付宝' : '微信'}扫描左侧站长收款码，严格输入金额 ¥${payYuanPlain} 完成付款；付款后可点击下方「我已扫码付款」加速推送站长手机，本窗口每 2 秒自动检测并在到账瞬间自动刷新余额。`
+        : '管理员尚未上传该渠道的个人收款码图片（请由管理员进入「钱包收银 → 个人收款码配置」上传真实收款码），或出示当前单号由柜台核验入账。')
+      : (isLiveAlipay
+        ? '请打开「支付宝沙箱版」App 扫描左侧二维码付款；支付成功后可点击下方主动查单或等待异步回调入账。'
+        : `当前为柜台核验模式：请向值班站员出示单号 ${po.outTradeNo} 完成线下支付，站员在「钱包收银」点击核验收款即刻幂等入账。`);
+
+    stageWrap.appendChild(amtHero);
+    if (po.pending && isPersonal) stageWrap.appendChild(liveBar);
+    stageWrap.appendChild(el('div', { className: 'pay-qr-stage' },
+      qrBox,
+      el('div', { className: 'pay-qr-meta' },
+        el('span', { className: 'pay-qr-badge', text: badgeText }),
+        el('div', { text: guideText }),
+        el('div', { className: 'qr-payload-code', text: `${po.outTradeNo} · 实付 ¥${payYuanPlain}` })
+      )
+    ));
+    stageWrap.appendChild(btnBar);
+    stageWrap.appendChild(copyFeedback);
+    if (po.note) stageWrap.appendChild(el('div', { className: 'form-tip', text: po.note }));
+
+    let pollTimer = null;
+    let tickTimer = null;
+    let pollBusy = false;
+    const stopAllTimers = () => {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+    };
+
+    const showSettledState = (st) => {
+      stopAllTimers();
+      stageWrap.innerHTML = '';
+      stageWrap.appendChild(el('div', { className: 'cashier-success-card' },
+        el('div', { className: 'cashier-success-title', text: '✓ 支付成功！校园余额已自动到账' }),
+        el('div', { style: { fontSize: '15px', fontWeight: '700' }, text: `本次入账 +${yuan(st.payment.amountCents)} · 当前可用余额 ${yuan(st.walletCents)}` }),
+        el('div', { style: { fontSize: '12.5px' }, text: `支付单号 ${st.payment.outTradeNo} · ${st.payment.channelLabel} · 流水 ${st.payment.gatewayTradeNo || '已入账'}` })
+      ));
+      api('api/snapshot').then((snap) => {
+        if (snap && snap.actor) {
+          indexSnapshot(snap);
+          renderShell();
+        }
+      }).catch(() => {});
+    };
+
+    if (po.pending) {
+      tickTimer = setInterval(() => {
+        if (!modalDialog.open) { stopAllTimers(); return; }
+        if (remSec > 0) {
+          remSec -= 1;
+          updateCountdown();
+        }
+      }, 1000);
+
+      pollTimer = setInterval(async () => {
+        if (!modalDialog.open) { stopAllTimers(); return; }
+        if (pollBusy) return;
+        pollBusy = true;
+        try {
+          const st = await api(`api/pay/status?outTradeNo=${encodeURIComponent(po.outTradeNo)}`);
+          if (Number.isFinite(st.remainingSeconds)) {
+            remSec = st.remainingSeconds;
+            updateCountdown();
+          }
+          if (st.paid) {
+            showSettledState(st);
+          } else if (st.expired || st.status === 'CANCELLED') {
+            stopAllTimers();
+            liveStatusText.textContent = '该笔订单已超时或被取消，请关闭窗口重新发起充值';
+          }
+        } catch {
+          // 忽略瞬时网络抖动，下轮继续轮询
+        } finally {
+          pollBusy = false;
+        }
+      }, 2000);
+    }
+
     openModal({
-      title: `扫码支付与核验凭证 · ${po.outTradeNo}`,
+      title: `在线收银台 · ${po.outTradeNo}`,
       primaryText: '关闭',
       wide: true,
       bodyNodes: [
         detailRow('商户支付单号', po.outTradeNo),
         detailRow('业务类型 / 渠道', `${po.bizTypeLabel} · ${po.channelLabel}`),
-        highlightRow('待付金额', yuan(po.amountCents)),
-        el('div', { className: 'pay-qr-stage' },
-          qrBox,
-          el('div', { className: 'pay-qr-meta' },
-            el('span', { className: 'pay-qr-badge', text: isLiveAlipay ? '支付宝官方沙箱当面付 QR' : '柜台核验降级付款凭证 QR' }),
-            el('div', {
-              text: isLiveAlipay
-                ? '请打开 Android 端「支付宝沙箱版」App 扫描左侧二维码付款；支付成功后可点击下方「我已支付 · 主动查单入账」或等待 RSA2 异步回调自动入账。'
-                : `当前未配置支付宝沙箱密钥或选择了柜台渠道：请向值班站员出示单号 ${po.outTradeNo} 完成线下支付，站员在「钱包收银」点击核验收款即刻幂等入账。`,
-            }),
-            el('div', { className: 'qr-payload-code', text: po.qrCode || po.outTradeNo })
+        stageWrap,
+      ],
+      onSubmit({ close }) { stopAllTimers(); close(); return false; },
+    });
+    modalDialog.addEventListener('close', stopAllTimers, { once: true });
+  }
+
+  function openPersonalPayConfigDialog() {
+    const cur = state.snapshot.personalPayStatus || {};
+    const statusBox = el('div', { className: 'otp-status' });
+
+    const buildQrUploadCard = (channel, label, hasQr, sha, updatedAt) => {
+      const thumbBox = el('div', { className: 'personal-qr-thumb-box' });
+      const renderThumb = (present, curSha) => {
+        thumbBox.innerHTML = '';
+        if (present) {
+          thumbBox.appendChild(el('img', {
+            src: `api/pay/personal/qr?channel=${encodeURIComponent(channel)}&token=${encodeURIComponent(state.token)}&v=${encodeURIComponent((curSha || String(Date.now())).slice(0, 12))}`,
+            alt: `${label}预览`,
+          }));
+        } else {
+          thumbBox.appendChild(el('span', { style: { fontSize: '12px', textAlign: 'center' }, text: `尚未上传${label}\n支持 PNG / JPG / WebP（≤1MB）` }));
+        }
+      };
+      renderThumb(hasQr, sha);
+
+      const fileIn = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true });
+      const uploadBtn = el('button', {
+        type: 'button',
+        className: 'btn btn-navy',
+        text: hasQr ? `更换${label}` : `上传${label}`,
+        onClick: () => fileIn.click(),
+      });
+      const delBtn = el('button', {
+        type: 'button',
+        className: 'btn',
+        text: '清除',
+        disabled: !hasQr,
+        onClick: async () => {
+          try {
+            const res = await api('api/pay/personal/config', {
+              method: 'POST',
+              body: { action: 'delete_qr', channel },
+            });
+            if (res.snapshot) { indexSnapshot(res.snapshot); renderShell(); }
+            renderThumb(false, '');
+            delBtn.disabled = true;
+            uploadBtn.textContent = `上传${label}`;
+            statusBox.textContent = res.message || `已清除${label}`;
+          } catch (err) {
+            statusBox.textContent = err.message || '清除失败';
+          }
+        },
+      });
+
+      fileIn.addEventListener('change', () => {
+        const f = fileIn.files && fileIn.files[0];
+        if (!f) return;
+        if (f.size > 1024 * 1024) {
+          statusBox.textContent = '收款码图片不能超过 1 MB，请先裁剪压缩后再上传';
+          fileIn.value = '';
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = async () => {
+          try {
+            statusBox.textContent = `正在校验并上传${label}…`;
+            const res = await api('api/pay/personal/config', {
+              method: 'POST',
+              body: { action: 'upload_qr', channel, qrBase64: String(reader.result || '') },
+            });
+            if (res.snapshot) { indexSnapshot(res.snapshot); renderShell(); }
+            const nextPp = state.snapshot.personalPayStatus || {};
+            const nextSha = channel === 'ALIPAY_COUNTER' ? nextPp.alipaySha : nextPp.wechatSha;
+            renderThumb(true, nextSha || String(Date.now()));
+            delBtn.disabled = false;
+            uploadBtn.textContent = `更换${label}`;
+            statusBox.textContent = res.message || `${label}上传成功！`;
+          } catch (err) {
+            statusBox.textContent = err.message || '上传失败';
+          } finally {
+            fileIn.value = '';
+          }
+        };
+        reader.readAsDataURL(f);
+      });
+
+      return el('div', { className: 'personal-qr-card' },
+        el('div', { className: 'personal-qr-card-head' },
+          el('span', { text: label }),
+          el('span', { className: 'tag-seal ' + (hasQr ? 'is-blue' : 'is-yellow'), text: hasQr ? '已上传' : '未上传' })
+        ),
+        thumbBox,
+        el('div', { style: { fontSize: '11.5px' }, text: updatedAt ? `更新于 ${updatedAt}` : '上传后学生端收银台立即生效' }),
+        el('div', { className: 'photo-upload-bar' }, uploadBtn, delBtn, fileIn)
+      );
+    };
+
+    const urlIn = el('input', { type: 'text', className: 'text-input', value: cur.callbackUrl || '', readOnly: true });
+    const tokIn = el('input', { type: 'text', className: 'text-input', value: cur.callbackToken || '', readOnly: true });
+    const emailIn = el('input', { id: 'ppOwnerEmail', type: 'email', className: 'text-input', value: cur.ownerEmail || '', placeholder: '接收一键放行邮件的站长邮箱（留空默认用系统 QQ 邮箱）' });
+    const baseIn = el('input', { id: 'ppBaseUrl', type: 'url', className: 'text-input', value: cur.publicBaseUrl || 'https://39.107.82.193/express' });
+    const expIn = el('input', { id: 'ppExpMin', type: 'number', min: 2, max: 30, className: 'text-input', value: String(cur.expireMinutes || 5) });
+    const autoEmailChk = el('input', { type: 'checkbox', checked: Boolean(cur.autoEmailOnOrder) });
+    const persistChk = el('input', { type: 'checkbox', checked: false });
+    const simTextIn = el('input', { id: 'ppSimText', type: 'text', className: 'text-input', value: '支付宝收款到账0.01元', placeholder: '输入模拟收款通知文本，如：支付宝收款到账0.01元 / 微信支付收款19.99元' });
+
+    const copyBtn = (label, getVal) => el('button', {
+      type: 'button',
+      className: 'btn',
+      text: label,
+      onClick: async () => {
+        try {
+          await navigator.clipboard.writeText(getVal());
+          statusBox.textContent = `已复制：${label}`;
+        } catch {
+          statusBox.textContent = getVal();
+        }
+      },
+    });
+
+    const rotateBtn = el('button', {
+      type: 'button',
+      className: 'btn',
+      text: '轮换新密钥',
+      onClick: async () => {
+        try {
+          const res = await api('api/pay/personal/config', {
+            method: 'POST',
+            body: { action: 'rotate_token', persistLocal: persistChk.checked },
+          });
+          if (res.snapshot) {
+            indexSnapshot(res.snapshot);
+            tokIn.value = res.snapshot.personalPayStatus?.callbackToken || '';
+            renderShell();
+          }
+          statusBox.textContent = res.message || '密钥已轮换';
+        } catch (err) {
+          statusBox.textContent = err.message || '轮换失败';
+        }
+      },
+    });
+
+    const simBtn = el('button', {
+      type: 'button',
+      className: 'btn btn-crimson',
+      text: '触发模拟自动回调',
+      onClick: async () => {
+        try {
+          statusBox.textContent = '正在执行自动回调验签与精确金额匹配…';
+          const res = await api('api/pay/personal/test-callback', {
+            method: 'POST',
+            body: { text: simTextIn.value.trim() },
+          });
+          if (res.snapshot) { indexSnapshot(res.snapshot); renderShell(); }
+          statusBox.textContent = res.message || '回调匹配入账成功！';
+        } catch (err) {
+          statusBox.textContent = err.message || '未匹配到有效待付单';
+        }
+      },
+    });
+
+    const recipeBox = el('div', { className: 'shortcut-recipe-box' },
+      el('div', { style: { fontWeight: '800' }, text: 'iPhone 手机自动化 / 快捷指令 1 分钟接入说明（无须装第三方 App）' }),
+      el('div', { text: '① 零配置方案（推荐）：学生扫码后点「我已扫码付款」，系统秒推带 10 分钟一次性 HMAC-SHA256 签名的卡片到你 iPhone QQ 邮箱，点一下按钮即可免登录秒入账，学生网页 2 秒自动跳支付成功。' }),
+      el('div', { text: '② 全自动 / 桌面 1 键快捷指令：在 iPhone「快捷指令」新建「获取 URL 内容」（方法 POST、请求头 X-Callback-Token 填上方密钥、请求体 JSON 如下），挂到「收到银行动账信息」自动运行，或放到桌面一键输入金额触发：' }),
+      el('pre', { text: `POST ${cur.callbackUrl || 'https://39.107.82.193/express/api/pay/personal/callback'}\nHeader: X-Callback-Token: <上方回调密钥>\nBody (JSON): {"text": "支付宝收款到账0.01元"}` })
+    );
+
+    openModal({
+      title: '个人收款码与自动核验配置（支付宝 / 微信实码）',
+      primaryText: '保存自动核验参数',
+      cancelText: '关闭',
+      wide: true,
+      primaryAccent: true,
+      bodyNodes: [
+        el('div', { className: 'personal-qr-grid' },
+          buildQrUploadCard('ALIPAY_COUNTER', '个人支付宝收款码', cur.hasAlipayQr, cur.alipaySha, cur.alipayUpdatedAt),
+          buildQrUploadCard('WECHAT_COUNTER', '个人微信收款码', cur.hasWechatQr, cur.wechatSha, cur.wechatUpdatedAt)
+        ),
+        statusBox,
+        el('div', { className: 'waive-box' },
+          el('div', { style: { fontSize: '12.5px', fontWeight: '800' }, text: '自动核验回调与 iPhone 通知参数' }),
+          formField({ label: '自动回调 Webhook 地址', input: urlIn }),
+          formField({ label: '回调鉴权密钥（X-Callback-Token / HMAC-SHA256，绝不入库）', input: tokIn }),
+          el('div', { className: 'photo-upload-bar' },
+            copyBtn('复制回调地址', () => urlIn.value),
+            copyBtn('复制回调密钥', () => tokIn.value),
+            rotateBtn
+          ),
+          el('div', { className: 'form-grid-2' },
+            formField({ label: '站长 iPhone 通知邮箱（QQ 邮箱）', input: emailIn }),
+            formField({ label: '防撞单有效窗口（分钟，2–30）', input: expIn })
+          ),
+          formField({ label: '公网访问基址（用于生成站长手机一键放行链接）', input: baseIn }),
+          el('label', { className: 'checkbox-row' }, autoEmailChk, el('span', { text: '学生发起个人扫码充值单时立即自动发邮件给站长（不勾选则由学生点「我已付款」触发）' })),
+          el('label', { className: 'checkbox-row' }, persistChk, el('span', { text: '同步保存参数至本机私有配置（~/.campus-express-personal-pay.properties）' }))
+        ),
+        recipeBox,
+        el('div', { className: 'waive-box' },
+          el('div', { style: { fontSize: '12.5px', fontWeight: '800' }, text: '联调测试：模拟手机收到收款通知（真实走回调验签 + 金额匹配入账）' }),
+          el('div', { className: 'form-grid-2' },
+            formField({ label: '收款通知原文', input: simTextIn }),
+            el('div', { style: { display: 'flex', alignItems: 'flex-end', paddingBottom: '2px' } }, simBtn)
           )
         ),
-        btnBar,
-        copyFeedback,
-        po.note ? el('div', { className: 'form-tip', text: po.note }) : null,
       ],
-      onSubmit({ close }) { close(); return false; },
+      onSubmit({ close }) {
+        const expMin = parseInt(expIn.value, 10) || 5;
+        close();
+        runMutation('正在保存个人收款码自动核验参数…', () => api('api/pay/personal/config', {
+          method: 'POST',
+          body: {
+            ownerEmail: emailIn.value.trim(),
+            publicBaseUrl: baseIn.value.trim(),
+            expireMinutes: expMin,
+            autoEmailOnOrder: autoEmailChk.checked,
+            persistLocal: persistChk.checked,
+          },
+        }));
+        return false;
+      },
     });
   }
 

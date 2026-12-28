@@ -2490,12 +2490,153 @@ button, input, select, textarea {
   color: #000000;
 }
 
+/* ==================== Personal QR Live Cashier & Auto-Verify (v8) ==================== */
+.personal-qr-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.personal-qr-card {
+  border: 1.3px solid #000000;
+  background: #FFFFFF;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.personal-qr-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #000000;
+}
+
+.personal-qr-thumb-box {
+  width: 100%;
+  height: 170px;
+  border: 1px dashed #000000;
+  background: #FAFBFD;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 6px;
+}
+
+.personal-qr-thumb-box img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.cashier-qr-img {
+  width: 204px;
+  height: 204px;
+  object-fit: contain;
+  display: block;
+  border: 1px solid #000000;
+  background: #FFFFFF;
+  padding: 4px;
+}
+
+.cashier-amt-hero {
+  border: 1.4px solid #000000;
+  background: var(--hi-yellow);
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cashier-amt-num {
+  font-family: var(--font-num);
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--zzu-crimson);
+  letter-spacing: 0.02em;
+}
+
+.cashier-live-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border: 1.2px solid #000000;
+  background: #E8EEF6;
+  font-size: 12.8px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.cashier-live-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  background: var(--csai-navy);
+  margin-right: 6px;
+  vertical-align: middle;
+  animation: cashierPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes cashierPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+.cashier-success-card {
+  border: 1.6px solid #000000;
+  background: #E4F2E8;
+  padding: 20px 18px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.cashier-success-title {
+  font-size: 20px;
+  font-weight: 800;
+  color: #0F5132;
+}
+
+.shortcut-recipe-box {
+  border: 1.2px solid #000000;
+  background: #FAFBFD;
+  padding: 10px 12px;
+  font-size: 12.2px;
+  line-height: 1.6;
+  color: #000000;
+}
+
+.shortcut-recipe-box pre {
+  margin: 6px 0 0;
+  padding: 8px;
+  background: #FFFFFF;
+  border: 1px solid #000000;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
 @media (max-width: 820px) {
   .finance-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .pay-qr-stage,
-  .sms-phone-shell {
+  .sms-phone-shell,
+  .personal-qr-grid {
     grid-template-columns: 1fr;
   }
   .pay-qr-stage {
