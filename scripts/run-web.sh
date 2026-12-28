@@ -19,6 +19,9 @@ javac --release 17 -encoding UTF-8 -cp "lib/*" -d classes-web \
   src/station/AlipayConfig.java \
   src/station/PaymentGateway.java \
   src/station/AlipaySandboxGateway.java \
+  src/station/SmsConfig.java \
+  src/station/SmsTransport.java \
+  src/station/MultiChannelSmsGateway.java \
   src/station/MailConfig.java \
   src/station/MailTransport.java \
   src/station/QqSmtpTransport.java \

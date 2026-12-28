@@ -53,6 +53,8 @@ public final class StationService implements AutoCloseable {
     private volatile MailConfig mailConfig;
     private final PaymentGateway paymentGateway;
     private volatile AlipayConfig alipayConfig;
+    private final SmsTransport smsTransport;
+    private volatile SmsConfig smsConfig;
     private final ExpiryReminderEngine reminderEngine;
     private final EmailVerificationService verification;
     private final SecureRandom random = new SecureRandom();
@@ -61,20 +63,23 @@ public final class StationService implements AutoCloseable {
     public StationService(Db db) {
         this(db, new LeastLoadedZone(), new StartedDayFee(), new TieredWeightShippingFee(),
                 new QqSmtpTransport(), MailConfig.fromEnvironment(),
-                new AlipaySandboxGateway(), AlipayConfig.fromEnvironment(), new EmailVerificationService());
+                new AlipaySandboxGateway(), AlipayConfig.fromEnvironment(),
+                new MultiChannelSmsGateway(), SmsConfig.fromEnvironment(), new EmailVerificationService());
     }
 
     public StationService(Db db, SlotStrategy allocation, FeePolicy fees) {
         this(db, allocation, fees, new TieredWeightShippingFee(),
                 new QqSmtpTransport(), MailConfig.fromEnvironment(),
-                new AlipaySandboxGateway(), AlipayConfig.fromEnvironment(), new EmailVerificationService());
+                new AlipaySandboxGateway(), AlipayConfig.fromEnvironment(),
+                new MultiChannelSmsGateway(), SmsConfig.fromEnvironment(), new EmailVerificationService());
     }
 
     public StationService(Db db, SlotStrategy allocation, FeePolicy fees,
                           MailTransport mailTransport, MailConfig mailConfig) {
         this(db, allocation, fees, new TieredWeightShippingFee(),
                 mailTransport, mailConfig,
-                new AlipaySandboxGateway(), AlipayConfig.fromEnvironment(), new EmailVerificationService());
+                new AlipaySandboxGateway(), AlipayConfig.fromEnvironment(),
+                new MultiChannelSmsGateway(), SmsConfig.fromEnvironment(), new EmailVerificationService());
     }
 
     StationService(Db db, SlotStrategy allocation, FeePolicy fees,
@@ -82,12 +87,22 @@ public final class StationService implements AutoCloseable {
                    EmailVerificationService verification) {
         this(db, allocation, fees, new TieredWeightShippingFee(),
                 mailTransport, mailConfig,
-                new AlipaySandboxGateway(), AlipayConfig.fromEnvironment(), verification);
+                new AlipaySandboxGateway(), AlipayConfig.fromEnvironment(),
+                new MultiChannelSmsGateway(), SmsConfig.fromEnvironment(), verification);
     }
 
     StationService(Db db, SlotStrategy allocation, FeePolicy fees, ShippingFeePolicy shippingFees,
                    MailTransport mailTransport, MailConfig mailConfig,
                    PaymentGateway paymentGateway, AlipayConfig alipayConfig,
+                   EmailVerificationService verification) {
+        this(db, allocation, fees, shippingFees, mailTransport, mailConfig,
+                paymentGateway, alipayConfig, new MultiChannelSmsGateway(), SmsConfig.fromEnvironment(), verification);
+    }
+
+    StationService(Db db, SlotStrategy allocation, FeePolicy fees, ShippingFeePolicy shippingFees,
+                   MailTransport mailTransport, MailConfig mailConfig,
+                   PaymentGateway paymentGateway, AlipayConfig alipayConfig,
+                   SmsTransport smsTransport, SmsConfig smsConfig,
                    EmailVerificationService verification) {
         this.db = Objects.requireNonNull(db);
         this.allocation = Objects.requireNonNull(allocation);
@@ -97,6 +112,8 @@ public final class StationService implements AutoCloseable {
         this.mailConfig = Objects.requireNonNull(mailConfig);
         this.paymentGateway = Objects.requireNonNull(paymentGateway);
         this.alipayConfig = Objects.requireNonNull(alipayConfig);
+        this.smsTransport = Objects.requireNonNull(smsTransport);
+        this.smsConfig = Objects.requireNonNull(smsConfig);
         this.verification = Objects.requireNonNull(verification);
         this.reminderEngine = new ExpiryReminderEngine(this, this.mailTransport);
         if (this.mailConfig.autoEnabled() && this.mailConfig.isConfigured()) {
@@ -129,6 +146,7 @@ public final class StationService implements AutoCloseable {
     public ShippingFeePolicy shippingFeePolicy() { return shippingFees; }
     public MailConfig getMailConfig() { return mailConfig; }
     public AlipayConfig getAlipayConfig() { return alipayConfig; }
+    public SmsConfig getSmsConfig() { return smsConfig; }
     public ExpiryReminderEngine.EngineStatus reminderEngineStatus() { return reminderEngine.status(); }
 
     public void startReminderDaemon() { reminderEngine.start(); }
@@ -154,7 +172,7 @@ public final class StationService implements AutoCloseable {
         String loginId = text(id, "账号", 32);
         require(password != null && !password.isBlank(), "请输入密码");
         User user = transaction(false, c -> {
-            User found = first(c, "SELECT id,name,role,phone,email,active,pwd FROM users WHERE LOWER(id)=LOWER(?)",
+            User found = first(c, "SELECT id,name,role,phone,email,active,pwd,wallet_cents FROM users WHERE LOWER(id)=LOWER(?)",
                 r -> Passwords.verify(password, r.getString("pwd")) ? readUser(r) : null, loginId);
             require(found != null, "账号或密码不正确");
             require(found.active(), "账号已停用，请联系管理员");
@@ -472,9 +490,15 @@ public final class StationService implements AutoCloseable {
                 : list(c, "SELECT * FROM wallet_ledger ORDER BY id DESC",
                        StationService::readWalletRecord);
 
+            List<SmsRecord> smsLogs = student
+                ? list(c, "SELECT * FROM sms_logs WHERE student_id=? ORDER BY sent_at DESC,id DESC",
+                       StationService::readSmsRecord, actor.id())
+                : list(c, "SELECT * FROM sms_logs ORDER BY sent_at DESC,id DESC",
+                       StationService::readSmsRecord);
+
             return new Snapshot(users, kinds, slots, parcels, notices, events, reminders,
                     delegations, cases, poolOrders, credits, creditLogs,
-                    outbounds, payments, walletLogs, now());
+                    outbounds, payments, walletLogs, smsLogs, now());
         }, "ADMIN", "STAFF", "STUDENT");
     }
 
@@ -854,12 +878,12 @@ public final class StationService implements AutoCloseable {
         }, "ADMIN", "STAFF");
     }
 
-    /** 入库和通知必须同成同败。费率存入包裹，后续调价不会追溯到这次入库。 */
+    /** 入库和通知必须同成同败。费率存入包裹，后续调价不会追溯到这次入库；提交后在锁外自动触发取件码短信。 */
     public Parcel receive(User actor, String tracking, String studentId, String kindId) {
         String waybill = trackingId(tracking);
         String recipient = identifier(studentId, "收件人学号", 32);
         String type = identifier(kindId, "类型编号", 20).toUpperCase(Locale.ROOT);
-        return as(actor, true, c -> {
+        Parcel saved = as(actor, true, c -> {
             require(!exists(c, "SELECT 1 FROM parcels WHERE tracking=?", waybill), "该运单已登记，不能重复入库");
             User student = activeStudent(c, recipient);
             Kind kind = findKind(c, type);
@@ -883,6 +907,10 @@ public final class StationService implements AutoCloseable {
             log(c, actor, "入库上架", waybill + " · 收件人 " + student.id() + " · 货位 " + slot.id());
             return byTracking(c, waybill);
         }, "ADMIN", "STAFF");
+        if (smsConfig.autoOnReceive() && saved != null) {
+            dispatchParcelSmsBestEffort(actor, saved, "ARRIVAL");
+        }
+        return saved;
     }
 
     /** 兼容三参数重载：撤销委托或按默认约定发起待受托人确认的代取委托。 */
@@ -1964,7 +1992,7 @@ public final class StationService implements AutoCloseable {
             normalized.add(new BatchReceiveRequest(waybill, recipient, type));
         }
 
-        return as(actor, true, c -> {
+        BatchReceiveResult result = as(actor, true, c -> {
             Map<String, Kind> kindMap = new HashMap<>();
             for (Kind k : list(c, "SELECT * FROM kinds", StationService::readKind)) {
                 kindMap.put(k.id(), k);
@@ -2035,6 +2063,12 @@ public final class StationService implements AutoCloseable {
             log(c, actor, "批量入库", "共 " + saved.size() + " 件 · " + sample + " · 分区 " + dist);
             return new BatchReceiveResult(saved, saved.size());
         }, "ADMIN", "STAFF");
+        if (smsConfig.autoOnReceive() && result != null) {
+            for (Parcel p : result.parcels()) {
+                dispatchParcelSmsBestEffort(actor, p, "ARRIVAL");
+            }
+        }
+        return result;
     }
 
     /** 为指定在库包裹批量生成 100% 离线可打印的纯黑白二维码货架贴纸 HTML（仅管理员/站员）。 */
@@ -2742,6 +2776,207 @@ public final class StationService implements AutoCloseable {
             User sender = findUser(c, o.studentId());
             return QrCode.buildOutboundWaybillHtml(o, sender == null ? o.studentId() : sender.name());
         }, "ADMIN", "STAFF", "STUDENT");
+    }
+
+    // ==================== 多通道收件人手机短信网关（阿里云 SMS / HTTP-Spug / 仿真收件箱） ====================
+
+    /** 管理员专属：更新多通道手机短信网关配置（支持保存至 ~/.campus-express-sms.properties，严禁密钥入库）。 */
+    public void updateSmsConfig(User actor, SmsConfig incoming, boolean persistLocal) {
+        Objects.requireNonNull(incoming, "短信网关配置不能为空");
+        SmsConfig merged = incoming.withSecretsPreserved(this.smsConfig);
+        as(actor, true, c -> {
+            log(c, actor, "短信网关配置", merged.providerLabel() + " · 签名【" + merged.signName()
+                    + "】· " + (merged.autoOnReceive() ? "入库自动发短信" : "仅手动发送"));
+            return null;
+        }, "ADMIN");
+        this.smsConfig = merged;
+        if (persistLocal) {
+            try {
+                SmsConfig.saveLocal(merged);
+            } catch (IOException e) {
+                throw new IllegalStateException("短信配置已在内存生效，但写入用户主目录私有配置失败：" + e.getMessage(), e);
+            }
+        }
+    }
+
+    /** 管理员专属：向指定 11 位手机号发送测试短信，验证阿里云 HMAC-SHA1 / HTTP-Spug / 仿真手机收件箱链路。 */
+    public SmsRecord sendTestSms(User actor, String rawPhone) {
+        verifySessionAndRole(actor, "ADMIN");
+        String phone = validateMobilePhoneRequired(rawPhone, "测试收件手机号");
+        SmsConfig cfg = this.smsConfig;
+        String code = String.format(Locale.ROOT, "%06d", 100000 + random.nextInt(900000));
+        String content = "【" + cfg.signName() + "】短信通道测试成功，测试验证码 " + code
+                + "（通道：" + cfg.effectiveProviderLabel() + "）。";
+        SmsTransport.SmsRequest req = new SmsTransport.SmsRequest(
+                phone, "TEST", "", "", code, content, Map.of("code", code));
+        SmsRecord rec = dispatchSmsOutsideLock(actor.id(), null, "", "", req, true);
+        if ("FAILED".equals(rec.status())) {
+            throw new IllegalStateException("测试短信发送失败：" + rec.detail());
+        }
+        return rec;
+    }
+
+    /**
+     * 站员/管理员：为在库包裹发送或重发取件码 / 超期催取手机短信。
+     * 支持可选覆盖手机号（方便答辩或现场填写个人手机号真机验证），网络请求严格在写锁外执行。
+     */
+    public SmsRecord sendParcelSms(User actor, long parcelId, String rawOverridePhone, String rawScene) {
+        verifySessionAndRole(actor, "ADMIN", "STAFF");
+        String customPhone = trim(rawOverridePhone);
+        if (!customPhone.isEmpty()) {
+            validateMobilePhoneRequired(customPhone, "收件人手机号");
+        }
+        String scene = normalizeSmsScene(rawScene);
+        record ParcelSmsCtx(Parcel parcel, User student, LocalDateTime now, int feeCents) {}
+        ParcelSmsCtx ctx = as(actor, false, c -> {
+            Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcelId);
+            require(p != null && p.waiting(), "仅支持为仍在库待取的包裹发送取件或催取短信");
+            User stu = findUser(c, p.studentId());
+            require(stu != null, "未找到收件学生资料");
+            LocalDateTime current = now();
+            int fee = fees.calculate(p.deadline(), current, p.dailyCents());
+            return new ParcelSmsCtx(p, stu, current, fee);
+        }, "ADMIN", "STAFF");
+
+        String targetPhone = !customPhone.isEmpty() ? customPhone : trim(ctx.student().phone());
+        require(targetPhone.matches("1[3-9][0-9]{9}"),
+                "该收件学生尚未登记有效的 11 位中国大陆手机号，请在学生管理补充手机号或在此临时填写");
+
+        SmsConfig cfg = this.smsConfig;
+        String content;
+        if ("OVERDUE".equals(scene)) {
+            String feePart = ctx.feeCents() > 0 ? ("当前预估保管费 ¥" + yuan(ctx.feeCents())) : "即将超出免费保管期";
+            content = "【" + cfg.signName() + "】取件提醒：您的包裹 " + ctx.parcel().tracking()
+                    + "（货位 " + ctx.parcel().slotId() + "，取件码 " + ctx.parcel().code() + "）"
+                    + feePart + "，请尽快凭取件码或二维码到站领取。";
+        } else {
+            content = "【" + cfg.signName() + "】您的包裹 " + ctx.parcel().tracking()
+                    + " 已到站上架，货位 " + ctx.parcel().slotId() + "，取件码 " + ctx.parcel().code()
+                    + "。免费保管 " + ctx.parcel().freeHours() + " 小时，请凭取件码或扫码领取。";
+        }
+        Map<String, String> tplParams = Map.of(
+                "code", ctx.parcel().code(),
+                "tracking", ctx.parcel().tracking(),
+                "slot", ctx.parcel().slotId());
+        SmsTransport.SmsRequest req = new SmsTransport.SmsRequest(
+                targetPhone, scene, ctx.parcel().tracking(), ctx.parcel().slotId(),
+                ctx.parcel().code(), content, tplParams);
+        return dispatchSmsOutsideLock(actor.id(), ctx.parcel().id(), ctx.parcel().tracking(),
+                ctx.student().id(), req, true);
+    }
+
+    /** 站员/管理员：向指定收件学生或任意 11 位手机号发送自定义通知短信（同步落库 sms_logs 并记录操作日志）。 */
+    public SmsRecord sendCustomSms(User actor, String rawStudentId, String rawPhoneOverride, String rawBody) {
+        verifySessionAndRole(actor, "ADMIN", "STAFF");
+        String body = text(rawBody, "短信正文", 180);
+        String stuIdInput = trim(rawStudentId);
+        String phoneOverride = trim(rawPhoneOverride);
+        if (!phoneOverride.isEmpty()) {
+            validateMobilePhoneRequired(phoneOverride, "收件手机号");
+        }
+        User targetStu = stuIdInput.isEmpty() ? null : as(actor, false, c ->
+                activeStudent(c, identifier(stuIdInput, "收件学生学号", 32)), "ADMIN", "STAFF");
+        String finalPhone = !phoneOverride.isEmpty()
+                ? phoneOverride
+                : (targetStu == null ? "" : trim(targetStu.phone()));
+        require(finalPhone.matches("1[3-9][0-9]{9}"), "请填写有效的 11 位收件手机号，或选择已登记手机号的学生");
+
+        SmsConfig cfg = this.smsConfig;
+        String signPrefix = "【" + cfg.signName() + "】";
+        String fullContent = body.startsWith("【") ? body : (signPrefix + body);
+        SmsTransport.SmsRequest req = new SmsTransport.SmsRequest(
+                finalPhone, "MANUAL", "", "", "", safeClip(fullContent, 250), Map.of());
+        return dispatchSmsOutsideLock(actor.id(), null, "",
+                targetStu == null ? "" : targetStu.id(), req, true);
+    }
+
+    /** 入库上架提交后的无阻塞取件码短信触发（网络失败或无手机号仅记录日志，绝不回滚已入库包裹）。 */
+    private void dispatchParcelSmsBestEffort(User actor, Parcel parcel, String scene) {
+        try {
+            User stu = transaction(false, c -> findUser(c, parcel.studentId()));
+            String phone = stu == null ? "" : trim(stu.phone());
+            SmsConfig cfg = this.smsConfig;
+            String content = "【" + cfg.signName() + "】您的包裹 " + parcel.tracking()
+                    + " 已到站上架，货位 " + parcel.slotId() + "，取件码 " + parcel.code()
+                    + "。免费保管 " + parcel.freeHours() + " 小时，请凭取件码或扫码领取。";
+            if (!phone.matches("1[3-9][0-9]{9}")) {
+                recordSmsLogInTx(actor.id(), parcel.id(), parcel.tracking(), parcel.studentId(),
+                        phone.isEmpty() ? "未登记" : phone, scene, cfg.effectiveProvider(), "SKIPPED",
+                        parcel.code(), content, "", "收件人未登记 11 位手机号，已跳过短信发送", false);
+                return;
+            }
+            SmsTransport.SmsRequest req = new SmsTransport.SmsRequest(
+                    phone, scene, parcel.tracking(), parcel.slotId(), parcel.code(), content,
+                    Map.of("code", parcel.code(), "tracking", parcel.tracking(), "slot", parcel.slotId()));
+            dispatchSmsOutsideLock(actor.id(), parcel.id(), parcel.tracking(), parcel.studentId(), req, false);
+        } catch (RuntimeException ignored) {
+            // 短信投递异常严格隔离，绝不影响已提交的包裹入库主流程。
+        }
+    }
+
+    /** 核心防线：外部短信网关网络请求严格在写锁外执行，收到回执后再短事务落库 sms_logs。 */
+    private SmsRecord dispatchSmsOutsideLock(String actorId, Long parcelId, String tracking, String studentId,
+                                             SmsTransport.SmsRequest req, boolean writeAuditEvent) {
+        SmsConfig cfg = this.smsConfig;
+        SmsTransport.SmsDispatchResult res;
+        try {
+            res = smsTransport.send(cfg, req);
+        } catch (IOException | RuntimeException e) {
+            String err = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            res = new SmsTransport.SmsDispatchResult("FAILED", cfg.effectiveProvider(), "",
+                    "短信网关网络异常：" + safeClip(err, 210));
+        }
+        return recordSmsLogInTx(actorId, parcelId, tracking, studentId, req.phone(), req.scene(),
+                res.channel(), res.status(), req.pickupCode(), req.content(),
+                res.providerMessageId(), res.detail(), writeAuditEvent);
+    }
+
+    private SmsRecord recordSmsLogInTx(String actorId, Long parcelId, String tracking, String studentId,
+                                       String phone, String scene, String channel, String status,
+                                       String pickupCode, String content, String providerMsgId,
+                                       String detail, boolean writeAuditEvent) {
+        return transaction(true, c -> {
+            LocalDateTime ts = now();
+            update(c, """
+                INSERT INTO sms_logs(parcel_id,tracking,student_id,phone,scene,channel,status,pickup_code,content,provider_msg_id,detail,actor_id,sent_at)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """, parcelId, safeClip(tracking, 40), safeClip(studentId, 32), safeClip(phone, 24),
+                    scene, channel, status, safeClip(pickupCode, 12), safeClip(content, 255),
+                    safeClip(providerMsgId, 80), safeClip(detail, 255), actorId, Timestamp.valueOf(ts));
+            if (writeAuditEvent) {
+                String action = "TEST".equals(scene) ? "测试短信" : "发送手机短信";
+                String maskPhone = phone.length() == 11 ? phone.substring(0, 3) + "****" + phone.substring(7) : phone;
+                String evDetail = (tracking.isEmpty() ? "" : tracking + " · ") + maskPhone
+                        + " · " + channel + " · " + status;
+                update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES(?,?,?,?)",
+                        actorId, action, safeClip(evDetail, 255), Timestamp.valueOf(ts));
+            }
+            return first(c, "SELECT * FROM sms_logs ORDER BY id DESC LIMIT 1", StationService::readSmsRecord);
+        });
+    }
+
+    private static String normalizeSmsScene(String raw) {
+        String s = trim(raw).toUpperCase(Locale.ROOT);
+        if (s.isEmpty() || "ARRIVAL".equals(s)) return "ARRIVAL";
+        if ("OVERDUE".equals(s) || "MANUAL".equals(s) || "DELEGATION".equals(s) || "OUTBOUND".equals(s)) return s;
+        throw new IllegalArgumentException("不支持的短信场景：" + raw);
+    }
+
+    private static String validateMobilePhoneRequired(String raw, String field) {
+        String v = trim(raw);
+        require(v.matches("1[3-9][0-9]{9}"), field + "应为有效的 11 位中国大陆手机号（以 1 开头）");
+        return v;
+    }
+
+    private static SmsRecord readSmsRecord(ResultSet r) throws SQLException {
+        long pidRaw = r.getLong("parcel_id");
+        Long pid = r.wasNull() ? null : pidRaw;
+        return new SmsRecord(
+                r.getLong("id"), pid, r.getString("tracking"), r.getString("student_id"),
+                r.getString("phone"), r.getString("scene"), r.getString("channel"),
+                r.getString("status"), r.getString("pickup_code"), r.getString("content"),
+                r.getString("provider_msg_id"), r.getString("detail"), r.getString("actor_id"),
+                time(r, "sent_at"));
     }
 
     private PaymentOrder settlePendingPaymentInTx(Connection c, PaymentOrder po, String finalChannel,

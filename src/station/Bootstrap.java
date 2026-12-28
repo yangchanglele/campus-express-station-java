@@ -18,7 +18,7 @@ import static station.Sql.*;
  */
 final class Bootstrap {
     private Bootstrap() {}
-    private static final int CURRENT_REVISION = 6;
+    private static final int CURRENT_REVISION = 7;
 
     private static final String EMAIL_REMINDERS_DDL = """
         CREATE TABLE IF NOT EXISTS email_reminders(
@@ -255,6 +255,29 @@ final class Bootstrap {
             CHECK(status IN ('CREATED','WEIGHED','PAID','SHIPPED','CANCELLED')))
         """;
 
+    private static final String SMS_LOGS_DDL = """
+        CREATE TABLE IF NOT EXISTS sms_logs(
+            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+            parcel_id BIGINT,
+            tracking VARCHAR(40) NOT NULL DEFAULT '',
+            student_id VARCHAR(32) NOT NULL DEFAULT '',
+            phone VARCHAR(24) NOT NULL,
+            scene VARCHAR(24) NOT NULL,
+            channel VARCHAR(24) NOT NULL,
+            status VARCHAR(24) NOT NULL,
+            pickup_code VARCHAR(12) NOT NULL DEFAULT '',
+            content VARCHAR(255) NOT NULL,
+            provider_msg_id VARCHAR(80) NOT NULL DEFAULT '',
+            detail VARCHAR(255) NOT NULL DEFAULT '',
+            actor_id VARCHAR(32) NOT NULL,
+            sent_at DATETIME NOT NULL,
+            FOREIGN KEY(parcel_id) REFERENCES parcels(id),
+            FOREIGN KEY(actor_id) REFERENCES users(id),
+            CHECK(scene IN ('ARRIVAL','OVERDUE','MANUAL','DELEGATION','OUTBOUND','TEST')),
+            CHECK(channel IN ('SIMULATED','ALIYUN','HTTP_WEBHOOK')),
+            CHECK(status IN ('SENT','SIMULATED','FAILED','SKIPPED')))
+        """;
+
     private static final String[] SCHEMA = {
         """
         CREATE TABLE IF NOT EXISTS station_lock(
@@ -321,12 +344,14 @@ final class Bootstrap {
         CREDIT_LEDGER_DDL,
         WALLET_LEDGER_DDL,
         PAYMENT_ORDERS_DDL,
-        OUTBOUND_ORDERS_DDL
+        OUTBOUND_ORDERS_DDL,
+        SMS_LOGS_DDL
     };
 
     static void initialize(Db db, boolean demo) throws SQLException {
         try (Connection c = db.open(); Statement st = c.createStatement()) {
-            String scope = c.getMetaData().getDatabaseProductName().equals("H2") ? "CURRENT_SCHEMA" : "DATABASE()";
+            boolean isH2 = c.getMetaData().getDatabaseProductName().equals("H2");
+            String scope = isH2 ? "CURRENT_SCHEMA" : "DATABASE()";
             Integer hasMarker = first(c, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema="
                     + scope + " AND LOWER(table_name)='station_lock'", r -> r.getInt(1));
             if (hasMarker != null && hasMarker > 0) {
@@ -338,6 +363,8 @@ final class Bootstrap {
                     migrateV3ToV4(c, st, scope);
                     migrateV4ToV5(c, st);
                     migrateV5ToV6(c, st, scope);
+                    migrateV6ToV7(c, st);
+                    checkpointIfH2(isH2, st);
                     return;
                 }
                 if (version != null && version == 2) {
@@ -345,21 +372,34 @@ final class Bootstrap {
                     migrateV3ToV4(c, st, scope);
                     migrateV4ToV5(c, st);
                     migrateV5ToV6(c, st, scope);
+                    migrateV6ToV7(c, st);
+                    checkpointIfH2(isH2, st);
                     return;
                 }
                 if (version != null && version == 3) {
                     migrateV3ToV4(c, st, scope);
                     migrateV4ToV5(c, st);
                     migrateV5ToV6(c, st, scope);
+                    migrateV6ToV7(c, st);
+                    checkpointIfH2(isH2, st);
                     return;
                 }
                 if (version != null && version == 4) {
                     migrateV4ToV5(c, st);
                     migrateV5ToV6(c, st, scope);
+                    migrateV6ToV7(c, st);
+                    checkpointIfH2(isH2, st);
                     return;
                 }
                 if (version != null && version == 5) {
                     migrateV5ToV6(c, st, scope);
+                    migrateV6ToV7(c, st);
+                    checkpointIfH2(isH2, st);
+                    return;
+                }
+                if (version != null && version == 6) {
+                    migrateV6ToV7(c, st);
+                    checkpointIfH2(isH2, st);
                     return;
                 }
                 if (version != null) throw new SQLException("不支持的驿站库版本：" + version);
@@ -374,7 +414,19 @@ final class Bootstrap {
             } catch (SQLException | RuntimeException e) {
                 c.rollback();
                 throw e;
+            } finally {
+                c.setAutoCommit(true);
             }
+            checkpointIfH2(isH2, st);
+        }
+    }
+
+    private static void checkpointIfH2(boolean isH2, Statement st) {
+        if (!isH2) return;
+        try {
+            st.execute("CHECKPOINT SYNC");
+        } catch (SQLException ignored) {
+            // 内存库无需落盘检查点，忽略即可。
         }
     }
 
@@ -485,6 +537,21 @@ final class Bootstrap {
         st.execute(WALLET_LEDGER_DDL);
         st.execute(PAYMENT_ORDERS_DDL);
         st.execute(OUTBOUND_ORDERS_DDL);
+        c.setAutoCommit(false);
+        try {
+            update(c, "UPDATE station_lock SET revision=6 WHERE id=1");
+            c.commit();
+        } catch (SQLException | RuntimeException e) {
+            c.rollback();
+            throw e;
+        } finally {
+            c.setAutoCommit(true);
+        }
+    }
+
+    /** 兼容已有 revision=6 教学/云端库：无损补齐 sms_logs 多通道手机短信审计与仿真收件箱表。 */
+    private static void migrateV6ToV7(Connection c, Statement st) throws SQLException {
+        st.execute(SMS_LOGS_DDL);
         c.setAutoCommit(false);
         try {
             update(c, "UPDATE station_lock SET revision=? WHERE id=1", CURRENT_REVISION);
@@ -627,6 +694,27 @@ final class Bootstrap {
                     "包裹 " + tracking + " 已到站，货位 " + pos + "，取件码 " + code + "。免费保管 " + HOURS[t] + " 小时。", in);
             update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES('staff','入库上架',?,?)",
                     tracking + " · 收件人 " + owner + " · 货位 " + pos, in);
+            if (i < 4 || i == 15) {
+                Long smsPid = first(c, "SELECT id FROM parcels WHERE tracking=?", r -> r.getLong(1), tracking);
+                String ownerPhone = first(c, "SELECT phone FROM users WHERE id=?", r -> r.getString(1), owner);
+                if (smsPid != null && ownerPhone != null && !ownerPhone.isBlank()) {
+                    String smsBody = "【" + SmsConfig.DEFAULT_SIGN_NAME + "】您的包裹 " + tracking
+                            + " 已到站上架，货位 " + pos + "，取件码 " + code
+                            + "。免费保管 " + HOURS[t] + " 小时，请凭取件码或扫码领取。";
+                    update(c, """
+                        INSERT INTO sms_logs(parcel_id,tracking,student_id,phone,scene,channel,status,pickup_code,content,provider_msg_id,detail,actor_id,sent_at)
+                        VALUES(?,?,?,?,'ARRIVAL','SIMULATED','SIMULATED',?,?,?,'演示初始化：入库自动触发取件码短信（仿真手机收件箱）','staff',?)
+                        """, smsPid, tracking, owner, ownerPhone, code, smsBody, "SIM-INIT-" + (1001 + i), in);
+                    if (i == 15) {
+                        String overdueSms = "【" + SmsConfig.DEFAULT_SIGN_NAME + "】超期提醒：您的包裹 " + tracking
+                                + "（货位 " + pos + "，取件码 " + code + "）已超出免费保管期，请尽快到站领取以免继续产生保管费。";
+                        update(c, """
+                            INSERT INTO sms_logs(parcel_id,tracking,student_id,phone,scene,channel,status,pickup_code,content,provider_msg_id,detail,actor_id,sent_at)
+                            VALUES(?,?,?,?,'OVERDUE','SIMULATED','SIMULATED',?,?,?,'演示初始化：超期包裹短信催取记录','staff',?)
+                            """, smsPid, tracking, owner, ownerPhone, code, overdueSms, "SIM-OVERDUE-" + (1001 + i), now.minusMinutes(45));
+                    }
+                }
+            }
             if (helper != null) {
                 Long pid = first(c, "SELECT id FROM parcels WHERE tracking=?", r -> r.getLong(1), tracking);
                 if (i == 1 && pid != null) {

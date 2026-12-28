@@ -11,7 +11,7 @@
     WALLET: { key: 'WALLET', label: '钱包收银', short: '钱包', glyph: 'type' },
     OVERDUE: { key: 'OVERDUE', label: '超时预警', short: '预警', glyph: 'warning' },
     CHART: { key: 'CHART', label: '数据统计', short: '统计', glyph: 'chart' },
-    NOTICE: { key: 'NOTICE', label: '站内通知', short: '通知', glyph: 'notice' },
+    NOTICE: { key: 'NOTICE', label: '通知短信', short: '通知', glyph: 'notice' },
     LOG: { key: 'LOG', label: '操作日志', short: '日志', glyph: 'log' },
     STUDENT: { key: 'STUDENT', label: '学生管理', short: '学生', glyph: 'student' },
     SLOT: { key: 'SLOT', label: '货架管理', short: '货架', glyph: 'shelf' },
@@ -57,6 +57,7 @@
     openPoolByParcel: new Map(),
     creditByStudent: new Map(),
     tableUi: {}, // page -> { q, filterIdx, sortCol, sortDir, selectedKey }
+    noticeTab: 'SMS', // 'SMS' | 'NOTICE'
     activeTableCtx: null,
     dbHealth: { status: 'checking', mode: '数据库连接', latencyMs: null, canResetDemo: false },
   };
@@ -290,7 +291,8 @@
     if (key === 'OUTBOUND') return isStudent() ? '在线寄件' : '寄件出站';
     if (key === 'WALLET') return isStudent() ? '校园钱包' : '钱包收银';
     if (key === 'STUDENT') return isAdmin() ? '账号管理' : '学生名录';
-    return PAGES[key].label;
+    if (key === 'SMS_LOGS') return '手机短信审计台账';
+    return PAGES[key]?.label || key;
   }
 
   function walletCentsOf(userId) {
@@ -1292,13 +1294,13 @@
   }
 
   function renderStatusCell(raw) {
-    if (raw === '已超时' || raw === '已停用' || raw === '已取消') {
+    if (raw === '已超时' || raw === '已停用' || raw === '已取消' || raw === '发送失败' || raw === '无手机号跳过') {
       return el('span', { className: 'status-seal is-red', text: raw });
     }
-    if (raw === '即将超时' || raw === '已委托' || raw === '已核价·待支付' || raw === '待支付/待确认' || raw === '待验视称重') {
+    if (raw === '即将超时' || raw === '已委托' || raw === '已核价·待支付' || raw === '待支付/待确认' || raw === '待验视称重' || raw === '仿真收件箱') {
       return el('span', { className: 'status-seal is-amber', text: raw });
     }
-    if (raw === '待取件' || raw === '使用中' || raw === '已启用' || raw === '已支付·待揽收' || raw === '已支付入账' || raw === '快递员已揽收') {
+    if (raw === '待取件' || raw === '使用中' || raw === '已启用' || raw === '已支付·待揽收' || raw === '已支付入账' || raw === '快递员已揽收' || raw === '已真发送达') {
       return el('span', { className: 'status-seal is-ok', text: raw });
     }
     return el('span', { className: 'status-text-plain', text: raw });
@@ -1804,12 +1806,14 @@
             } else {
               list.push({ label: '核验出库', kind: 'primary', run: openCheckoutDialog });
               if (warningPage) {
+                list.push({ label: '发短信', run: (item) => openSendParcelSmsDialog(item, true) });
                 list.push({ label: '发邮件', run: openSingleParcelMailDialog });
                 const overHours = p.overdue ? Math.floor((nowMs - parseTsMs(p.deadline)) / 3600000) : 0;
                 if (isAdmin() && overHours >= 72) {
                   list.push({ label: '清架', run: openClearStaleDialog });
                 }
               } else {
+                list.push({ label: '发短信', run: (item) => openSendParcelSmsDialog(item, false) });
                 list.push({ label: '换位', run: openRelocateDialog });
                 list.push({ label: '破损', run: openReportExceptionDialog });
               }
@@ -2090,26 +2094,190 @@
   }
 
   function renderNoticesPage(container) {
-    const columns = ['发送时间', '收件人', '通知内容'];
-    const rows = state.snapshot.notices.map((n) => {
-      const cells = [fullDate(n.created), whoOf(n.studentId), n.body];
-      return { key: String(n.id), item: n, cells, searchText: cells.join(' ').toLowerCase() };
-    });
-    const detail = (n) => showInfoDialog('站内通知', ['时间', fullDate(n.created), '收件人', whoOf(n.studentId), '内容', n.body]);
-    const actions = [{ label: '查看通知', glyph: 'notice', requiresRecord: true, run: detail }];
-    if (!isStudent()) {
-      actions.push({ label: '发布通知', glyph: 'plus', primary: true, requiresRecord: false, run: openPublishNoticeDialog });
+    const snap = state.snapshot;
+    const student = isStudent();
+    const smsLogs = snap.smsLogs || [];
+    const smsSt = snap.smsStatus || {};
+    const notices = snap.notices || [];
+    if (state.noticeTab !== 'SMS' && state.noticeTab !== 'NOTICE') {
+      state.noticeTab = 'SMS';
     }
+
+    const tabBar = el('div', { className: 'notice-subtabs' },
+      el('div', { className: 'notice-tab-group' },
+        el('button', {
+          type: 'button',
+          className: 'notice-tab-btn' + (state.noticeTab === 'SMS' ? ' is-active' : ''),
+          text: student ? `手机短信收件箱（${smsLogs.length}）` : `收件人手机短信（${smsLogs.length}）`,
+          onClick: () => { state.noticeTab = 'SMS'; renderShell(); },
+        }),
+        el('button', {
+          type: 'button',
+          className: 'notice-tab-btn' + (state.noticeTab === 'NOTICE' ? ' is-active' : ''),
+          text: `站内消息通知（${notices.length}）`,
+          onClick: () => { state.noticeTab = 'NOTICE'; renderShell(); },
+        })
+      ),
+      el('div', { className: 'notice-tab-group' },
+        isAdmin() ? el('button', {
+          type: 'button',
+          className: 'btn',
+          text: '短信网关配置',
+          onClick: openSmsConfigDialog,
+        }) : null
+      )
+    );
+    container.appendChild(tabBar);
+
+    const gwBar = el('div', { className: 'sms-gateway-bar' + (smsSt.configured ? ' is-live' : '') },
+      el('span', {
+        text: `多通道手机短信网关：${smsSt.summary || '离线仿真手机收件箱'}`,
+      }),
+      el('span', {
+        text: smsSt.configured
+          ? `当前真发模式：${smsSt.effectiveProviderLabel || smsSt.effectiveProvider}`
+          : (student ? '包裹入库上架自动下发取件码短信' : '未填云密钥时自动降级仿真收件箱（可随时切阿里云/Spug真发）'),
+      })
+    );
+    container.appendChild(gwBar);
+
+    if (state.noticeTab === 'NOTICE') {
+      const columns = ['发送时间', '收件人', '通知内容'];
+      const rows = notices.map((n) => {
+        const cells = [fullDate(n.created), whoOf(n.studentId), n.body];
+        return { key: String(n.id), item: n, cells, searchText: cells.join(' ').toLowerCase() };
+      });
+      const detail = (n) => showInfoDialog('站内通知', ['时间', fullDate(n.created), '收件人', whoOf(n.studentId), '内容', n.body]);
+      const actions = [{ label: '查看通知', glyph: 'notice', requiresRecord: true, run: detail }];
+      if (!student) {
+        actions.push({ label: '发布通知', glyph: 'plus', primary: true, requiresRecord: false, run: openPublishNoticeDialog });
+      }
+      buildDataTable(container, {
+        pageKey: 'NOTICE',
+        hint: '搜通知内容、收件人或日期',
+        columns,
+        statusCol: -1,
+        options: [],
+        rows,
+        actions,
+        onDetail: detail,
+        emptyMessage: '入库、委托和取件后，站内通知会显示在这里。',
+      });
+      return;
+    }
+
+    // SMS Tab
+    if (student) {
+      const self = snap.users.find((u) => u.id === snap.actor.id) || snap.actor;
+      const realCnt = smsLogs.filter((r) => r.status === 'SENT').length;
+      const simCnt = smsLogs.filter((r) => r.status === 'SIMULATED').length;
+
+      const handset = el('div', { className: 'sms-handset-panel' },
+        el('div', { className: 'sms-handset-top' },
+          el('span', { text: '收件人手机短信终端' }),
+          el('span', { className: 'status-seal ' + (smsSt.configured ? 'is-ok' : 'is-amber'), text: smsSt.configured ? '云短信真发' : '仿真收件箱' })
+        ),
+        el('div', { className: 'sms-handset-phone', text: self.phone || '未登记手机号' }),
+        detailRow('收件学生', `${self.name}（${self.id}）`),
+        detailRow('短信签名', `【${smsSt.signName || '郑州大学快递驿站'}】`),
+        detailRow('累计收到短信', `${smsLogs.length} 条（真发 ${realCnt} / 仿真 ${simCnt}）`),
+        el('div', {
+          className: 'form-tip',
+          text: self.phone
+            ? '包裹入库上架后将自动向您的手机号发送含货位与 6 位取件码的短信；管理员接入阿里云 SMS 或 Spug 网关后将同步真发至您的实体手机。'
+            : '您尚未登记 11 位手机号，请点击顶部「资料」补充手机号以便接收取件码短信。',
+        }),
+        el('button', {
+          type: 'button',
+          className: 'btn',
+          text: '修改绑定手机号',
+          onClick: openProfileDialog,
+        })
+      );
+
+      const listCol = el('div', { className: 'sms-card-list' });
+      if (smsLogs.length === 0) {
+        listCol.appendChild(el('div', { className: 'sms-msg-card' },
+          el('div', { className: 'sms-msg-body', text: '暂无手机短信记录；有新包裹入库上架或驿站发送提醒后，取件码短信会实时显示在此收件箱中。' })
+        ));
+      } else {
+        for (const r of smsLogs) {
+          const matchingParcel = r.parcelId ? snap.parcels.find((p) => p.id === r.parcelId && p.waiting) : null;
+          listCol.appendChild(el('article', {
+            className: 'sms-msg-card' + (r.scene === 'OVERDUE' ? ' is-overdue' : ''),
+          },
+            el('div', { className: 'sms-msg-head' },
+              el('div', { className: 'sms-msg-tags' },
+                el('span', { className: 'delegate-tag', text: r.sceneLabel }),
+                renderStatusCell(r.statusLabel),
+                r.pickupCode ? el('span', { className: 'sms-code-pill', text: `取件码 ${r.pickupCode}` }) : null
+              ),
+              el('span', { text: fullDate(r.sentAt) })
+            ),
+            el('div', { className: 'sms-msg-body', text: r.content }),
+            el('div', { className: 'sms-msg-foot' },
+              el('span', {
+                text: `接收号：${r.phone} · 通道：${r.channelLabel}${r.providerMsgId ? ` · 回执 ${r.providerMsgId}` : ''}`,
+              }),
+              matchingParcel ? el('button', {
+                type: 'button',
+                className: 'row-btn is-primary',
+                text: '打开取件码凭证',
+                onClick: () => openPickupVoucherDialog(matchingParcel),
+              }) : null
+            )
+          ));
+        }
+      }
+      container.appendChild(el('div', { className: 'sms-phone-shell' }, handset, listCol));
+      return;
+    }
+
+    // Staff / Admin SMS Audit Ledger
+    const columns = ['发送时间', '收件手机号', '关联运单', '场景', '取件码', '投递通道', '状态', '短信正文'];
+    const rows = smsLogs.map((r) => {
+      const cells = [
+        shortDate(r.sentAt),
+        r.phone || '—',
+        r.tracking || '—',
+        r.sceneLabel,
+        r.pickupCode || '—',
+        r.channelLabel,
+        r.statusLabel,
+        r.content,
+      ];
+      const extra = `${r.studentId || ''} ${whoOf(r.studentId)} ${r.providerMsgId || ''} ${r.detail || ''} ${r.actorId || ''}`;
+      return { key: String(r.id), item: r, cells, searchText: (cells.join(' ') + ' ' + extra).toLowerCase() };
+    });
+    const detail = (r) => showInfoDialog(`手机短信回执 #${r.id}`, [
+      '收件手机号', r.phone,
+      '关联学生', r.studentId ? whoOf(r.studentId) : '直发手机号',
+      '关联运单号', r.tracking || '—',
+      '短信场景', r.sceneLabel,
+      '取件码', r.pickupCode || '—',
+      '投递通道', r.channelLabel,
+      '投递状态', r.statusLabel,
+      '网关回执号', r.providerMsgId || '—',
+      '短信正文', r.content,
+      '详细回执说明', r.detail || '—',
+      '触发经办 / 时间', `${whoOf(r.actorId)} · ${fullDate(r.sentAt)}`,
+    ]);
+    const actions = [
+      { label: '发手机短信', glyph: 'plus', primary: true, requiresRecord: false, run: () => openSendCustomSmsDialog('', '') },
+      { label: '查看回执', glyph: 'notice', requiresRecord: true, run: detail },
+      { label: '导出 CSV', glyph: 'export', requiresRecord: false, run: (getVis) => exportTableCsv('手机短信审计台账', columns, getVis()) },
+    ];
     buildDataTable(container, {
-      pageKey: 'NOTICE',
-      hint: '搜通知内容、收件人或日期',
+      pageKey: 'SMS_LOGS',
+      hint: '搜收件手机号、运单号、学号/姓名、取件码或短信内容',
       columns,
-      statusCol: -1,
-      options: [],
+      statusCol: 6,
+      options: ['全部状态', '已真发送达', '仿真收件箱', '发送失败', '无手机号跳过'],
       rows,
       actions,
+      rowClass: (r) => (r.status === 'FAILED' || r.status === 'SKIPPED' ? 'row-is-overdue' : r.status === 'SIMULATED' ? 'row-is-warn' : ''),
       onDetail: detail,
-      emptyMessage: '入库、委托和取件后，站内通知会显示在这里。',
+      emptyMessage: '包裹入库上架后将自动向收件人发送取件码短信，也可在上方点击「发手机短信」即时触发。',
     });
   }
 
@@ -6102,6 +6270,251 @@
             sandbox: sbChk.checked,
             persistLocal: persistChk.checked,
           },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openSendParcelSmsDialog(p, overdueDefault = false) {
+    if (!p.waiting) {
+      showMessage('操作提示', '仅支持为仍在库待取的包裹发送手机短信。');
+      return;
+    }
+    const owner = (state.snapshot.users || []).find((u) => u.id === p.studentId);
+    const smsSt = state.snapshot.smsStatus || {};
+    const sceneSel = el('select', { id: 'smsParcelScene', className: 'select-input' },
+      el('option', { value: 'ARRIVAL', text: '入库取件码短信（货位 + 6 位取件码）', selected: !overdueDefault }),
+      el('option', { value: 'OVERDUE', text: '到期/超期催取短信（含当前预估费用）', selected: Boolean(overdueDefault) })
+    );
+    const phoneIn = el('input', {
+      id: 'smsParcelPhone',
+      type: 'text',
+      className: 'text-input',
+      value: (owner && owner.phone) || '',
+      placeholder: '11 位中国大陆手机号（可改为自己的手机号现场真机测试）',
+      maxlength: '11',
+    });
+    openModal({
+      title: `向收件人发送手机短信 · ${p.tracking}`,
+      primaryText: '立即发送短信',
+      cancelText: '取消',
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('包裹 / 货位 / 取件码', `${p.tracking} · ${p.slotId} · ${p.code || '—'}`),
+        detailRow('收件学生', whoOf(p.studentId)),
+        detailRow('当前生效通道', `${smsSt.effectiveProviderLabel || '离线仿真手机收件箱'}（签名【${smsSt.signName || '郑州大学快递驿站'}】）`),
+        formField({ label: '短信场景模板', input: sceneSel }),
+        formField({ label: '收件人 11 位手机号', input: phoneIn, required: true }),
+        el('div', {
+          className: 'form-tip',
+          text: '外部短信 HTTP 请求严格执行在写锁之外；若已接入阿里云 SMS 或 Spug/HTTP 网关将真实送达该手机号，未配置密钥时自动投递至站内仿真手机收件箱并写入 sms_logs 审计台账。',
+        }),
+      ],
+      onSubmit({ setError, close }) {
+        const phone = phoneIn.value.trim();
+        if (!/^1[3-9][0-9]{9}$/.test(phone)) {
+          setError('请输入有效的 11 位中国大陆手机号（以 1 开头）', phoneIn);
+          return false;
+        }
+        const scene = sceneSel.value;
+        close();
+        runMutation(`正在向 ${phone} 发送手机短信…`, () => api('api/sms/parcel', {
+          method: 'POST',
+          body: { parcelId: p.id, phone, scene },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openSendCustomSmsDialog(preStudentId = '', prePhone = '') {
+    const smsSt = state.snapshot.smsStatus || {};
+    const students = (state.snapshot.users || []).filter((u) => u.role === 'STUDENT' && u.active);
+    const stuSel = el('select', { id: 'smsCustomStu', className: 'select-input' },
+      el('option', { value: '', text: '— 不关联学生（仅按下方手机号直发）—' }),
+      ...students.map((u) => el('option', {
+        value: u.id,
+        text: `${u.name}（${u.id}${u.phone ? ` · ${u.phone}` : ' · 未填手机'}）`,
+        selected: u.id === preStudentId,
+      }))
+    );
+    const phoneIn = el('input', {
+      id: 'smsCustomPhone',
+      type: 'text',
+      className: 'text-input',
+      value: prePhone || '',
+      placeholder: '11 位中国大陆手机号（选择学生后自动带出，也可直接输入）',
+      maxlength: '11',
+    });
+    stuSel.addEventListener('change', () => {
+      const picked = students.find((u) => u.id === stuSel.value);
+      if (picked && picked.phone) phoneIn.value = picked.phone;
+    });
+    const bodyIn = el('textarea', {
+      id: 'smsCustomBody',
+      className: 'batch-textarea',
+      style: { minHeight: '84px' },
+      placeholder: '输入短信正文（最多 180 字，将自动补齐短信签名）',
+    });
+    bodyIn.value = '您好，您有快递包裹在郑州大学校园驿站待领取，请携带有效取件码或扫码凭证到站办理。';
+
+    openModal({
+      title: '向收件人发送自定义手机短信',
+      primaryText: '发送短信',
+      cancelText: '取消',
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('当前短信通道', smsSt.summary || '离线仿真手机收件箱'),
+        formField({ label: '选择收件学生（选填）', input: stuSel }),
+        formField({ label: '收件人 11 位手机号', input: phoneIn, required: true }),
+        formField({ label: '短信正文内容（最多 180 字）', input: bodyIn, required: true }),
+        el('div', {
+          className: 'form-tip',
+          text: `系统将自动补充前缀签名【${smsSt.signName || '郑州大学快递驿站'}】；所有发送回执均记入 sms_logs 与操作日志。`,
+        }),
+      ],
+      onSubmit({ setError, close }) {
+        const phone = phoneIn.value.trim();
+        const content = bodyIn.value.trim();
+        if (!/^1[3-9][0-9]{9}$/.test(phone)) {
+          setError('请输入有效的 11 位中国大陆手机号', phoneIn);
+          return false;
+        }
+        if (!content || content.length > 180) {
+          setError('短信正文不能为空且不能超过 180 个字符', bodyIn);
+          return false;
+        }
+        const studentId = stuSel.value;
+        close();
+        runMutation(`正在向 ${phone} 发送短信…`, () => api('api/sms/custom', {
+          method: 'POST',
+          body: { studentId, phone, content },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openSmsConfigDialog() {
+    const cur = state.snapshot.smsStatus || {};
+    const provSel = el('select', { id: 'smsCfgProvider', className: 'select-input' },
+      el('option', { value: 'SIMULATED', text: 'SIMULATED · 离线仿真手机收件箱（默认零门槛，免云密钥）', selected: (cur.provider || 'SIMULATED') === 'SIMULATED' }),
+      el('option', { value: 'ALIYUN', text: 'ALIYUN · 阿里云 SMS（纯 JDK HMAC-SHA1 直连）', selected: cur.provider === 'ALIYUN' }),
+      el('option', { value: 'HTTP_WEBHOOK', text: 'HTTP_WEBHOOK · 通用 HTTP / Spug 推送助手短信网关', selected: cur.provider === 'HTTP_WEBHOOK' })
+    );
+    const signIn = el('input', { id: 'smsCfgSign', type: 'text', className: 'text-input', value: cur.signName || '郑州大学快递驿站', placeholder: '如：郑州大学快递驿站（阿里云测试签名可填：阿里云短信测试）' });
+    const aliEpIn = el('input', { id: 'smsCfgAliEp', type: 'text', className: 'text-input', value: cur.aliyunEndpoint || 'https://dysmsapi.aliyuncs.com' });
+    const aliKeyIn = el('input', { id: 'smsCfgAliKey', type: 'text', className: 'text-input', value: cur.aliyunAccessKeyId || '', placeholder: '阿里云 AccessKeyId' });
+    const aliSecIn = el('input', {
+      id: 'smsCfgAliSec',
+      type: 'password',
+      className: 'text-input',
+      placeholder: cur.hasAliyunSecret ? '已配置 AccessKeySecret（留空保持不变）' : '阿里云 AccessKeySecret（绝不落库/不回显）',
+    });
+    const aliTplIn = el('input', { id: 'smsCfgAliTpl', type: 'text', className: 'text-input', value: cur.aliyunTemplateCode || '', placeholder: '如阿里云官方测试模板 SMS_154950909' });
+    const hookUrlIn = el('input', { id: 'smsCfgHookUrl', type: 'text', className: 'text-input', value: cur.webhookUrl || '', placeholder: '如 https://push.spug.cc/send/<your_key> 或自定义 HTTP 短信地址' });
+    const hookTokIn = el('input', {
+      id: 'smsCfgHookTok',
+      type: 'password',
+      className: 'text-input',
+      placeholder: cur.hasWebhookToken ? '已配置 Bearer Token（留空保持不变）' : '选填：Authorization Bearer Token',
+    });
+    const autoChk = el('input', { type: 'checkbox', checked: cur.autoOnReceive !== false });
+    const persistChk = el('input', { type: 'checkbox', checked: false });
+    const testPhoneIn = el('input', { id: 'smsCfgTestPhone', type: 'text', className: 'text-input', placeholder: '选填：11 位测试手机号（填写后可点下方按钮立即测发一条）', maxlength: '11' });
+
+    const aliyunBox = el('div', { className: 'waive-box' },
+      el('div', { style: { fontSize: '12.5px', fontWeight: '800' }, text: '阿里云 SMS 参数（纯 JDK HMAC-SHA1，无需第三方 SDK）' }),
+      el('div', { className: 'form-grid-2' },
+        formField({ label: 'AccessKeyId', input: aliKeyIn }),
+        formField({ label: 'AccessKeySecret', input: aliSecIn })
+      ),
+      el('div', { className: 'form-grid-2' },
+        formField({ label: '短信模板 Code', input: aliTplIn }),
+        formField({ label: 'API 端点 URL', input: aliEpIn })
+      )
+    );
+
+    const hookBox = el('div', { className: 'waive-box' },
+      el('div', { style: { fontSize: '12.5px', fontWeight: '800' }, text: '通用 HTTP / Spug 推送助手短信网关参数' }),
+      formField({ label: 'Webhook URL（支持 POST JSON 或 {phone}/{code}/{content} 占位符）', input: hookUrlIn }),
+      formField({ label: '鉴权令牌 Bearer Token（选填）', input: hookTokIn })
+    );
+
+    const syncVisibility = () => {
+      aliyunBox.hidden = provSel.value !== 'ALIYUN';
+      hookBox.hidden = provSel.value !== 'HTTP_WEBHOOK';
+    };
+    provSel.addEventListener('change', syncVisibility);
+    syncVisibility();
+
+    const buildPayload = (sendTest) => ({
+      provider: provSel.value,
+      signName: signIn.value.trim() || '郑州大学快递驿站',
+      aliyunEndpoint: aliEpIn.value.trim() || 'https://dysmsapi.aliyuncs.com',
+      aliyunAccessKeyId: aliKeyIn.value.trim(),
+      aliyunAccessKeySecret: aliSecIn.value.trim(),
+      aliyunTemplateCode: aliTplIn.value.trim(),
+      webhookUrl: hookUrlIn.value.trim(),
+      webhookToken: hookTokIn.value.trim(),
+      autoOnReceive: autoChk.checked,
+      persistLocal: persistChk.checked,
+      sendTest,
+      testPhone: testPhoneIn.value.trim(),
+    });
+
+    const testBtn = el('button', {
+      type: 'button',
+      className: 'btn',
+      text: '保存并发送测试短信',
+      onClick: () => {
+        const ph = testPhoneIn.value.trim();
+        if (!/^1[3-9][0-9]{9}$/.test(ph)) {
+          const errEl = document.getElementById('modalError');
+          if (errEl) errEl.textContent = '请先在下方填写有效的 11 位测试手机号后再发送测试短信';
+          testPhoneIn.focus();
+          return;
+        }
+        if (modalDialog.open) modalDialog.close();
+        runMutation(`正在保存配置并向 ${ph} 发送测试短信…`, () => api('api/sms/config', {
+          method: 'POST',
+          body: buildPayload(true),
+        }));
+      },
+    });
+
+    openModal({
+      title: '多通道手机短信网关配置（纯 JDK 零 SDK）',
+      primaryText: '保存网关配置',
+      cancelText: '取消',
+      wide: true,
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('当前通道状态', cur.summary || '离线仿真手机收件箱'),
+        el('div', { className: 'form-grid-2' },
+          formField({ label: '短信运行通道', input: provSel, required: true }),
+          formField({ label: '短信签名名称', input: signIn, required: true })
+        ),
+        aliyunBox,
+        hookBox,
+        el('label', { className: 'checkbox-row' }, autoChk, el('span', { text: '包裹入库上架（单件 / 批量）后自动向收件人手机号发送取件码短信' })),
+        el('label', { className: 'checkbox-row' }, persistChk, el('span', { text: '同步持久化至本机用户目录私有配置（~/.campus-express-sms.properties，严禁提交仓库）' })),
+        el('div', { className: 'form-grid-2' },
+          formField({ label: '联调测试手机号（选填）', input: testPhoneIn }),
+          el('div', { style: { display: 'flex', alignItems: 'flex-end', paddingBottom: '2px' } }, testBtn)
+        ),
+        el('div', {
+          className: 'form-tip',
+          text: '个人开发者免营业执照实测路径：① 阿里云短信控制台「快速学习与测试」绑定本人手机号，签名填「阿里云短信测试」、模板填 SMS_154950909；② 或使用 Spug 推送助手短信 Webhook（原生兼容 targets/code/msg JSON 字段）。密钥绝不入库、绝不提交仓库。',
+        }),
+      ],
+      onSubmit({ setError, close }) {
+        if (!signIn.value.trim()) { setError('请填写短信签名名称', signIn); return false; }
+        close();
+        runMutation('正在保存多通道短信网关配置…', () => api('api/sms/config', {
+          method: 'POST',
+          body: buildPayload(false),
         }));
         return false;
       },

@@ -146,4 +146,14 @@
 
 ---
 
+## 11. 多通道收件人手机短信网关与仿真手机收件箱（`v7`）
+
+在 `revision=7` 下新增 `sms_logs` 审计表与纯 JDK 零第三方 SDK 多通道短信网关（`SmsConfig` / `SmsTransport` / `MultiChannelSmsGateway`）：支持 **阿里云 SMS（`HMAC-SHA1` 签名直连，兼容官方测试模板 `SMS_154950909`）**、**通用 HTTP / Spug 推送助手短信 Webhook** 以及默认零门槛的 **离线仿真手机收件箱**。单件与批量入库在写锁外自动向收件人手机号发送取件码短信，学生端按学号严格隔离查阅手机短信收件箱并一键打开取件凭证，站员/管理员支持按单重发或自定义发送手机短信。
+
+| 学生端 · 仿真手机短信收件箱（取件码高亮 + 凭证直达） | 管理员端 · 短信审计台账与多通道网关配置弹窗（阿里云 / Spug） |
+| :---: | :---: |
+| ![学生端手机短信收件箱](../screenshots/web/sms_student_inbox.png) | ![多通道短信网关配置](../screenshots/web/sms_admin_gateway.png) |
+
+---
+
 [返回项目首页](../README.md)

@@ -3185,4 +3185,166 @@ final class StationDialogs {
             return "支付宝沙箱配置已更新：\n" + frame.service.getAlipayConfig().maskedSummary();
         });
     }
+
+    /** 站员/管理员：针对在库包裹给收件人手机号发送/重发取件码或超期催取短信。 */
+    void sendParcelSms(Parcel p, boolean overdueDefault) {
+        if (!waiting(p)) return;
+        User owner = frame.data.users().stream().filter(u -> u.id().equals(p.studentId())).findFirst().orElse(null);
+        String defaultPhone = owner == null ? "" : owner.phone();
+        SmsConfig sc = frame.service.getSmsConfig();
+        Form f = new Form(490);
+        f.label("运单号 / 货位 / 取件码", p.tracking() + " · " + p.slotId() + " · " + p.code());
+        f.label("收件学生", frame.who(p.studentId()));
+        f.label("当前生效短信通道", sc.effectiveProviderLabel() + "（签名【" + sc.signName() + "】）");
+        JComboBox<Choice> sceneBox = new JComboBox<>(new Choice[]{
+                new Choice("ARRIVAL", "入库取件码短信（发送货位 + 6 位取件码）"),
+                new Choice("OVERDUE", "到期/超期催取短信（含当前预估费用）")
+        });
+        sceneBox.setSelectedIndex(overdueDefault ? 1 : 0);
+        JTextField phone = field(defaultPhone, "11 位中国大陆手机号（可临时改为本人手机号测试）");
+        f.addRow("短信模板场景", sceneBox);
+        f.addRow("收件手机号", phone);
+        f.rule(phone, () -> phone.getText().strip().matches("1[3-9][0-9]{9}") ? null : "请填写有效的 11 位中国大陆手机号");
+        f.tip("网络请求严格在写锁外执行；已配置阿里云 SMS 或 HTTP/Spug 网关时真实下发至手机，未配置时自动写入仿真手机收件箱。");
+        if (!f.confirm("发送收件人手机短信", "立即发送短信")) return;
+        String targetPhone = phone.getText().strip();
+        String scene = ((Choice) sceneBox.getSelectedItem()).key();
+        frame.write(() -> {
+            SmsRecord rec = frame.service.sendParcelSms(frame.actor, p.id(), targetPhone, scene);
+            return "手机短信已处理：" + rec.statusLabel() + "（" + rec.channelLabel() + "）\n收件手机号："
+                    + rec.phone() + "\n短信内容：" + rec.content();
+        });
+    }
+
+    /** 站员/管理员：向指定学生或任意 11 位收件人手机号发送自定义手机短信。 */
+    void sendCustomSms(User preselected) {
+        SmsConfig sc = frame.service.getSmsConfig();
+        Form f = new Form(500);
+        f.label("当前生效短信通道", sc.effectiveProviderLabel() + " · " + sc.maskedSummary());
+        JTextField studentInput = field(preselected == null ? "" : preselected.id(), "选填：学生学号或姓名（留空则仅按下方手机号发送）");
+        JTextField phone = field(preselected == null ? "" : preselected.phone(), "11 位收件人手机号（如选定学生已登记手机可留空自动带出）");
+        JTextArea body = new JTextArea(3, 36);
+        body.setLineWrap(true);
+        body.setWrapStyleWord(true);
+        body.setText("您好，您有快递包裹在郑州大学校园驿站待处理，请及时携带校园卡或取件码到站领取。");
+        body.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Color.BLACK, 1), gap(5, 7, 5, 7)));
+        JScrollPane sp = new JScrollPane(body);
+        sp.setPreferredSize(new Dimension(f.width, 72));
+        sp.setBorder(null);
+
+        f.addRow("关联学生（选填）", studentInput);
+        f.addRow("收件手机号", phone);
+        f.addRow("短信正文内容", sp);
+        f.rule(phone, () -> {
+            String ph = phone.getText().strip();
+            String st = studentInput.getText().strip();
+            if (!ph.isEmpty()) return ph.matches("1[3-9][0-9]{9}") ? null : "手机号应为 11 位中国大陆手机号";
+            User resolved = st.isEmpty() ? null : resolveStudentInput(st);
+            return (resolved != null && resolved.phone().matches("1[3-9][0-9]{9}")) ? null : "请填写 11 位手机号，或输入已登记手机号的活跃学生";
+        });
+        f.tip("短信前缀将自动补齐签名【" + sc.signName() + "】，全部发送结果均写入 sms_logs 审计表与仿真收件箱。");
+        if (!f.confirm("向收件人发送手机短信", "发送短信")) return;
+        User resolved = studentInput.getText().strip().isEmpty() ? null : resolveStudentInput(studentInput.getText());
+        String sid = resolved == null ? "" : resolved.id();
+        String ph = phone.getText().strip();
+        String textBody = body.getText().strip();
+        frame.write(() -> {
+            SmsRecord rec = frame.service.sendCustomSms(frame.actor, sid, ph, textBody);
+            return "手机短信处理完成：" + rec.statusLabel() + "（" + rec.channelLabel() + "）\n收件手机号："
+                    + rec.phone() + "\n短信内容：" + rec.content();
+        });
+    }
+
+    /** 查看学生仿真手机短信收件箱或全站短信发送审计日志。 */
+    void smsLog() {
+        boolean isStu = frame.actor.isStudent();
+        Form f = new Form(660);
+        f.label("当前通道", frame.service.getSmsConfig().maskedSummary());
+        List<SmsRecord> list = frame.data.smsLogs();
+        if (list.isEmpty()) {
+            f.tip(isStu ? "您当前暂无手机短信记录；有新包裹入库上架后将自动推送取件码短信。"
+                    : "当前暂无手机短信发送记录；包裹入库上架或点击「发短信」后将实时记录在此。");
+        } else {
+            int limit = Math.min(18, list.size());
+            for (int i = 0; i < limit; i++) {
+                SmsRecord r = list.get(i);
+                String title = date(r.sentAt()) + " · " + r.sceneLabel() + " · " + r.statusLabel();
+                String body = r.phone() + (r.tracking().isEmpty() ? "" : " · " + r.tracking())
+                        + (r.pickupCode().isEmpty() ? "" : " · 取件码 " + r.pickupCode())
+                        + "\n" + r.content()
+                        + "（" + r.channelLabel() + (r.providerMsgId().isEmpty() ? "" : " · " + r.providerMsgId()) + "）";
+                f.label(title, body);
+            }
+        }
+        f.showInfo(isStu ? "我的手机短信收件箱" : "全站收件人手机短信审计日志");
+    }
+
+    /** 管理员专属：多通道手机短信网关配置（离线仿真收件箱 / 阿里云 SMS HMAC-SHA1 / 通用 HTTP-Spug 网关）与测试发信。 */
+    void smsConfig() {
+        SmsConfig cur = frame.service.getSmsConfig();
+        Form f = new Form(560);
+        f.label("当前通道状态", cur.maskedSummary());
+        JComboBox<Choice> providerBox = new JComboBox<>(new Choice[]{
+                new Choice(SmsConfig.PROVIDER_SIMULATED, "SIMULATED · 离线仿真手机收件箱（默认零门槛）"),
+                new Choice(SmsConfig.PROVIDER_ALIYUN, "ALIYUN · 阿里云 SMS（纯 JDK HMAC-SHA1 直连）"),
+                new Choice(SmsConfig.PROVIDER_HTTP_WEBHOOK, "HTTP_WEBHOOK · 通用 HTTP / Spug 推送助手短信网关")
+        });
+        for (int i = 0; i < providerBox.getItemCount(); i++) {
+            if (providerBox.getItemAt(i).key().equals(cur.provider())) {
+                providerBox.setSelectedIndex(i);
+                break;
+            }
+        }
+        JTextField signName = field(cur.signName(), "短信签名，如：郑州大学快递驿站（阿里云测试可用 阿里云短信测试）");
+        JTextField aliEndpoint = field(cur.aliyunEndpoint(), SmsConfig.DEFAULT_ALIYUN_ENDPOINT);
+        JTextField aliKeyId = field(cur.aliyunAccessKeyId(), "阿里云 AccessKeyId（选择 ALIYUN 时填写）");
+        JPasswordField aliSecret = new JPasswordField(24);
+        aliSecret.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Color.BLACK, 1), gap(5, 7, 5, 7)));
+        JTextField aliTpl = field(cur.aliyunTemplateCode(), "短信模板 Code，如阿里云免费测试模板 SMS_154950909");
+        JTextField hookUrl = field(cur.webhookUrl(), "如 https://push.spug.cc/send/<key> 或自定义 HTTP JSON 短信接口");
+        JPasswordField hookTok = new JPasswordField(24);
+        hookTok.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Color.BLACK, 1), gap(5, 7, 5, 7)));
+        JCheckBox autoOnReceive = new JCheckBox("包裹入库上架后自动向收件人手机号发送取件码短信", cur.autoOnReceive());
+        JCheckBox persist = new JCheckBox("同时保存到本机私有配置文件（~/.campus-express-sms.properties，严禁提交仓库）", false);
+        JTextField testPhone = field("", "选填：填入 11 位手机号，保存后立即触发一条测试短信");
+
+        f.addRow("运行通道模式", providerBox);
+        f.addRow("短信签名名称", signName);
+        f.addRow("阿里云 API 地址", aliEndpoint);
+        f.addRow("阿里云 KeyId", aliKeyId);
+        f.addRow(cur.aliyunAccessKeySecret().isEmpty() ? "阿里云 KeySecret" : "阿里云 KeySecret（已配置，留空保持）", aliSecret);
+        f.addRow("阿里云模板 Code", aliTpl);
+        f.addRow("HTTP/Spug 地址", hookUrl);
+        f.addRow(cur.webhookToken().isEmpty() ? "Webhook Token（选填）" : "Webhook Token（已配置，留空保持）", hookTok);
+        f.addRow("入库自动触发", autoOnReceive);
+        f.addRow("本地持久化", persist);
+        f.addRow("保存并测试手机号", testPhone);
+        f.rule(testPhone, () -> {
+            String ph = testPhone.getText().strip();
+            return ph.isEmpty() || ph.matches("1[3-9][0-9]{9}") ? null : "测试手机号须为 11 位中国大陆手机号";
+        });
+        f.tip("个人开发者零营业执照实测方式：① 阿里云短信控制台「快速学习与测试」绑定本人手机号，签名填「阿里云短信测试」、模板填 SMS_154950909；② 或使用 Spug 推送助手短信 Webhook。密钥永不落库。");
+        if (!f.confirm("多通道手机短信网关配置", "保存配置")) return;
+        SmsConfig next = new SmsConfig(
+                ((Choice) providerBox.getSelectedItem()).key(),
+                signName.getText().strip(),
+                aliEndpoint.getText().strip(),
+                aliKeyId.getText().strip(),
+                new String(aliSecret.getPassword()).strip(),
+                aliTpl.getText().strip(),
+                hookUrl.getText().strip(),
+                new String(hookTok.getPassword()).strip(),
+                autoOnReceive.isSelected());
+        boolean saveLocal = persist.isSelected();
+        String tp = testPhone.getText().strip();
+        frame.write(() -> {
+            frame.service.updateSmsConfig(frame.actor, next, saveLocal);
+            if (!tp.isEmpty()) {
+                SmsRecord rec = frame.service.sendTestSms(frame.actor, tp);
+                return "短信网关配置已保存，测试短信结果：" + rec.statusLabel() + "（" + rec.channelLabel()
+                        + "）\n收件手机号：" + rec.phone() + "\n" + rec.content();
+            }
+            return "多通道短信网关配置已更新：\n" + frame.service.getSmsConfig().maskedSummary();
+        });
+    }
 }

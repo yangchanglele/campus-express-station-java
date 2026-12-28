@@ -1022,12 +1022,14 @@ public final class StationFrame extends JFrame {
                     } else {
                         acts.add(new StationTable.RowAction("核验出库", true, () -> dialogs.checkout(p)));
                         if (warning) {
+                            acts.add(new StationTable.RowAction("发短信", false, () -> dialogs.sendParcelSms(p, true)));
                             acts.add(new StationTable.RowAction("发邮件", false, () -> dialogs.sendParcelMail(p)));
                             long overH = p.overdue(data.now()) ? Duration.between(p.deadline(), data.now()).toHours() : -1;
                             if (admin() && overH >= StationService.STALE_CLEAR_MIN_OVERDUE_HOURS) {
                                 acts.add(new StationTable.RowAction("清架", false, () -> dialogs.clearStale(p)));
                             }
                         } else {
+                            acts.add(new StationTable.RowAction("发短信", false, () -> dialogs.sendParcelSms(p, false)));
                             acts.add(new StationTable.RowAction("换位", false, () -> dialogs.relocate(p)));
                             acts.add(new StationTable.RowAction("破损", false, () -> dialogs.reportException(p)));
                         }
@@ -1399,15 +1401,36 @@ public final class StationFrame extends JFrame {
                 "超期单价", yuan(k.dailyCents()) + " / 天", "计费规则", "超时每满或不足 24 小时均计 1 天。", "状态", state(k.active())), dialogs::kind);
     }
 
-    private StationTable<Notice> notices() {
+    private JPanel notices() {
+        JPanel stack = panel(new BorderLayout(0, 8));
         StationTable<Notice> t = new StationTable<>("搜通知内容、收件人或日期",
                 new String[]{"发送时间", "收件人", "通知内容"},
                 new int[]{187, 160, 560}, -1);
         for (Notice n : data.notices()) t.record(n, "", date(n.created()), who(n.studentId()), n.body());
         t.details(n -> dialogs.info("站内通知", "时间", date(n.created()), "收件人", who(n.studentId()), "内容", n.body()));
         t.action("查看通知", "notice", false, () -> t.selected(n -> dialogs.info("站内通知", "时间", date(n.created()), "收件人", who(n.studentId()), "内容", n.body())));
-        if (!student()) t.addAction("发布通知", "plus", true, false, dialogs::publishNotice);
-        table = t; return t;
+        if (student()) {
+            t.addAction("手机短信收件箱 (" + data.smsLogs().size() + ")", "notice", true, false, dialogs::smsLog);
+        } else {
+            t.addAction("发布通知", "plus", true, false, dialogs::publishNotice);
+            t.addAction("发手机短信", "notice", false, false, () -> dialogs.sendCustomSms(null));
+            t.addAction("短信记录 (" + data.smsLogs().size() + ")", null, false, false, dialogs::smsLog);
+            if (admin()) t.addAction("短信网关配置", "edit", false, false, dialogs::smsConfig);
+        }
+        table = t;
+        stack.add(t, BorderLayout.CENTER);
+        SmsConfig sc = service.getSmsConfig();
+        long realSent = data.smsLogs().stream().filter(r -> "SENT".equals(r.status())).count();
+        long simSent = data.smsLogs().stream().filter(r -> "SIMULATED".equals(r.status())).count();
+        String smsFoot = student()
+                ? "收件人手机短信通道：" + sc.effectiveProviderLabel() + " · 您当前共有 " + data.smsLogs().size()
+                + " 条手机短信记录（可点击右上角「手机短信收件箱」查阅取件码短信）。"
+                : "多通道手机短信网关：" + sc.maskedSummary() + " · 累计记录 " + data.smsLogs().size()
+                + " 条（真发送达 " + realSent + " / 仿真收件箱 " + simSent + "）。";
+        JLabel foot = text(smsFoot, 12.2f, true, INK);
+        foot.setBorder(gap(2, 2, 0, 2));
+        stack.add(foot, BorderLayout.SOUTH);
+        return stack;
     }
 
     private StationTable<Event> events() {

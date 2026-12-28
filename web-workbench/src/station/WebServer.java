@@ -144,7 +144,7 @@ public final class WebServer {
         } else {
             Files.createDirectories(dataDir);
             String jdbcUrl = "jdbc:h2:file:" + dataDir.resolve("station").toString().replace('\\', '/')
-                    + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=10;LOCK_TIMEOUT=10000";
+                    + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000";
             db = new Db(jdbcUrl, "sa", "");
         }
         boolean seedDemo = !useCloud || "true".equalsIgnoreCase(env("STATION_SEED_DEMO", "false"));
@@ -165,6 +165,11 @@ public final class WebServer {
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             server.stop(1);
             app.service.close();
+            if ("h2".equals(dbEngine)) {
+                try (Connection c = db.open(); Statement st = c.createStatement()) {
+                    st.execute("SHUTDOWN");
+                } catch (Exception ignored) {}
+            }
         }));
         server.start();
         System.out.println("Campus Express WebServer started on http://" + host + ":" + port
@@ -249,6 +254,7 @@ public final class WebServer {
                 if (!"GET".equals(method)) { sendJson(ex, 405, errorJson("仅支持 GET")); return; }
                 MailConfig mc = this.service.getMailConfig();
                 AlipayConfig ac = this.service.getAlipayConfig();
+                SmsConfig sc = this.service.getSmsConfig();
                 StringBuilder sb = new StringBuilder();
                 sb.append("{\"mode\":").append(q(modeLabel))
                   .append(",\"engine\":").append(q(dbEngine))
@@ -256,6 +262,11 @@ public final class WebServer {
                   .append(",\"mailConfigured\":").append(mc.isConfigured())
                   .append(",\"mailFrom\":").append(q(mc.fromAddress()))
                   .append(",\"alipayConfigured\":").append(ac.isConfigured())
+                  .append(",\"smsConfigured\":").append(sc.isRealChannelConfigured())
+                  .append(",\"smsProvider\":").append(q(sc.provider()))
+                  .append(",\"smsEffectiveProvider\":").append(q(sc.effectiveProvider()))
+                  .append(",\"smsAutoOnReceive\":").append(sc.autoOnReceive())
+                  .append(",\"smsSummary\":").append(q(sc.maskedSummary()))
                   .append(",\"shippingRule\":").append(q(this.service.describeShippingFee()))
                   .append(",\"title\":\"校园快递驿站管理系统\"")
                   .append(",\"subtitle\":\"包裹入库、代取寄件、余额支付与核验出库\"")
@@ -1282,6 +1293,86 @@ public final class WebServer {
                         + "\n收件邮箱：" + res.recipientEmail() + "\n" + res.detail();
                 sendMutationOk(ex, msg, s.user, snap, svc);
             }
+            case "/api/sms/parcel" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                String overridePhone = str(body.get("phone")).strip();
+                String scene = str(body.get("scene")).strip();
+                StationService svc = this.service;
+                SmsRecord rec = svc.sendParcelSms(s.user, parcelId, overridePhone, scene);
+                Snapshot snap = svc.load(s.user);
+                String msg = "包裹 " + rec.tracking() + " 短信处理完成：" + rec.statusLabel()
+                        + "（" + rec.channelLabel() + "）\n收件手机号：" + rec.phone()
+                        + "\n短信正文：" + rec.content();
+                sendMutationOk(ex, msg, s.user, snap, svc);
+            }
+            case "/api/sms/custom" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                String studentId = str(body.get("studentId")).strip();
+                String phone = str(body.get("phone")).strip();
+                String content = str(body.get("content")).strip();
+                StationService svc = this.service;
+                SmsRecord rec = svc.sendCustomSms(s.user, studentId, phone, content);
+                Snapshot snap = svc.load(s.user);
+                String msg = "自定义手机短信处理完成：" + rec.statusLabel() + "（" + rec.channelLabel()
+                        + "）\n收件手机号：" + rec.phone() + "\n短信正文：" + rec.content();
+                sendMutationOk(ex, msg, s.user, snap, svc);
+            }
+            case "/api/sms/config" -> {
+                Session s = requireSession(ex);
+                StationService svc = this.service;
+                if ("GET".equals(method)) {
+                    if (!s.user.isAdmin() && !s.user.isStaff()) {
+                        throw new IllegalArgumentException("当前账号无权查看短信网关配置");
+                    }
+                    StringBuilder sb = new StringBuilder();
+                    appendSmsStatus(sb, svc);
+                    sendJson(ex, 200, sb.toString());
+                    return;
+                }
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 GET 或 POST")); return; }
+                Map<String, Object> body = readJsonObject(ex);
+                SmsConfig cur = svc.getSmsConfig();
+                String provider = body.containsKey("provider") ? str(body.get("provider")).strip() : cur.provider();
+                String signName = body.containsKey("signName") ? str(body.get("signName")).strip() : cur.signName();
+                String aliEp = body.containsKey("aliyunEndpoint") ? str(body.get("aliyunEndpoint")).strip() : cur.aliyunEndpoint();
+                String aliKey = body.containsKey("aliyunAccessKeyId") ? str(body.get("aliyunAccessKeyId")).strip() : cur.aliyunAccessKeyId();
+                String aliSec = str(body.get("aliyunAccessKeySecret")).strip();
+                String aliTpl = body.containsKey("aliyunTemplateCode") ? str(body.get("aliyunTemplateCode")).strip() : cur.aliyunTemplateCode();
+                String hookUrl = body.containsKey("webhookUrl") ? str(body.get("webhookUrl")).strip() : cur.webhookUrl();
+                String hookTok = str(body.get("webhookToken")).strip();
+                boolean autoOnReceive = boolVal(body.get("autoOnReceive"), cur.autoOnReceive());
+                boolean persist = boolVal(body.get("persistLocal"), false);
+                boolean sendTest = boolVal(body.get("sendTest"), false);
+                String testPhone = str(body.get("testPhone")).strip();
+
+                SmsConfig next = new SmsConfig(provider, signName, aliEp, aliKey, aliSec, aliTpl, hookUrl, hookTok, autoOnReceive);
+                svc.updateSmsConfig(s.user, next, persist);
+                String msg = "多通道短信网关配置已更新（" + svc.getSmsConfig().maskedSummary() + "）。";
+                if (sendTest) {
+                    SmsRecord testRec = svc.sendTestSms(s.user, testPhone);
+                    msg = "短信配置已保存，测试短信结果：" + testRec.statusLabel() + "（" + testRec.channelLabel()
+                            + "）\n收件手机号：" + testRec.phone() + "\n" + testRec.content();
+                }
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, msg, s.user, snap, svc);
+            }
+            case "/api/sms/test" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                String phone = str(body.get("phone")).strip();
+                StationService svc = this.service;
+                SmsRecord rec = svc.sendTestSms(s.user, phone);
+                Snapshot snap = svc.load(s.user);
+                String msg = "测试短信已触发：" + rec.statusLabel() + "（" + rec.channelLabel()
+                        + "）\n收件手机号：" + rec.phone() + "\n" + rec.content();
+                sendMutationOk(ex, msg, s.user, snap, svc);
+            }
             case "/api/reset-demo" -> {
                 if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
                 Session s = requireSession(ex);
@@ -1302,6 +1393,7 @@ public final class WebServer {
                     prevService.load(s.user);
                     try (Connection c = db.open(); Statement st = c.createStatement()) {
                         st.execute("DROP ALL OBJECTS");
+                        st.execute("CHECKPOINT SYNC");
                     }
                     Bootstrap.initialize(db, true);
                     this.service = new StationService(db);
@@ -1756,7 +1848,43 @@ public final class WebServer {
               .append(",\"createdAt\":").append(wr.createdAt() == null ? "null" : q(FULL.format(wr.createdAt())))
               .append('}');
         }
-        sb.append("],\"alipayStatus\":");
+        sb.append("],\"smsLogs\":[");
+        for (int i = 0; i < data.smsLogs().size(); i++) {
+            if (i > 0) sb.append(',');
+            SmsRecord sr = data.smsLogs().get(i);
+            sb.append("{\"id\":").append(sr.id())
+              .append(",\"parcelId\":").append(sr.parcelId() == null ? "null" : sr.parcelId())
+              .append(",\"tracking\":").append(q(sr.tracking()))
+              .append(",\"studentId\":").append(q(sr.studentId()))
+              .append(",\"phone\":").append(q(sr.phone()))
+              .append(",\"maskedPhone\":").append(q(sr.maskedPhone()))
+              .append(",\"scene\":").append(q(sr.scene()))
+              .append(",\"sceneLabel\":").append(q(sr.sceneLabel()))
+              .append(",\"channel\":").append(q(sr.channel()))
+              .append(",\"channelLabel\":").append(q(sr.channelLabel()))
+              .append(",\"status\":").append(q(sr.status()))
+              .append(",\"statusLabel\":").append(q(sr.statusLabel()))
+              .append(",\"pickupCode\":").append(q(sr.pickupCode()))
+              .append(",\"content\":").append(q(sr.content()))
+              .append(",\"providerMsgId\":").append(q(sr.providerMsgId()))
+              .append(",\"detail\":").append(q(sr.detail()))
+              .append(",\"actorId\":").append(q(sr.actorId()))
+              .append(",\"sentAt\":").append(sr.sentAt() == null ? "null" : q(FULL.format(sr.sentAt())))
+              .append('}');
+        }
+        sb.append("],\"smsStatus\":");
+        if (isStudent) {
+            SmsConfig sc = svc.getSmsConfig();
+            sb.append("{\"configured\":").append(sc.isRealChannelConfigured())
+              .append(",\"effectiveProvider\":").append(q(sc.effectiveProvider()))
+              .append(",\"effectiveProviderLabel\":").append(q(sc.effectiveProviderLabel()))
+              .append(",\"signName\":").append(q(sc.signName()))
+              .append(",\"autoOnReceive\":").append(sc.autoOnReceive())
+              .append(",\"summary\":").append(q(sc.maskedSummary())).append('}');
+        } else {
+            appendSmsStatus(sb, svc);
+        }
+        sb.append(",\"alipayStatus\":");
         if (isStudent) {
             AlipayConfig ac = svc.getAlipayConfig();
             sb.append("{\"configured\":").append(ac.isConfigured())
@@ -1776,6 +1904,24 @@ public final class WebServer {
         sb.append(",\"analytics\":");
         appendAnalytics(sb, data, isStudent);
         sb.append('}');
+    }
+
+    private static void appendSmsStatus(StringBuilder sb, StationService svc) {
+        SmsConfig sc = svc.getSmsConfig();
+        sb.append("{\"configured\":").append(sc.isRealChannelConfigured())
+          .append(",\"provider\":").append(q(sc.provider()))
+          .append(",\"providerLabel\":").append(q(sc.providerLabel()))
+          .append(",\"effectiveProvider\":").append(q(sc.effectiveProvider()))
+          .append(",\"effectiveProviderLabel\":").append(q(sc.effectiveProviderLabel()))
+          .append(",\"signName\":").append(q(sc.signName()))
+          .append(",\"aliyunEndpoint\":").append(q(sc.aliyunEndpoint()))
+          .append(",\"aliyunAccessKeyId\":").append(q(sc.aliyunAccessKeyId()))
+          .append(",\"hasAliyunSecret\":").append(!sc.aliyunAccessKeySecret().isEmpty())
+          .append(",\"aliyunTemplateCode\":").append(q(sc.aliyunTemplateCode()))
+          .append(",\"webhookUrl\":").append(q(sc.webhookUrl()))
+          .append(",\"hasWebhookToken\":").append(!sc.webhookToken().isEmpty())
+          .append(",\"autoOnReceive\":").append(sc.autoOnReceive())
+          .append(",\"summary\":").append(q(sc.maskedSummary())).append('}');
     }
 
     private static void appendMailStatus(StringBuilder sb, StationService svc) {

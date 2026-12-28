@@ -27,7 +27,7 @@ jobs:
           cp -f src/station/assets/* classes/station/assets/
           javac --release 17 -encoding UTF-8 -cp "classes:lib/*" -d test-classes test/station/*.java
 
-      - name: Run StationTest (241 assertions)
+      - name: Run StationTest (260 assertions)
         run: |
           java -Dfile.encoding=UTF-8 -Djava.awt.headless=true -cp "test-classes:classes:lib/*" station.StationTest
 
@@ -56,6 +56,9 @@ jobs:
             src/station/AlipayConfig.java \
             src/station/PaymentGateway.java \
             src/station/AlipaySandboxGateway.java \
+            src/station/SmsConfig.java \
+            src/station/SmsTransport.java \
+            src/station/MultiChannelSmsGateway.java \
             src/station/MailConfig.java \
             src/station/MailTransport.java \
             src/station/QqSmtpTransport.java \

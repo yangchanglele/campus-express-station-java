@@ -546,13 +546,69 @@ final class Models {
         };
     }
 
+    /** 收件人手机短信发送与仿真手机收件箱记录（支持阿里云 SMS、HTTP/Spug 网关与离线仿真收件箱三通道审计）。 */
+    public record SmsRecord(
+            long id, Long parcelId, String tracking, String studentId, String phone,
+            String scene, String channel, String status, String pickupCode,
+            String content, String providerMsgId, String detail, String actorId, LocalDateTime sentAt) {
+        public SmsRecord {
+            tracking = tracking == null ? "" : tracking;
+            studentId = studentId == null ? "" : studentId;
+            phone = phone == null ? "" : phone;
+            scene = scene == null ? "MANUAL" : scene;
+            channel = channel == null ? SmsConfig.PROVIDER_SIMULATED : channel;
+            status = status == null ? "SIMULATED" : status;
+            pickupCode = pickupCode == null ? "" : pickupCode;
+            content = content == null ? "" : content;
+            providerMsgId = providerMsgId == null ? "" : providerMsgId;
+            detail = detail == null ? "" : detail;
+            actorId = actorId == null ? "" : actorId;
+        }
+
+        public String sceneLabel() {
+            return switch (scene) {
+                case "ARRIVAL" -> "入库取件码";
+                case "OVERDUE" -> "到期/超期催取";
+                case "DELEGATION" -> "代取交接提醒";
+                case "OUTBOUND" -> "出站寄件通知";
+                case "TEST" -> "通道联调测试";
+                default -> "站方通知短信";
+            };
+        }
+
+        public String channelLabel() {
+            return switch (channel) {
+                case SmsConfig.PROVIDER_ALIYUN -> "阿里云 SMS";
+                case SmsConfig.PROVIDER_HTTP_WEBHOOK -> "HTTP / Spug 网关";
+                default -> "仿真手机收件箱";
+            };
+        }
+
+        public String statusLabel() {
+            return switch (status) {
+                case "SENT" -> "已真发送达";
+                case "SIMULATED" -> "仿真收件箱";
+                case "FAILED" -> "发送失败";
+                case "SKIPPED" -> "无手机号跳过";
+                default -> status;
+            };
+        }
+
+        public String maskedPhone() {
+            if (phone.length() == 11) {
+                return phone.substring(0, 3) + "****" + phone.substring(7);
+            }
+            return phone.isEmpty() ? "未登记手机号" : phone;
+        }
+    }
+
     /** 拷贝集合，防止外部列表修改影响已显示的查询结果和统计图。 */
     public record Snapshot(List<User> users, List<Kind> kinds, List<Slot> slots, List<Parcel> parcels,
                            List<Notice> notices, List<Event> events, List<EmailReminder> reminders,
                            List<Delegation> delegations, List<ParcelCase> cases,
                            List<PoolOrder> poolOrders, List<CreditSummary> credits, List<CreditRecord> creditLogs,
                            List<OutboundOrder> outbounds, List<PaymentOrder> payments, List<WalletRecord> walletLogs,
-                           LocalDateTime now) {
+                           List<SmsRecord> smsLogs, LocalDateTime now) {
         public Snapshot {
             users = List.copyOf(users);
             kinds = List.copyOf(kinds);
@@ -569,6 +625,18 @@ final class Models {
             outbounds = outbounds == null ? List.of() : List.copyOf(outbounds);
             payments = payments == null ? List.of() : List.copyOf(payments);
             walletLogs = walletLogs == null ? List.of() : List.copyOf(walletLogs);
+            smsLogs = smsLogs == null ? List.of() : List.copyOf(smsLogs);
+        }
+
+        /** 兼容十六参数构造（不含手机短信审计日志）。 */
+        public Snapshot(List<User> users, List<Kind> kinds, List<Slot> slots, List<Parcel> parcels,
+                        List<Notice> notices, List<Event> events, List<EmailReminder> reminders,
+                        List<Delegation> delegations, List<ParcelCase> cases,
+                        List<PoolOrder> poolOrders, List<CreditSummary> credits, List<CreditRecord> creditLogs,
+                        List<OutboundOrder> outbounds, List<PaymentOrder> payments, List<WalletRecord> walletLogs,
+                        LocalDateTime now) {
+            this(users, kinds, slots, parcels, notices, events, reminders, delegations, cases,
+                    poolOrders, credits, creditLogs, outbounds, payments, walletLogs, List.of(), now);
         }
 
         /** 兼容十三参数构造（不含寄件出站与校园余额支付流水）。 */
@@ -578,7 +646,7 @@ final class Models {
                         List<PoolOrder> poolOrders, List<CreditSummary> credits, List<CreditRecord> creditLogs,
                         LocalDateTime now) {
             this(users, kinds, slots, parcels, notices, events, reminders, delegations, cases,
-                    poolOrders, credits, creditLogs, List.of(), List.of(), List.of(), now);
+                    poolOrders, credits, creditLogs, List.of(), List.of(), List.of(), List.of(), now);
         }
 
         /** 兼容旧版十参数构造（不含公开代取广场与信用分）。 */
@@ -586,7 +654,7 @@ final class Models {
                         List<Notice> notices, List<Event> events, List<EmailReminder> reminders,
                         List<Delegation> delegations, List<ParcelCase> cases, LocalDateTime now) {
             this(users, kinds, slots, parcels, notices, events, reminders, delegations, cases,
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), now);
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), now);
         }
 
         /** 兼容旧版九参数构造（不含逆向/异常件工单列表）。 */
@@ -594,7 +662,7 @@ final class Models {
                         List<Notice> notices, List<Event> events, List<EmailReminder> reminders,
                         List<Delegation> delegations, LocalDateTime now) {
             this(users, kinds, slots, parcels, notices, events, reminders, delegations, List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), now);
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), now);
         }
 
         /** 兼容旧版八参数构造（不含代取交接明细列表）。 */
@@ -602,14 +670,14 @@ final class Models {
                         List<Notice> notices, List<Event> events, List<EmailReminder> reminders,
                         LocalDateTime now) {
             this(users, kinds, slots, parcels, notices, events, reminders, List.of(), List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), now);
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), now);
         }
 
         /** 兼容旧版七参数构造。 */
         public Snapshot(List<User> users, List<Kind> kinds, List<Slot> slots, List<Parcel> parcels,
                         List<Notice> notices, List<Event> events, LocalDateTime now) {
             this(users, kinds, slots, parcels, notices, events, List.of(), List.of(), List.of(),
-                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), now);
+                    List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), now);
         }
     }
 }

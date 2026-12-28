@@ -45,6 +45,7 @@ public final class StationTest {
         test.publicPoolAndCreditLifecycle();
         test.outboundAndWalletPaymentLifecycle();
         test.alipaySandboxLoopbackAndV6Migration();
+        test.multiChannelSmsAndV7Migration();
         System.out.println("PASS  全部通过，共 " + test.checks + " 项断言（H2 内存数据库）");
     }
 
@@ -1662,10 +1663,212 @@ public final class StationTest {
             try (Connection c = v5Db.open(); Statement st = c.createStatement(); var rs = st.executeQuery("SELECT revision FROM station_lock WHERE id=1")) {
                 rev = rs.next() ? rs.getInt(1) : -1;
             }
-            check(rev == 6 && ms.parcels().size() == 1 && ms.outbounds().isEmpty()
-                    && ms.payments().isEmpty() && ms.walletLogs().isEmpty(),
-                    "revision=5 库启动时自动无损升级至 revision=6，扩展钱包/寄件/支付三张新表且原数据零丢失");
+            check(rev == 7 && ms.parcels().size() == 1 && ms.outbounds().isEmpty()
+                    && ms.payments().isEmpty() && ms.walletLogs().isEmpty() && ms.smsLogs().isEmpty(),
+                    "revision=5 库启动时自动无损升级至最新 revision=7，扩展钱包/寄件/支付与短信表且原数据零丢失");
         }
+    }
+
+    /** #242-#260: 多通道纯 JDK 手机短信网关（入库自动触发、隔离、仿真降级、阿里云 HMAC-SHA1 环回、HTTP/Spug 环回与 v6->v7 迁移）。 */
+    private void multiChannelSmsAndV7Migration() throws Exception {
+        // #242: 入库自动触发取件码短信（默认仿真手机收件箱模式）
+        String ownerCurPhone = all().users().stream().filter(u -> A.equals(u.id())).findFirst().orElseThrow().phone();
+        Parcel smsP1 = service.receive(staff, "SMS-AUTO-01", A, "NORMAL");
+        List<SmsRecord> ownerSmsAfterReceive = service.load(owner).smsLogs();
+        SmsRecord autoRec = ownerSmsAfterReceive.stream()
+                .filter(r -> "SMS-AUTO-01".equals(r.tracking()))
+                .findFirst().orElse(null);
+        check(autoRec != null && "ARRIVAL".equals(autoRec.scene()) && "SIMULATED".equals(autoRec.status())
+                        && smsP1.code().equals(autoRec.pickupCode()) && ownerCurPhone.equals(autoRec.phone())
+                        && autoRec.content().contains(smsP1.slotId()) && autoRec.content().contains(smsP1.code()),
+                "包裹入库上架后自动触发取件码短信并写入仿真手机收件箱");
+
+        // #243: 学生视角严格隔离 sms_logs（不泄露他人短信与手机号）
+        service.receive(staff, "SMS-OTHER-01", B, "NORMAL");
+        List<SmsRecord> ownerSmsAll = service.load(owner).smsLogs();
+        List<SmsRecord> helperSmsAll = service.load(helper).smsLogs();
+        check(ownerSmsAll.stream().allMatch(r -> A.equals(r.studentId()))
+                        && ownerSmsAll.stream().noneMatch(r -> "SMS-OTHER-01".equals(r.tracking()))
+                        && helperSmsAll.stream().anyMatch(r -> "SMS-OTHER-01".equals(r.tracking())),
+                "学生端 load() 严格按 student_id 隔离短信收件箱，杜绝越权窥探他人取件码短信");
+
+        // #244: 未登记手机号的学生入库依然原子成功，短信记 SKIPPED 绝不回滚主业务
+        String noPhoneId = "20990098";
+        service.saveStudent(admin, new User(noPhoneId, "无手机生", "STUDENT", "", "", true), TEST_PASSWORD, true);
+        Parcel noPhoneParcel = service.receive(staff, "SMS-NOPHONE-01", noPhoneId, "NORMAL");
+        SmsRecord skipRec = all().smsLogs().stream()
+                .filter(r -> "SMS-NOPHONE-01".equals(r.tracking()))
+                .findFirst().orElse(null);
+        check(noPhoneParcel != null && noPhoneParcel.waiting() && skipRec != null && "SKIPPED".equals(skipRec.status()),
+                "未登记手机号的学生入库成功不回滚，短信流水准确记录 SKIPPED 隔离故障");
+
+        // #245: 批量入库上架同样在锁外为每件新包裹自动触发入库取件码短信
+        BatchReceiveResult br = service.receiveBatch(staff, List.of(
+                new BatchReceiveRequest("SMS-BATCH-01", A, "NORMAL"),
+                new BatchReceiveRequest("SMS-BATCH-02", B, "NORMAL")));
+        List<SmsRecord> afterBatch = all().smsLogs();
+        check(br.count() == 2
+                        && afterBatch.stream().anyMatch(r -> "SMS-BATCH-01".equals(r.tracking()) && "ARRIVAL".equals(r.scene()))
+                        && afterBatch.stream().anyMatch(r -> "SMS-BATCH-02".equals(r.tracking()) && "ARRIVAL".equals(r.scene())),
+                "批量入库上架在事务提交后于锁外逐件触发取件码短信");
+
+        // #246: 站员手工补发/超期催取短信支持临时指定 11 位收件手机号
+        SmsRecord overdueSms = service.sendParcelSms(staff, smsP1.id(), "13988887777", "OVERDUE");
+        check("OVERDUE".equals(overdueSms.scene()) && "13988887777".equals(overdueSms.phone())
+                        && smsP1.code().equals(overdueSms.pickupCode()) && overdueSms.content().contains(smsP1.tracking()),
+                "站员可对在库包裹手工发送超期催取短信并支持临时覆盖 11 位收件手机号");
+
+        // #247: 站员发送自定义通知短信自动补齐签名并写审计日志
+        SmsRecord customSms = service.sendCustomSms(staff, "", "13766665555", "您的大件快递已到达驿站北门，请携带校园卡领取。");
+        check("MANUAL".equals(customSms.scene()) && "13766665555".equals(customSms.phone())
+                        && customSms.content().startsWith("【郑州大学快递驿站】")
+                        && all().events().stream().anyMatch(e -> "发送手机短信".equals(e.action()) && e.detail().contains("137****5555")),
+                "站员可向指定 11 位手机号发送自定义短信，自动补齐签名并记录脱敏操作日志");
+
+        // #248-#251: 格式校验与 RBAC 越权拦截
+        reject("非法手机号被短信发送接口拒绝", () -> service.sendCustomSms(staff, "", "12345", "非法手机号测试"));
+        reject("学生无权调用包裹短信发送接口", () -> service.sendParcelSms(owner, smsP1.id(), "13800000001", "ARRIVAL"));
+        reject("站员无权修改多通道短信网关配置", () -> service.updateSmsConfig(staff, SmsConfig.defaults(), false));
+        reject("站员无权调用管理员专属测试短信接口", () -> service.sendTestSms(staff, "13800000001"));
+
+        // #252: 阿里云通道未填完整密钥时安全降级为 SIMULATED 仿真收件箱
+        SmsConfig incompleteAli = new SmsConfig(SmsConfig.PROVIDER_ALIYUN, "郑州大学快递驿站",
+                SmsConfig.DEFAULT_ALIYUN_ENDPOINT, "LTAI5tTestKey", "", "SMS_154950909", "", "", true);
+        check(!incompleteAli.isRealChannelConfigured() && SmsConfig.PROVIDER_SIMULATED.equals(incompleteAli.effectiveProvider()),
+                "阿里云通道缺少 Secret 时自动优雅降级为仿真手机收件箱");
+
+        // #253-#258: 真实 127.0.0.1 环回 HTTP 服务实测阿里云 HMAC-SHA1 签名验签与 HTTP/Spug Webhook 协议
+        String aliSecret = "TestAliyunSecretKey2026";
+        String hookToken = "zzu-sms-secret-token";
+        java.util.concurrent.atomic.AtomicBoolean aliReturnError = new java.util.concurrent.atomic.AtomicBoolean(false);
+        java.util.concurrent.atomic.AtomicBoolean aliSigVerified = new java.util.concurrent.atomic.AtomicBoolean(false);
+        java.util.concurrent.atomic.AtomicReference<String> aliSeenTplParam = new java.util.concurrent.atomic.AtomicReference<>("");
+        java.util.concurrent.atomic.AtomicBoolean hookReturnError = new java.util.concurrent.atomic.AtomicBoolean(false);
+        java.util.concurrent.atomic.AtomicReference<String> hookSeenAuth = new java.util.concurrent.atomic.AtomicReference<>("");
+        java.util.concurrent.atomic.AtomicReference<String> hookSeenBody = new java.util.concurrent.atomic.AtomicReference<>("");
+
+        com.sun.net.httpserver.HttpServer mockSms = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        mockSms.createContext("/aliyun", ex -> {
+            String raw = new String(ex.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            Map<String, String> form = new LinkedHashMap<>();
+            for (String pair : raw.split("&")) {
+                int eq = pair.indexOf('=');
+                if (eq > 0) {
+                    String k = java.net.URLDecoder.decode(pair.substring(0, eq), java.nio.charset.StandardCharsets.UTF_8);
+                    String v = java.net.URLDecoder.decode(pair.substring(eq + 1), java.nio.charset.StandardCharsets.UTF_8);
+                    form.put(k, v);
+                }
+            }
+            aliSigVerified.set(MultiChannelSmsGateway.verifyAliyunSignature(form, aliSecret));
+            aliSeenTplParam.set(form.getOrDefault("TemplateParam", ""));
+            String resp = aliReturnError.get()
+                    ? "{\"Code\":\"isv.MOBILE_NUMBER_ILLEGAL\",\"Message\":\"invalid mobile\",\"RequestId\":\"REQ-ERR-1\"}"
+                    : "{\"Code\":\"OK\",\"Message\":\"OK\",\"BizId\":\"BIZ-ALI-20261228\",\"RequestId\":\"REQ-OK-1\"}";
+            byte[] bytes = resp.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            ex.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+            ex.sendResponseHeaders(200, bytes.length);
+            ex.getResponseBody().write(bytes);
+            ex.close();
+        });
+        mockSms.createContext("/spug", ex -> {
+            hookSeenAuth.set(Objects.toString(ex.getRequestHeaders().getFirst("Authorization"), ""));
+            hookSeenBody.set(new String(ex.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            String resp = hookReturnError.get()
+                    ? "{\"code\":500,\"msg\":\"quota exceeded\"}"
+                    : "{\"code\":200,\"msg\":\"ok\",\"request_id\":\"SPUG-20261228\"}";
+            byte[] bytes = resp.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            ex.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+            ex.sendResponseHeaders(200, bytes.length);
+            ex.getResponseBody().write(bytes);
+            ex.close();
+        });
+        mockSms.start();
+        try {
+            int port = mockSms.getAddress().getPort();
+            String aliUrl = "http://127.0.0.1:" + port + "/aliyun";
+            String hookUrl = "http://127.0.0.1:" + port + "/spug";
+
+            // #253: 真实环回阿里云 SendSms：纯 JDK HMAC-SHA1 POP 验签通过 + SMS_154950909 单参数兼容 + SENT 回执
+            service.updateSmsConfig(admin, new SmsConfig(SmsConfig.PROVIDER_ALIYUN, "阿里云短信测试",
+                    aliUrl, "LTAI5tDemoKeyId01", aliSecret, "SMS_154950909", "", "", true), false);
+            SmsRecord aliSent = service.sendParcelSms(staff, smsP1.id(), "13800000001", "ARRIVAL");
+            check("SENT".equals(aliSent.status()) && SmsConfig.PROVIDER_ALIYUN.equals(aliSent.channel())
+                            && "BIZ-ALI-20261228".equals(aliSent.providerMsgId()) && aliSigVerified.get()
+                            && ("{\"code\":\"" + smsP1.code() + "\"}").equals(aliSeenTplParam.get()),
+                    "纯 JDK 阿里云 SendSms 环回实测：HMAC-SHA1 验签、SMS_154950909 模板参数与 BizId 回执全部通过");
+
+            // #254: 阿里云返回业务错误码时准确记录 FAILED 不崩主流程
+            aliReturnError.set(true);
+            SmsRecord aliFailed = service.sendParcelSms(staff, smsP1.id(), "13800000001", "ARRIVAL");
+            check("FAILED".equals(aliFailed.status()) && aliFailed.detail().contains("isv.MOBILE_NUMBER_ILLEGAL"),
+                    "阿里云网关返回错误码时准确落库 FAILED 审计回执并保留错误原因");
+            aliReturnError.set(false);
+
+            // #255: 局部修改签名且留空 Secret 时自动保留原 Secret 不被清空
+            service.updateSmsConfig(admin, new SmsConfig(SmsConfig.PROVIDER_ALIYUN, "郑州大学快递驿站",
+                    aliUrl, "LTAI5tDemoKeyId01", "", "SMS_154950909", "", "", true), false);
+            check(aliSecret.equals(service.getSmsConfig().aliyunAccessKeySecret())
+                            && "郑州大学快递驿站".equals(service.getSmsConfig().signName()),
+                    "管理员修改短信签名且密钥留空时自动保留原 AccessKeySecret 防误覆盖");
+
+            // #256: 真实环回 HTTP / Spug 短信 Webhook：Bearer 鉴权 + targets/phone/code/msg JSON 报文 + SENT
+            service.updateSmsConfig(admin, new SmsConfig(SmsConfig.PROVIDER_HTTP_WEBHOOK, "郑州大学快递驿站",
+                    SmsConfig.DEFAULT_ALIYUN_ENDPOINT, "", "", "", hookUrl, hookToken, true), false);
+            SmsRecord hookSent = service.sendParcelSms(staff, smsP1.id(), "13611112222", "ARRIVAL");
+            check("SENT".equals(hookSent.status()) && SmsConfig.PROVIDER_HTTP_WEBHOOK.equals(hookSent.channel())
+                            && "SPUG-20261228".equals(hookSent.providerMsgId())
+                            && ("Bearer " + hookToken).equals(hookSeenAuth.get())
+                            && hookSeenBody.get().contains("\"targets\":\"13611112222\"")
+                            && hookSeenBody.get().contains("\"code\":\"" + smsP1.code() + "\""),
+                    "纯 JDK HTTP/Spug 短信网关环回实测：Bearer 鉴权与 targets/code/msg JSON 报文全通");
+
+            // #257: 管理员发送测试短信（TEST 场景 + 6 位验证码）
+            SmsRecord testSent = service.sendTestSms(admin, "13522223333");
+            check("SENT".equals(testSent.status()) && "TEST".equals(testSent.scene())
+                            && testSent.pickupCode().matches("[0-9]{6}") && "13522223333".equals(testSent.phone()),
+                    "管理员 sendTestSms 联调测试短信生成 6 位验证码并经真实 HTTP 通道返回 SENT");
+
+            // #258: HTTP Webhook 返回业务错误 JSON 时准确识别为 FAILED
+            hookReturnError.set(true);
+            SmsRecord hookFailed = service.sendCustomSms(staff, "", "13522223333", "配额不足测试");
+            check("FAILED".equals(hookFailed.status()) && hookFailed.detail().contains("quota exceeded"),
+                    "HTTP/Spug 网关返回非 200 业务码时准确识别为 FAILED 并记录原因");
+        } finally {
+            mockSms.stop(0);
+            service.updateSmsConfig(admin, SmsConfig.defaults(), false);
+        }
+
+        // #259: revision=6 旧库启动自动无损升级至 revision=7 并保留全部 v6 业务记录
+        Db v6Db = new Db("jdbc:h2:mem:migrate_v6_to_v7;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+        Bootstrap.initialize(v6Db, false);
+        try (Connection c = v6Db.open(); Statement st = c.createStatement()) {
+            st.execute("DROP TABLE sms_logs");
+            st.execute("UPDATE station_lock SET revision=6 WHERE id=1");
+            st.execute("INSERT INTO users(id,name,role,phone,email,active,pwd,wallet_cents) VALUES('admin','管理员','ADMIN','','',TRUE,'" + Passwords.hash("Admin123") + "',0)");
+            st.execute("INSERT INTO users(id,name,role,phone,email,active,pwd,wallet_cents) VALUES('s1','甲','STUDENT','13800001111','',TRUE,'" + Passwords.hash("Student123") + "',2500)");
+            st.execute("INSERT INTO kinds(id,name,free_hours,daily_cents,active) VALUES('NORMAL','普通件',48,100,TRUE)");
+            st.execute("INSERT INTO slots(id,zone,kind_id,active) VALUES('A-01','A 区','NORMAL',TRUE)");
+            st.execute("INSERT INTO parcels(tracking,student_id,kind_id,slot_id,code,arrived,free_hours,daily_cents,live_slot,live_code) VALUES('V6-KEEP','s1','NORMAL','A-01','555666',CURRENT_TIMESTAMP,48,100,'A-01','555666')");
+        }
+        Bootstrap.initialize(v6Db, false);
+        try (StationService v7Svc = new StationService(v6Db)) {
+            User ma = v7Svc.login("admin", "Admin123");
+            Snapshot ms = v7Svc.load(ma);
+            int rev;
+            try (Connection c = v6Db.open(); Statement st = c.createStatement(); var rs = st.executeQuery("SELECT revision FROM station_lock WHERE id=1")) {
+                rev = rs.next() ? rs.getInt(1) : -1;
+            }
+            User keptStu = ms.users().stream().filter(u -> "s1".equals(u.id())).findFirst().orElse(null);
+            check(rev == 7 && ms.parcels().size() == 1 && keptStu != null && keptStu.walletCents() == 2500L && ms.smsLogs().isEmpty(),
+                    "revision=6 库启动时自动无损升级至 revision=7，新增 sms_logs 表且原余额与包裹零丢失");
+        }
+
+        // #260: 全新教学演示初始化预置学生仿真手机短信收件箱记录（含入库取件码与超期提醒短信）
+        List<SmsRecord> seededSms = all().smsLogs();
+        check(seededSms.stream().anyMatch(r -> "SIM-INIT-1001".equals(r.providerMsgId()))
+                        && seededSms.stream().anyMatch(r -> "OVERDUE".equals(r.scene()) && "SIM-OVERDUE-1016".equals(r.providerMsgId())),
+                "教学演示库开箱预置入库取件码与超期催取仿真手机短信记录");
     }
 
     private static byte[] tinyValidPng() throws Exception {
