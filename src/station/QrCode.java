@@ -1,7 +1,10 @@
 package station;
 
 import java.nio.charset.StandardCharsets;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * 纯 JDK 17 实现的 ISO/IEC 18004 标准 QR Code 编码器（Byte 模式、纠错等级 M、Version 1–6，零外部依赖）。
@@ -395,5 +398,63 @@ public final class QrCode {
             if (v != p2[i]) ok2 = false;
         }
         return ok1 || ok2;
+    }
+
+    /**
+     * 生成 100% 离线可打印的纯黑白 A4/热敏货架二维码贴纸页 HTML（无外链、含 @media print 精确分格）。
+     * 供 Web 工作台与 Swing 桌面端共用，入库批量上架或勾选在库件后一键打印贴纸。
+     */
+    public static String buildShelfLabelSheetHtml(List<Models.Parcel> parcels,
+                                                  Map<String, String> studentNames,
+                                                  Map<String, String> kindNames,
+                                                  String batchTitle) {
+        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("MM-dd HH:mm");
+        String title = (batchTitle == null || batchTitle.isBlank()) ? "校园快递驿站 · 离线货架二维码贴纸" : batchTitle.trim();
+        StringBuilder sb = new StringBuilder(Math.max(4096, (parcels == null ? 1 : parcels.size()) * 1800));
+        sb.append("<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"UTF-8\">")
+          .append("<title>").append(escHtml(title)).append("</title>")
+          .append("<style>")
+          .append("*{box-sizing:border-box}body{margin:0;padding:14px;background:#f4f5f7;color:#000;font-family:'PingFang SC','Microsoft YaHei',sans-serif}")
+          .append(".bar{display:flex;justify-content:space-between;align-items:center;max-width:960px;margin:0 auto 12px;padding:10px 14px;background:#fff;border:1px solid #000}")
+          .append(".bar h1{margin:0;font-size:15px}.bar button{padding:6px 14px;border:1px solid #000;background:#000;color:#fff;font-size:13px;cursor:pointer;margin-left:8px}")
+          .append(".bar button.ghost{background:#fff;color:#000}")
+          .append(".grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:960px;margin:0 auto}")
+          .append(".lbl{background:#fff;border:1.5px solid #000;padding:10px 12px;display:grid;grid-template-columns:1fr 112px;gap:10px;align-items:center;page-break-inside:avoid;break-inside:avoid}")
+          .append(".slot{font-size:26px;font-weight:800;letter-spacing:1px;line-height:1.05;border-bottom:1.5px solid #000;padding-bottom:4px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:baseline}")
+          .append(".code{font-family:Consolas,monospace;font-size:21px;font-weight:800;letter-spacing:2px}")
+          .append(".meta{font-size:12px;line-height:1.55}.meta b{font-family:Consolas,monospace}")
+          .append(".qr{text-align:center}.qr svg{width:108px;height:108px;display:block;margin:0 auto;border:1px solid #000}")
+          .append(".qr span{display:block;margin-top:3px;font-size:10px;font-family:Consolas,monospace}")
+          .append("@media print{body{background:#fff;padding:0}.bar{display:none!important}.grid{max-width:none;gap:6mm}@page{size:A4 portrait;margin:8mm}}")
+          .append("</style></head><body>")
+          .append("<div class=\"bar\"><h1>").append(escHtml(title)).append("（共 ")
+          .append(parcels == null ? 0 : parcels.size()).append(" 张）</h1><div>")
+          .append("<button onclick=\"window.print()\">立即打印 / 另存 PDF</button>")
+          .append("<button class=\"ghost\" onclick=\"window.close()\">关闭</button></div></div>")
+          .append("<div class=\"grid\">");
+        if (parcels != null) {
+            for (Models.Parcel p : parcels) {
+                String stuName = studentNames == null ? "" : studentNames.getOrDefault(p.studentId(), "");
+                String kindName = kindNames == null ? p.kindId() : kindNames.getOrDefault(p.kindId(), p.kindId());
+                String payload = voucherPayload(p.tracking(), p.code());
+                String svg = toSvg(payload, 3, 2);
+                sb.append("<section class=\"lbl\"><div>")
+                  .append("<div class=\"slot\"><span>").append(escHtml(p.slotId())).append("</span>")
+                  .append("<span class=\"code\">").append(escHtml(p.code())).append("</span></div>")
+                  .append("<div class=\"meta\">运单：<b>").append(escHtml(p.tracking())).append("</b><br>")
+                  .append("收件：").append(escHtml(stuName.isEmpty() ? p.studentId() : (stuName + "（" + p.studentId() + "）"))).append("<br>")
+                  .append("类型：").append(escHtml(kindName)).append(" · 截止 ").append(escHtml(fmt.format(p.deadline())))
+                  .append("</div></div>")
+                  .append("<div class=\"qr\">").append(svg).append("<span>ZZUEXP · V1</span></div>")
+                  .append("</section>");
+            }
+        }
+        sb.append("</div></body></html>");
+        return sb.toString();
+    }
+
+    private static String escHtml(String s) {
+        if (s == null || s.isEmpty()) return "";
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
     }
 }

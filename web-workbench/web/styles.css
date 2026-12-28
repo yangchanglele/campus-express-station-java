@@ -2050,3 +2050,108 @@ button, input, select, textarea {
   font-weight: 700;
   line-height: 1.5;
 }
+
+/* ==================== v5: Batch Receive, Offline QR Labels, Delegation Pool & Credit ==================== */
+.batch-textarea {
+  width: 100%;
+  min-height: 156px;
+  padding: 8px 10px;
+  border: 1.25px solid #000000;
+  background: #FFFFFF;
+  color: #000000;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.batch-textarea:focus {
+  outline: none;
+  border-color: var(--zzu-crimson);
+}
+
+.label-preview-frame {
+  width: 100%;
+  height: 430px;
+  border: 1.25px solid #000000;
+  background: #FFFFFF;
+}
+
+.credit-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1.4px solid #000000;
+  background: var(--hi-yellow);
+  color: #000000;
+}
+
+.credit-score-big {
+  font-family: var(--font-num);
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--csai-navy);
+  line-height: 1;
+}
+
+.credit-score-big.is-low {
+  color: var(--alert-red);
+}
+
+.credit-tier-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1.2px solid #000000;
+  background: #FFFFFF;
+  font-size: 12px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.credit-log-list {
+  margin-top: 8px;
+  border: 1.2px solid #000000;
+  max-height: 250px;
+  overflow-y: auto;
+  background: #FFFFFF;
+}
+
+.credit-log-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-bottom: 1px solid #CBD5E1;
+  font-size: 12.5px;
+}
+
+.credit-log-row:last-child {
+  border-bottom: none;
+}
+
+.credit-delta {
+  font-family: var(--font-num);
+  font-weight: 800;
+  min-width: 46px;
+}
+
+.credit-delta.is-pos { color: #15803D; }
+.credit-delta.is-neg { color: var(--alert-red); }
+
+.pool-privacy-banner {
+  margin-bottom: 8px;
+  padding: 7px 12px;
+  border: 1.2px solid #000000;
+  background: var(--hi-blue);
+  color: #000000;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}

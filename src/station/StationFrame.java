@@ -25,6 +25,7 @@ public final class StationFrame extends JFrame {
     private enum Page {
         PARCEL("包裹台账", "台账", "parcel"),
         DELEGATED("代取任务", "代取", "delegation"),
+        POOL("代取广场", "广场", "delegation"),
         OVERDUE("超时预警", "预警", "warning"),
         CHART("数据统计", "统计", "chart"),
         NOTICE("站内通知", "通知", "notice"),
@@ -49,6 +50,8 @@ public final class StationFrame extends JFrame {
     private final Map<Long, Delegation> latestDelegations = new HashMap<>();
     private final Map<Long, ParcelCase> openCases = new HashMap<>();
     private final Map<Long, ParcelCase> latestCases = new HashMap<>();
+    private final Map<Long, PoolOrder> openPoolByParcel = new HashMap<>();
+    private final Map<String, CreditSummary> creditByStudent = new HashMap<>();
     private final JLabel loading = text("", 14, true, INK);
     private Page page = Page.PARCEL;
     private StationTable<?> table;
@@ -122,6 +125,7 @@ public final class StationFrame extends JFrame {
         names.clear(); types.clear(); occupied.clear();
         activeDelegations.clear(); latestDelegations.clear();
         openCases.clear(); latestCases.clear();
+        openPoolByParcel.clear(); creditByStudent.clear();
         StationLogin form = new StationLogin(mode, this::login, service::pingMs,
                 dialogs::registerStudent, dialogs::resetPassword);
         setContentPane(form); revalidate(); repaint();
@@ -205,6 +209,7 @@ public final class StationFrame extends JFrame {
         names.clear(); types.clear(); occupied.clear();
         activeDelegations.clear(); latestDelegations.clear();
         openCases.clear(); latestCases.clear();
+        openPoolByParcel.clear(); creditByStudent.clear();
         data.users().forEach(u -> names.put(u.id(), u.name()));
         data.kinds().forEach(k -> types.put(k.id(), k.name()));
         for (Parcel p : data.parcels()) if (p.waiting()) occupied.put(p.slotId(), p);
@@ -216,12 +221,23 @@ public final class StationFrame extends JFrame {
             latestCases.putIfAbsent(pc.parcelId(), pc);
             if (pc.isOpen()) openCases.putIfAbsent(pc.parcelId(), pc);
         }
+        for (PoolOrder po : data.poolOrders()) {
+            if (po.isOpen() && po.parcelId() > 0) openPoolByParcel.putIfAbsent(po.parcelId(), po);
+        }
+        for (CreditSummary cs : data.credits()) {
+            creditByStudent.put(cs.studentId(), cs);
+        }
     }
 
     Delegation activeDelegation(long parcelId) { return activeDelegations.get(parcelId); }
     Delegation latestDelegation(long parcelId) { return latestDelegations.get(parcelId); }
     ParcelCase openCase(long parcelId) { return openCases.get(parcelId); }
     ParcelCase latestCase(long parcelId) { return latestCases.get(parcelId); }
+    PoolOrder openPoolOrder(long parcelId) { return openPoolByParcel.get(parcelId); }
+    CreditSummary creditOf(String studentId) {
+        return creditByStudent.getOrDefault(studentId,
+                new CreditSummary(studentId, name(studentId), StationService.BASE_CREDIT_SCORE, 0, 0, 0, "信用良好", true));
+    }
 
     <T> void job(String message, Callable<T> task, Consumer<T> success, Consumer<String> failure) {
         if (busy) return;
@@ -318,7 +334,7 @@ public final class StationFrame extends JFrame {
 
     private record Counts(int today, int pending, int late, int warning, int myOwnPending,
                           int myDelegatedPending, int handoverTodo, int delegateTodo, int disputed,
-                          int openCaseCount, List<AnalyticsPanel.Zone> zones) {}
+                          int openCaseCount, int openPoolCount, List<AnalyticsPanel.Zone> zones) {}
 
     private Counts liveCounts() {
         int today = 0, pending = 0, late = 0, warning = 0, myOwn = 0, myDel = 0;
@@ -350,13 +366,15 @@ public final class StationFrame extends JFrame {
             }
         }
         int openCaseCount = openCases.size();
+        int openPoolCount = (int) data.poolOrders().stream().filter(PoolOrder::isOpen).count();
         Map<String, AnalyticsPanel.Zone> areaMap = new TreeMap<>();
         for (Slot s : data.slots()) {
             if (!s.active()) continue;
             AnalyticsPanel.Zone cur = areaMap.getOrDefault(s.zone(), new AnalyticsPanel.Zone(s.zone(), 0, 0));
             areaMap.put(s.zone(), new AnalyticsPanel.Zone(s.zone(), cur.occupied() + (occupied.containsKey(s.id()) ? 1 : 0), cur.capacity() + 1));
         }
-        return new Counts(today, pending, late, warning, myOwn, myDel, handoverTodo, delegateTodo, disputed, openCaseCount, List.copyOf(areaMap.values()));
+        return new Counts(today, pending, late, warning, myOwn, myDel, handoverTodo, delegateTodo,
+                disputed, openCaseCount, openPoolCount, List.copyOf(areaMap.values()));
     }
 
     private void render() {
@@ -383,6 +401,7 @@ public final class StationFrame extends JFrame {
 
         switch (page) {
             case PARCEL, DELEGATED, OVERDUE -> pageContent.add(parcels());
+            case POOL -> pageContent.add(poolPage());
             case CHART -> pageContent.add(analytics());
             case STUDENT -> pageContent.add(students());
             case TYPE -> pageContent.add(kinds());
@@ -399,8 +418,9 @@ public final class StationFrame extends JFrame {
                 table.remember(old);
             }
             table.describe(title(page), switch (page) {
-                case PARCEL -> student() ? "包裹到站后，这里会显示货位和取件码。" : "使用“新件入库上架”登记第一件包裹。";
-                case DELEGATED -> "收到同学的委托后，可在这里查看取件码。";
+                case PARCEL -> student() ? "包裹到站后，这里会显示货位和取件码。" : "使用“新件入库上架”或“批量入库”登记包裹。";
+                case DELEGATED -> "收到同学的委托或广场抢单后，可在这里查看取件码与交接状态。";
+                case POOL -> "暂无公开代取广场挂单；学生可在「我的包裹」点击「发至广场」发布顺路代取。";
                 case OVERDUE -> "没有已超时或两小时内到期的在库包裹。";
                 case NOTICE -> "入库、委托和取件后，站内通知会显示在这里。";
                 case LOG -> "完成业务操作后，可在这里查看记录。";
@@ -457,8 +477,8 @@ public final class StationFrame extends JFrame {
 
     private Page[] pages() {
         return student()
-                ? new Page[]{Page.PARCEL, Page.DELEGATED, Page.NOTICE}
-                : new Page[]{Page.PARCEL, Page.OVERDUE, Page.CHART, Page.NOTICE, Page.LOG, Page.STUDENT, Page.SLOT, Page.TYPE};
+                ? new Page[]{Page.PARCEL, Page.DELEGATED, Page.POOL, Page.NOTICE}
+                : new Page[]{Page.PARCEL, Page.OVERDUE, Page.POOL, Page.CHART, Page.NOTICE, Page.LOG, Page.STUDENT, Page.SLOT, Page.TYPE};
     }
 
     private void navigate(Page target) {
@@ -480,7 +500,9 @@ public final class StationFrame extends JFrame {
         choices.add(headerItem);
         choices.addSeparator();
         for (Page p : pages()) {
-            int badge = p == Page.OVERDUE ? counts.warning : (p == Page.DELEGATED ? counts.delegateTodo : 0);
+            int badge = p == Page.OVERDUE ? counts.warning
+                    : p == Page.DELEGATED ? counts.delegateTodo
+                    : p == Page.POOL ? counts.openPoolCount : 0;
             String text = title(p) + (badge > 0 ? "  (" + badge + ")" : "");
             JMenuItem item = new JMenuItem(text);
             item.setFont(font(13, true));
@@ -531,7 +553,9 @@ public final class StationFrame extends JFrame {
 
         // 精简竖直导航项
         for (Page target : pages()) {
-            int badgeCount = target == Page.OVERDUE ? counts.warning : (target == Page.DELEGATED ? counts.delegateTodo : 0);
+            int badgeCount = target == Page.OVERDUE ? counts.warning
+                    : target == Page.DELEGATED ? counts.delegateTodo
+                    : target == Page.POOL ? counts.openPoolCount : 0;
             JButton item = railButton(target, badgeCount);
             item.setAlignmentX(Component.CENTER_ALIGNMENT);
             top.add(item);
@@ -643,6 +667,10 @@ public final class StationFrame extends JFrame {
             kpi.add(text("|", 13f, true, INK));
             kpi.add(text("临期/超时", 13f, true, INK));
             kpi.add(numLabel(Integer.toString(counts.warning), 14f, true, counts.warning > 0 ? ALERT_RED : INK));
+            CreditSummary myCredit = creditOf(actor.id());
+            kpi.add(text("|", 13f, true, INK));
+            kpi.add(text("代取信用", 13f, true, INK));
+            kpi.add(numLabel(myCredit.score() + "分", 14f, true, myCredit.canClaimPool() ? FOREST : ALERT_RED));
         } else {
             kpi.add(text("今日入库", 13f, true, INK));
             kpi.add(numLabel(Integer.toString(counts.today), 14f, true, INK));
@@ -790,6 +818,8 @@ public final class StationFrame extends JFrame {
         } else if (del != null) {
             if (del.isPendingAccept()) { badge = "待接单"; badgeBg = MARKER; badgeFg = INK; }
             else if (del.isAccepted()) { badge = "已接单"; badgeBg = ICE; badgeFg = INK; }
+        } else if (openPoolByParcel.containsKey(p.id())) {
+            badge = "广场待抢"; badgeBg = MARKER; badgeFg = INK;
         } else if (p.delegated()) {
             badge = "已委托";
         }
@@ -903,8 +933,12 @@ public final class StationFrame extends JFrame {
                                 acts.add(new StationTable.RowAction("改地点", false, () -> dialogs.editDelegationInstruction(p)));
                                 acts.add(new StationTable.RowAction("改派", false, () -> dialogs.delegate(p)));
                                 acts.add(new StationTable.RowAction("撤销", false, () -> dialogs.revoke(p)));
+                            } else if (openPoolByParcel.containsKey(p.id())) {
+                                PoolOrder po = openPoolByParcel.get(p.id());
+                                acts.add(new StationTable.RowAction("撤回挂单", false, () -> dialogs.cancelPool(po)));
                             } else {
                                 acts.add(new StationTable.RowAction("委托代取", false, () -> dialogs.delegate(p)));
+                                acts.add(new StationTable.RowAction("发至广场", false, () -> dialogs.publishPool(p)));
                                 acts.add(new StationTable.RowAction("拒收", false, () -> dialogs.requestReturn(p)));
                             }
                         }
@@ -975,9 +1009,16 @@ public final class StationFrame extends JFrame {
             } else {
                 t.addAction("扫码/合单核销", null, false, false, dialogs::quickCheckout);
                 t.addAction("新件入库上架", "plus", true, false, dialogs::receive);
+                t.addAction("批量入库", "plus", false, false, dialogs::batchReceive);
+                t.addAction("打印贴纸", null, false, false, () -> {
+                    List<Parcel> waitingList = data.parcels().stream().filter(Parcel::waiting).limit(20).toList();
+                    if (waitingList.isEmpty()) warn("当前没有可打印贴纸的在库包裹。");
+                    else dialogs.shelfLabels(waitingList, "当前在库包裹货架二维码贴纸（前 " + waitingList.size() + " 件）");
+                });
                 t.addAction("导出 CSV", "export", false, false, () -> exportCsv(t, "包裹台账"));
             }
         } else if (page == Page.PARCEL) {
+            t.addAction("信用画像", null, false, false, () -> dialogs.creditDetail(actor.id()));
             t.addAction("个人资料/邮箱", "notice", false, false, dialogs::profile);
         }
         table = t;
@@ -1001,6 +1042,72 @@ public final class StationFrame extends JFrame {
             foot.setBorder(gap(2, 2, 0, 2));
             stack.add(foot, BorderLayout.SOUTH);
         }
+        return stack;
+    }
+
+    /** 校内公开代取广场页（隐私最小化：公开待抢阶段隐藏发单学号、运单号与门牌；抢单成功自动转入两阶段代取任务）。 */
+    private JPanel poolPage() {
+        JPanel stack = panel(new BorderLayout(0, 8));
+        StationTable<PoolOrder> t = new StationTable<>(
+                "搜宿舍片区、货区、快递类型、酬劳说明或状态",
+                new String[]{"单号", "宿舍片区", "货区 / 类型", "交付方式", "顺路酬谢", "发单人信用", "状态", "发布时间", "操作"},
+                new int[]{62, 118, 128, 146, 160, 108, 102, 118, 140},
+                6,
+                "全部挂单", "待抢单", "已被抢单接取", "发单人已撤单");
+        for (PoolOrder po : data.poolOrders()) {
+            String ownerDisp = po.mine() ? "本人发单（" + po.ownerCreditScore() + "分）"
+                    : (!student() ? po.ownerName() + " · " + po.ownerCreditScore() + "分"
+                    : "匿名同学 · " + po.ownerCreditScore() + "分");
+            String extra = po.tracking() + " " + po.ownerId() + " " + po.ownerName() + " " + po.ownerNote() + " " + po.targetLocation();
+            t.record(po, extra,
+                    "#" + po.id(),
+                    po.dormArea(),
+                    (po.zoneHint().isEmpty() ? "" : po.zoneHint() + " · ") + po.kindName(),
+                    po.deliveryModeLabel(),
+                    po.rewardNote(),
+                    ownerDisp,
+                    po.statusLabel(),
+                    date(po.createdAt()),
+                    "");
+        }
+        t.filterRule((po, opt) -> opt.equals(po.statusLabel()));
+        t.rowTint(po -> po.isOpen() ? ROW_WARN : WHITE);
+        t.rowActions(8, po -> {
+            List<StationTable.RowAction> acts = new ArrayList<>();
+            if (po.isOpen()) {
+                if (student() && !po.mine()) {
+                    acts.add(new StationTable.RowAction("抢单接取", true, () -> dialogs.claimPool(po)));
+                }
+                if (po.mine() || !student()) {
+                    acts.add(new StationTable.RowAction("撤回挂单", false, () -> dialogs.cancelPool(po)));
+                }
+            }
+            acts.add(new StationTable.RowAction("详情", false, () -> dialogs.info(
+                    "公开代取广场挂单 #" + po.id(),
+                    "宿舍片区", po.dormArea(),
+                    "货区 / 类型", (po.zoneHint().isEmpty() ? "—" : po.zoneHint()) + " · " + po.kindName(),
+                    "交付方式", po.deliveryModeLabel(),
+                    "顺路酬谢", po.rewardNote(),
+                    "发单备注", po.ownerNote().isEmpty() ? "无" : po.ownerNote(),
+                    "当前状态", po.statusLabel(),
+                    "详细地点/运单", po.tracking().isEmpty() ? "（抢单成功后自动向胜出同学解锁）" : po.tracking() + " · " + po.targetLocation(),
+                    "发布时间", date(po.createdAt()))));
+            return acts;
+        });
+        if (student()) {
+            t.addAction("我的信用流水", null, true, false, () -> dialogs.creditDetail(actor.id()));
+        } else {
+            t.addAction("学生信用榜单", null, true, false, () -> dialogs.creditDetail(null));
+        }
+        table = t;
+        stack.add(t, BorderLayout.CENTER);
+        String footText = student()
+                ? "当前您的代取信用分：" + creditOf(actor.id()).score() + " 分（" + creditOf(actor.id()).tier()
+                + "）· 按时签收 +3 分、接单后反悔 -2 分；信用 ≥ 60 分即可参与公开广场并发抢单。"
+                : "公开代取广场实时展示全校待抢挂单与发单信用；并发抢单由 station_lock 行锁防超卖，抢单后自动衔接拍照留证与 4 位交接码闭环。";
+        JLabel foot = text(footText, 12.2f, true, INK);
+        foot.setBorder(gap(2, 2, 0, 2));
+        stack.add(foot, BorderLayout.SOUTH);
         return stack;
     }
 
@@ -1042,6 +1149,10 @@ public final class StationFrame extends JFrame {
             t.details(view);
             t.action("详情", null, false, () -> t.selected(view));
             t.action("编辑", "edit", false, () -> t.selected(edit));
+            t.action("调信用", null, false, () -> t.selected(u -> {
+                if (u.isStudent()) dialogs.adjustCredit(u);
+                else warn("仅支持对学生账号调整代取信用分。");
+            }));
             t.addAction("新增学生", "plus", true, false, () -> dialogs.student(null));
             t.addAction("新增站员", "plus", false, false, () -> dialogs.staffAccount(null));
             t.addAction("导出 CSV", "export", false, false, () -> exportCsv(t, "账号管理"));

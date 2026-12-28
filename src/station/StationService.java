@@ -23,6 +23,14 @@ public final class StationService implements AutoCloseable {
     public static final int MAX_PROOF_PHOTO_BYTES = 512 * 1024;
     /** 长期滞留清架最低超期阈值（超过免费截止时刻至少 72 小时，防止误清正常件）。 */
     public static final long STALE_CLEAR_MIN_OVERDUE_HOURS = 72L;
+    /** 单次批量入库上架最大件数。 */
+    public static final int MAX_BATCH_RECEIVE = 50;
+    /** 学生代取信用基准分、最高分与公开代取广场抢单最低信用门槛。 */
+    public static final int BASE_CREDIT_SCORE = 100;
+    public static final int MAX_CREDIT_SCORE = 200;
+    public static final int MIN_CLAIM_CREDIT_SCORE = 60;
+    public static final int CREDIT_BONUS_COMPLETE = 3;
+    public static final int CREDIT_PENALTY_REVOKE_AFTER_ACCEPT = -2;
     /** 到期邮件扫描候选条目（只读快照数据，跨线程安全传递至异步投递队列）。 */
     public record ReminderCandidate(
             Parcel parcel, User student, User delegate, Kind kind,
@@ -345,6 +353,43 @@ public final class StationService implements AutoCloseable {
                     ORDER BY pc.id DESC
                     """, StationService::readParcelCase);
 
+            // 信用分汇总与流水（一次性聚合，避免 N+1 查询）
+            Map<String, int[]> creditStats = loadCreditStatsMap(c);
+            List<CreditSummary> credits = new ArrayList<>();
+            for (User u : users) {
+                if (!u.isStudent()) continue;
+                if (student && !actor.id().equals(u.id())) continue;
+                credits.add(buildCreditSummary(u.id(), u.name(), creditStats.get(u.id())));
+            }
+            credits.sort(Comparator.comparingInt(CreditSummary::score).reversed()
+                    .thenComparing(CreditSummary::studentId));
+
+            List<CreditRecord> creditLogs = student
+                ? list(c, "SELECT * FROM credit_ledger WHERE student_id=? ORDER BY id DESC",
+                       StationService::readCreditRecord, actor.id())
+                : list(c, "SELECT * FROM credit_ledger ORDER BY id DESC",
+                       StationService::readCreditRecord);
+
+            // 公开代取广场挂单（学生端对非本人待抢单严格隐藏学号、姓名、运单号与精确门牌）
+            List<PoolOrder> poolOrders = student
+                ? list(c, """
+                    SELECT dp.*, p.tracking, p.kind_id, k.name AS kind_name, u.name AS owner_name
+                    FROM delegation_pool dp
+                    JOIN parcels p ON p.id = dp.parcel_id
+                    JOIN kinds k ON k.id = p.kind_id
+                    JOIN users u ON u.id = dp.owner_id
+                    WHERE dp.status='OPEN' OR dp.owner_id=? OR dp.claimed_by=?
+                    ORDER BY CASE WHEN dp.status='OPEN' THEN 0 ELSE 1 END, dp.id DESC
+                    """, r -> readPoolOrderFor(r, actor, creditStats), actor.id(), actor.id())
+                : list(c, """
+                    SELECT dp.*, p.tracking, p.kind_id, k.name AS kind_name, u.name AS owner_name
+                    FROM delegation_pool dp
+                    JOIN parcels p ON p.id = dp.parcel_id
+                    JOIN kinds k ON k.id = p.kind_id
+                    JOIN users u ON u.id = dp.owner_id
+                    ORDER BY CASE WHEN dp.status='OPEN' THEN 0 ELSE 1 END, dp.id DESC
+                    """, r -> readPoolOrderFor(r, actor, creditStats));
+
             // 安全脱敏：若学生作为受托人尚未点击“确认接单”（PENDING_ACCEPT），服务端严格隐藏 6 位取件码
             List<Parcel> parcels;
             if (student && !delegations.isEmpty()) {
@@ -372,7 +417,8 @@ public final class StationService implements AutoCloseable {
             } else {
                 parcels = rawParcels;
             }
-            return new Snapshot(users, kinds, slots, parcels, notices, events, reminders, delegations, cases, now());
+            return new Snapshot(users, kinds, slots, parcels, notices, events, reminders,
+                    delegations, cases, poolOrders, credits, creditLogs, now());
         }, "ADMIN", "STAFF", "STUDENT");
     }
 
@@ -399,6 +445,8 @@ public final class StationService implements AutoCloseable {
                                     id, id), "该生尚有待取包裹或代取委托，请先取件或撤销委托");
                     require(!exists(c, "SELECT 1 FROM delegations WHERE live_parcel_id IS NOT NULL AND (owner_id=? OR delegate_id=?)",
                                     id, id), "该生尚有未完结的代取交接或异常申诉，请先结单后再停用");
+                    require(!exists(c, "SELECT 1 FROM delegation_pool WHERE live_parcel_id IS NOT NULL AND owner_id=?",
+                                    id), "该生尚有公开代取广场待抢挂单，请先撤单后再停用");
                 }
                 update(c, "UPDATE users SET name=?,phone=?,email=?,active=? WHERE id=?",
                        name, phone, email, student.active(), id);
@@ -705,6 +753,7 @@ public final class StationService implements AutoCloseable {
             int changed = update(c, "UPDATE parcels SET slot_id=?,live_slot=? WHERE id=? AND picked IS NULL",
                     target.id(), target.id(), parcel.id());
             require(changed == 1, "包裹状态已变化，请刷新");
+            update(c, "UPDATE delegation_pool SET zone_hint=? WHERE live_parcel_id=?", target.zone(), parcel.id());
             String body = "包裹 " + parcel.tracking() + " 已由货位 " + parcel.slotId() + " 移库至 " + target.id()
                     + "（" + finalReason + "），原取件码 " + parcel.code() + " 不变。";
             notifyStudent(c, parcel.studentId(), body);
@@ -814,8 +863,10 @@ public final class StationService implements AutoCloseable {
             String code = oldId == null ? parcel.code() : newCode(c);
             LocalDateTime ts = now();
 
-            // 终止原活跃代取单（如撤销或改派），释放唯一活跃键 live_parcel_id
+            // 终止原活跃代取单与公开广场挂单（如撤销或定向改派），释放唯一活跃键 live_parcel_id
             update(c, "UPDATE delegations SET status='CANCELLED', live_parcel_id=NULL WHERE live_parcel_id=?", parcelId);
+            update(c, "UPDATE delegation_pool SET status='CANCELLED', closed_at=?, live_parcel_id=NULL WHERE live_parcel_id=?",
+                   Timestamp.valueOf(ts), parcelId);
 
             if (nextId != null) {
                 update(c, """
@@ -893,18 +944,27 @@ public final class StationService implements AutoCloseable {
             require(parcel != null, "只能退回委托给本人的待取包裹");
             require(parcel.waiting(), "该包裹已出库，无法退回委托");
             String nextCode = newCode(c);
+            Delegation activeBefore = findActiveDelegationRaw(c, parcelId);
+            boolean wasAccepted = activeBefore != null && activeBefore.isAccepted();
+            LocalDateTime ts = now();
             update(c, "UPDATE delegations SET status='DECLINED', delegate_reply=?, live_parcel_id=NULL WHERE live_parcel_id=? AND delegate_id=?",
                    reason, parcelId, actor.id());
             int changed = update(c, "UPDATE parcels SET delegate_id=NULL,code=?,live_code=? WHERE id=? AND picked IS NULL",
                                  nextCode, nextCode, parcelId);
             require(changed == 1, "包裹状态已变化，请刷新");
+            if (wasAccepted) {
+                recordCreditDelta(c, actor.id(), CREDIT_PENALTY_REVOKE_AFTER_ACCEPT,
+                        "已接单后主动退回代取任务", parcel.tracking(), ts);
+            }
             notifyStudent(c, parcel.studentId(),
                     "受托人 " + actor.id() + " 已退回包裹 " + parcel.tracking() + " 的代取委托"
                     + (reason.isEmpty() ? "" : "（原因：" + reason + "）")
                     + "，取件码已自动更新为 " + nextCode + "，请本人领取或改派他人。");
             notifyStudent(c, actor.id(),
-                    "您已退回 " + parcel.studentId() + " 委托的包裹 " + parcel.tracking() + "，原取件码已失效。");
+                    "您已退回 " + parcel.studentId() + " 委托的包裹 " + parcel.tracking() + "，原取件码已失效"
+                    + (wasAccepted ? "（接单后退回信用分 -2）。" : "。"));
             log(c, actor, "退回委托", parcel.tracking() + " · " + actor.id() + " → 本人领取"
+                    + (wasAccepted ? " · 信用 -2" : "")
                     + (reason.isEmpty() ? "" : " · " + reason));
             return null;
         }, "STUDENT");
@@ -978,6 +1038,8 @@ public final class StationService implements AutoCloseable {
                 update(c, "UPDATE parcel_cases SET status='CANCELLED', handled_by=?, handle_note='收件人改为正常取件，拒收申请自动撤回', handled_at=?, live_parcel_id=NULL WHERE id=?",
                         actor.id(), Timestamp.valueOf(picked), openCase.id());
             }
+            update(c, "UPDATE delegation_pool SET status='EXPIRED', closed_at=?, live_parcel_id=NULL WHERE live_parcel_id=?",
+                    Timestamp.valueOf(picked), parcel.id());
 
             if (self) {
                 if (activeDel != null) {
@@ -1073,10 +1135,12 @@ public final class StationService implements AutoCloseable {
                     WHERE id=? AND live_parcel_id=?
                     """, actualMode, actualLocation, deliveryNote, finalMime, finalSha, finalSize,
                         Timestamp.valueOf(ts), Timestamp.valueOf(ts), active.id(), parcelId);
+                recordCreditDelta(c, actor.id(), CREDIT_BONUS_COMPLETE, "当面验码按时完成代取签收", active.tracking(), ts);
                 notifyStudent(c, active.ownerId(), "包裹 " + active.tracking() + " 已由代取人 " + actor.id()
                         + " 于【" + actualLocation + "】当面验码交接并自动签收。");
-                notifyStudent(c, actor.id(), "包裹 " + active.tracking() + " 当面交接码核验通过，代取任务已圆满完结！");
+                notifyStudent(c, actor.id(), "包裹 " + active.tracking() + " 当面交接码核验通过，代取任务已完结（信用分 +" + CREDIT_BONUS_COMPLETE + "）！");
                 log(c, actor, "当面验码签收", active.tracking() + " · 地点：" + actualLocation
+                        + " · 信用 +" + CREDIT_BONUS_COMPLETE
                         + (hasPhotoAfter ? " · 附照片存证" : ""));
                 return findDelegationById(c, active.id(), actor);
             }
@@ -1120,11 +1184,13 @@ public final class StationService implements AutoCloseable {
                 WHERE id=? AND live_parcel_id=?
                 """, Timestamp.valueOf(ts), confirmNote, active.id(), parcelId);
             require(changed == 1, "代取状态已变化，请刷新");
+            recordCreditDelta(c, active.delegateId(), CREDIT_BONUS_COMPLETE, "按时完成代取并获收件人确认签收", active.tracking(), ts);
 
             notifyStudent(c, active.delegateId(), "收件人 " + actor.id() + " 已确认收到包裹 " + active.tracking()
-                    + (confirmNote.isEmpty() ? "" : "（留言：" + confirmNote + "）") + "，感谢协助代取！");
+                    + (confirmNote.isEmpty() ? "" : "（留言：" + confirmNote + "）")
+                    + "，代取信用分 +" + CREDIT_BONUS_COMPLETE + "，感谢协助代取！");
             notifyStudent(c, actor.id(), "您已确认收到代取包裹 " + active.tracking() + "，本次代取交接已圆满完成。");
-            log(c, actor, "确认代取收货", active.tracking() + " · 收件人确认签收"
+            log(c, actor, "确认代取收货", active.tracking() + " · 收件人确认签收 · 代取人信用 +" + CREDIT_BONUS_COMPLETE
                     + (confirmNote.isEmpty() ? "" : " · " + confirmNote));
             return null;
         }, "STUDENT");
@@ -1177,10 +1243,16 @@ public final class StationService implements AutoCloseable {
         }, "STUDENT");
     }
 
-    /** 管理员/站员介入仲裁代取交接异常：核查监控、出库与拍照证据后录入处理结论并结案。 */
+    /** 管理员/站员介入仲裁代取交接异常（兼容三参数重载，默认不扣分）。 */
     public void resolveDelegationDispute(User actor, long parcelId, String rawResolutionNote) {
+        resolveDelegationDispute(actor, parcelId, rawResolutionNote, 0);
+    }
+
+    /** 管理员/站员介入仲裁代取交接异常：核查监控、出库与拍照证据后录入结论并可选按责扣减代取人信用分。 */
+    public void resolveDelegationDispute(User actor, long parcelId, String rawResolutionNote, int delegatePenalty) {
         String note = text(rawResolutionNote, "仲裁处理结论", 200);
         require(note.length() >= 4, "请至少填写 4 个字的处理结论");
+        require(delegatePenalty >= 0 && delegatePenalty <= 50, "责任扣分应在 0 至 50 分之间");
         as(actor, true, c -> {
             Delegation active = findActiveDelegation(c, parcelId, actor);
             require(active != null && active.isDisputed(), "该包裹当前没有待仲裁的交接异常申诉");
@@ -1193,11 +1265,17 @@ public final class StationService implements AutoCloseable {
                 """, actor.id(), note, Timestamp.valueOf(ts), active.id());
             require(changed == 1, "异常单状态已变化，请刷新");
 
+            if (delegatePenalty > 0) {
+                recordCreditDelta(c, active.delegateId(), -delegatePenalty,
+                        "站方仲裁判定代取责任：" + safeClip(note, 100), active.tracking(), ts);
+            }
+
+            String penaltyTip = delegatePenalty > 0 ? "（代取人责任扣分 -" + delegatePenalty + "）" : "";
             String noticeBody = "【驿站异常结案】包裹 " + active.tracking() + " 的代取交接异常已由驿站（" + actor.id()
-                    + "）核查结案，结论：" + note;
+                    + "）核查结案" + penaltyTip + "，结论：" + note;
             notifyStudent(c, active.ownerId(), noticeBody);
             notifyStudent(c, active.delegateId(), noticeBody);
-            log(c, actor, "仲裁代取异常", active.tracking() + " · " + note);
+            log(c, actor, "仲裁代取异常", active.tracking() + penaltyTip + " · " + note);
             return null;
         }, "ADMIN", "STAFF");
     }
@@ -1431,6 +1509,8 @@ public final class StationService implements AutoCloseable {
                     update(c, "UPDATE parcel_cases SET status='CANCELLED', handled_by=?, handle_note='合单正常核销，拒收申请自动撤回', handled_at=?, live_parcel_id=NULL WHERE id=?",
                             actor.id(), Timestamp.valueOf(picked), openCase.id());
                 }
+                update(c, "UPDATE delegation_pool SET status='EXPIRED', closed_at=?, live_parcel_id=NULL WHERE live_parcel_id=?",
+                        Timestamp.valueOf(picked), p.id());
 
                 Delegation activeDel = delMap.get(p.id());
                 if (self) {
@@ -1489,6 +1569,8 @@ public final class StationService implements AutoCloseable {
                 INSERT INTO parcel_cases(parcel_id,case_type,status,opened_by,reason,has_photo,opened_at,live_parcel_id)
                 VALUES(?,'RETURN_REQUEST','OPEN',?,?,FALSE,?,?)
                 """, parcelId, actor.id(), reason, Timestamp.valueOf(ts), parcelId);
+            update(c, "UPDATE delegation_pool SET status='CANCELLED', closed_at=?, live_parcel_id=NULL WHERE live_parcel_id=?",
+                    Timestamp.valueOf(ts), parcelId);
             notifyStudent(c, actor.id(), "包裹 " + p.tracking() + " 拒收退件申请已提交，待站员核验交接快递员后将自动释放货位。");
             log(c, actor, "申请拒收退件", p.tracking() + " · " + reason);
             return findOpenCase(c, parcelId);
@@ -1573,6 +1655,8 @@ public final class StationService implements AutoCloseable {
                 INSERT INTO parcel_case_photos(case_id,mime_type,photo_bytes,sha256,size_bytes,uploaded_by,uploaded_at)
                 VALUES(?,?,?,?,?,?,?)
                 """, created.id(), detectedMime, cleanPhoto, sha, cleanPhoto.length, actor.id(), Timestamp.valueOf(ts));
+            update(c, "UPDATE delegation_pool SET status='EXPIRED', closed_at=?, live_parcel_id=NULL WHERE live_parcel_id=?",
+                    Timestamp.valueOf(ts), parcelId);
 
             notifyStudent(c, p.studentId(), "【异常件挂起】包裹 " + p.tracking() + "（货位 " + p.slotId()
                     + "）发现异常：" + reason + "。站方已拍照留证并暂停出库，请看图核验或申请拒收退回。");
@@ -1682,6 +1766,451 @@ public final class StationService implements AutoCloseable {
             """, Timestamp.valueOf(ts), p.studentId(), disposal, p.id());
         require(changed == 1, "包裹状态已变化，请刷新");
         update(c, "UPDATE delegations SET status='CANCELLED', live_parcel_id=NULL WHERE live_parcel_id=?", p.id());
+        update(c, "UPDATE delegation_pool SET status='EXPIRED', closed_at=?, live_parcel_id=NULL WHERE live_parcel_id=?",
+                Timestamp.valueOf(ts), p.id());
+    }
+
+    // ==================== 批量入库上架与离线二维码货架贴纸 ====================
+
+    /**
+     * 解析批量入库文本（支持 CSV/TSV/中英文逗号/空格分隔；自动跳过空行与表头）。
+     * 每行支持 2 列（运单号, 学号，默认使用 defaultKindId）或 3 列（运单号, 学号, 快递类型）。
+     */
+    public static List<BatchReceiveRequest> parseBatchReceiveLines(String rawText, String defaultKindId) {
+        String defKind = trim(defaultKindId).isEmpty() ? "NORMAL" : trim(defaultKindId).toUpperCase(Locale.ROOT);
+        require(rawText != null && !rawText.isBlank(), "请粘贴或导入至少一条待入库包裹记录");
+        List<BatchReceiveRequest> out = new ArrayList<>();
+        String[] lines = rawText.replace("\r\n", "\n").replace('\r', '\n').split("\n");
+        int lineNo = 0;
+        for (String line : lines) {
+            lineNo++;
+            String cleaned = line.strip();
+            if (cleaned.isEmpty() || cleaned.startsWith("#")) continue;
+            String[] parts = cleaned.split("[,，;；\\t\\s]+");
+            if (out.isEmpty() && parts.length >= 2) {
+                String h0 = parts[0].toLowerCase(Locale.ROOT);
+                if (h0.contains("tracking") || h0.contains("运单") || h0.contains("单号")) continue;
+            }
+            require(parts.length >= 2 && parts.length <= 3,
+                    "第 " + lineNo + " 行格式有误（需 2–3 列：运单号, 学号[, 类型]）：" + cleaned);
+            String k = parts.length == 3 && !parts[2].isBlank() ? normalizeKindToken(parts[2]) : defKind;
+            out.add(new BatchReceiveRequest(parts[0], parts[1], k));
+        }
+        require(!out.isEmpty(), "未解析到有效的入库记录，请按“运单号, 学号[, 类型]”逐行填写");
+        return List.copyOf(out);
+    }
+
+    private static String normalizeKindToken(String raw) {
+        String t = trim(raw);
+        if ("普通件".equals(t) || "普通".equals(t)) return "NORMAL";
+        if ("生鲜件".equals(t) || "生鲜".equals(t)) return "FRESH";
+        if ("超大件".equals(t) || "大件".equals(t)) return "LARGE";
+        return t.toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * 早高峰单事务原子批量入库上架（单批最多 50 件）：
+     * 在 station_lock 写锁内逐行校验运单唯一、学生有效与货位余量，并实时更新内存占用集合驱动 LeastLoadedZone 均衡分流；
+     * 任一行不合法或货位不足时整批原子回滚，避免半套脏数据。
+     */
+    public BatchReceiveResult receiveBatch(User actor, List<BatchReceiveRequest> rawRequests) {
+        require(rawRequests != null && !rawRequests.isEmpty(), "请至少提交 1 条批量入库记录");
+        require(rawRequests.size() <= MAX_BATCH_RECEIVE, "单次批量入库最多支持 " + MAX_BATCH_RECEIVE + " 件，请分批上架");
+
+        List<BatchReceiveRequest> normalized = new ArrayList<>(rawRequests.size());
+        Set<String> seenTrackings = new HashSet<>();
+        for (int i = 0; i < rawRequests.size(); i++) {
+            int rowNo = i + 1;
+            BatchReceiveRequest r = rawRequests.get(i);
+            require(r != null, "第 " + rowNo + " 行入库记录为空");
+            String waybill;
+            String recipient;
+            String type;
+            try {
+                waybill = trackingId(r.tracking());
+                recipient = identifier(r.studentId(), "收件人学号", 32);
+                String rawKind = trim(r.kindId()).isEmpty() ? "NORMAL" : normalizeKindToken(r.kindId());
+                type = identifier(rawKind, "类型编号", 20).toUpperCase(Locale.ROOT);
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("第 " + rowNo + " 行：" + e.getMessage());
+            }
+            require(seenTrackings.add(waybill), "第 " + rowNo + " 行运单号 " + waybill + " 在本批次中重复");
+            normalized.add(new BatchReceiveRequest(waybill, recipient, type));
+        }
+
+        return as(actor, true, c -> {
+            Map<String, Kind> kindMap = new HashMap<>();
+            for (Kind k : list(c, "SELECT * FROM kinds", StationService::readKind)) {
+                kindMap.put(k.id(), k);
+            }
+            Map<String, List<Slot>> slotsByKind = new HashMap<>();
+            for (Slot s : list(c, "SELECT * FROM slots WHERE active=TRUE ORDER BY zone,id", StationService::readSlot)) {
+                slotsByKind.computeIfAbsent(s.kindId(), k -> new ArrayList<>()).add(s);
+            }
+            Map<String, Set<String>> occupiedByKind = new HashMap<>();
+            for (Object[] occ : list(c, "SELECT kind_id, live_slot FROM parcels WHERE live_slot IS NOT NULL",
+                    r -> new Object[]{r.getString(1), r.getString(2)})) {
+                occupiedByKind.computeIfAbsent((String) occ[0], k -> new HashSet<>()).add((String) occ[1]);
+            }
+            Set<String> usedCodes = new HashSet<>(list(c,
+                    "SELECT live_code FROM parcels WHERE live_code IS NOT NULL", r -> r.getString(1)));
+
+            record PlannedIntake(String waybill, User student, Kind kind, Slot slot, String code) {}
+            List<PlannedIntake> plan = new ArrayList<>(normalized.size());
+
+            for (int i = 0; i < normalized.size(); i++) {
+                int rowNo = i + 1;
+                BatchReceiveRequest item = normalized.get(i);
+                require(!exists(c, "SELECT 1 FROM parcels WHERE tracking=?", item.tracking()),
+                        "第 " + rowNo + " 行运单号 " + item.tracking() + " 已登记入库，整批已回滚");
+                User stu = findUser(c, item.studentId());
+                require(stu != null && stu.active() && stu.isStudent(),
+                        "第 " + rowNo + " 行收件学号 " + item.studentId() + " 不存在或已停用，整批已回滚");
+                Kind kind = kindMap.get(item.kindId());
+                require(kind != null && kind.active(),
+                        "第 " + rowNo + " 行快递类型 " + item.kindId() + " 不存在或已停用，整批已回滚");
+
+                List<Slot> candidates = slotsByKind.getOrDefault(kind.id(), List.of());
+                Set<String> occupied = occupiedByKind.computeIfAbsent(kind.id(), k -> new HashSet<>());
+                Slot chosen = allocation.choose(kind.id(), List.copyOf(candidates), Set.copyOf(occupied))
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "第 " + rowNo + " 行（" + item.tracking() + "）没有空闲的" + kind.name() + "货位，整批已回滚"));
+                require(candidates.contains(chosen) && occupied.add(chosen.id()),
+                        "第 " + rowNo + " 行货位分配冲突，整批已回滚");
+
+                String code = nextBatchCode(usedCodes);
+                plan.add(new PlannedIntake(item.tracking(), stu, kind, chosen, code));
+            }
+
+            LocalDateTime arrived = now();
+            List<Parcel> saved = new ArrayList<>(plan.size());
+            Map<String, Integer> zoneCount = new TreeMap<>();
+            for (PlannedIntake p : plan) {
+                update(c, """
+                    INSERT INTO parcels(tracking,student_id,kind_id,slot_id,code,arrived,free_hours,daily_cents,live_slot,live_code)
+                    VALUES(?,?,?,?,?,?,?,?,?,?)
+                    """, p.waybill(), p.student().id(), p.kind().id(), p.slot().id(), p.code(),
+                        Timestamp.valueOf(arrived), p.kind().freeHours(), p.kind().dailyCents(), p.slot().id(), p.code());
+                notifyStudent(c, p.student().id(), "包裹 " + p.waybill() + " 已到站，货位 " + p.slot().id()
+                        + "，取件码 " + p.code() + "。免费保管 " + p.kind().freeHours()
+                        + " 小时，逾期每天 " + yuan(p.kind().dailyCents()) + " 元。");
+                saved.add(byTracking(c, p.waybill()));
+                zoneCount.merge(p.slot().zone(), 1, Integer::sum);
+            }
+
+            StringBuilder dist = new StringBuilder();
+            zoneCount.forEach((z, cnt) -> {
+                if (!dist.isEmpty()) dist.append('/');
+                dist.append(z).append(cnt).append("件");
+            });
+            String sample = saved.size() <= 3
+                    ? String.join(",", saved.stream().map(Parcel::tracking).toList())
+                    : saved.get(0).tracking() + "~" + saved.get(saved.size() - 1).tracking();
+            log(c, actor, "批量入库", "共 " + saved.size() + " 件 · " + sample + " · 分区 " + dist);
+            return new BatchReceiveResult(saved, saved.size());
+        }, "ADMIN", "STAFF");
+    }
+
+    /** 为指定在库包裹批量生成 100% 离线可打印的纯黑白二维码货架贴纸 HTML（仅管理员/站员）。 */
+    public String shelfLabelsHtml(User actor, List<Long> rawParcelIds, String title) {
+        require(rawParcelIds != null && !rawParcelIds.isEmpty(), "请至少选择 1 件在库包裹打印货架贴纸");
+        List<Long> uniqueIds = new ArrayList<>();
+        Set<Long> seen = new HashSet<>();
+        for (Long id : rawParcelIds) {
+            if (id != null && id > 0 && seen.add(id)) uniqueIds.add(id);
+        }
+        require(!uniqueIds.isEmpty() && uniqueIds.size() <= MAX_BATCH_RECEIVE,
+                "单次最多打印 " + MAX_BATCH_RECEIVE + " 张货架二维码贴纸");
+        return as(actor, false, c -> {
+            List<Parcel> targets = new ArrayList<>(uniqueIds.size());
+            for (long pid : uniqueIds) {
+                Parcel p = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, pid);
+                require(p != null && p.waiting(), "包裹编号 " + pid + " 已出库或不存在，仅支持为在库件打印货架贴纸");
+                targets.add(p);
+            }
+            Map<String, String> stuNames = new HashMap<>();
+            for (User u : list(c, "SELECT id,name,role,phone,email,active FROM users WHERE role='STUDENT'", StationService::readUser)) {
+                stuNames.put(u.id(), u.name());
+            }
+            Map<String, String> kindNames = new HashMap<>();
+            for (Kind k : list(c, "SELECT * FROM kinds", StationService::readKind)) {
+                kindNames.put(k.id(), k.name());
+            }
+            return QrCode.buildShelfLabelSheetHtml(targets, stuNames, kindNames, title);
+        }, "ADMIN", "STAFF");
+    }
+
+    private String nextBatchCode(Set<String> usedCodes) {
+        for (int trial = 0; trial < 64; trial++) {
+            String code = Integer.toString(100000 + random.nextInt(900000));
+            if (usedCodes.add(code)) return code;
+        }
+        throw new IllegalStateException("暂时无法生成唯一取件码，请稍后重试");
+    }
+
+    // ==================== 校内公开代取广场、并发抢单与代取信用分 ====================
+
+    /** 收件学生将在库本人包裹发布到校内公开代取广场（隐私最小化：抢单前仅展示片区与酬劳，不暴露学号、运单号、门牌与取件码）。 */
+    public PoolOrder publishPoolOrder(User actor, long parcelId, String rawDormArea,
+                                      String rawDeliveryMode, String rawTargetLocation,
+                                      String rawOwnerNote, String rawRewardNote, boolean sharePhone) {
+        String dormArea = text(rawDormArea, "宿舍片区", 60);
+        String deliveryMode = normalizeDeliveryMode(rawDeliveryMode);
+        String targetLocation = text(rawTargetLocation, "抢单后可见的详细放置地点", 120);
+        String ownerNote = optionalText(rawOwnerNote, "包裹特征/交付备注", 200);
+        String rewardNote = optionalText(rawRewardNote, "顺路酬谢说明", 80);
+        if (rewardNote.isEmpty()) rewardNote = "顺路互助 · 感谢帮忙";
+        final String finalReward = rewardNote;
+
+        return as(actor, true, c -> {
+            Parcel parcel = first(c, "SELECT * FROM parcels WHERE id=? AND student_id=?",
+                    StationService::readParcel, parcelId, actor.id());
+            require(parcel != null, "只能将本人收件的在库包裹发布到公开代取广场");
+            require(parcel.waiting(), "该包裹已出库或已退回，无法发布代取单");
+            require(parcel.delegateId() == null && !exists(c, "SELECT 1 FROM delegations WHERE live_parcel_id=?", parcelId),
+                    "该包裹已有定向代取委托，请先撤销后再发布至公开广场");
+            require(!exists(c, "SELECT 1 FROM delegation_pool WHERE live_parcel_id=?", parcelId),
+                    "该包裹已在公开代取广场挂单中，请勿重复发布");
+            ParcelCase openCase = findOpenCase(c, parcelId);
+            require(openCase == null, "该包裹当前存在破损挂起或拒收申请，暂不能发布公开代取");
+
+            Slot slot = first(c, "SELECT * FROM slots WHERE id=?", StationService::readSlot, parcel.slotId());
+            String zoneHint = slot == null ? "" : slot.zone();
+            LocalDateTime ts = now();
+            update(c, """
+                INSERT INTO delegation_pool(parcel_id,owner_id,zone_hint,dorm_area,delivery_mode,
+                    target_location,owner_note,reward_note,share_phone,status,created_at,live_parcel_id)
+                VALUES(?,?,?,?,?,?,?,?,?,'OPEN',?,?)
+                """, parcelId, actor.id(), zoneHint, dormArea, deliveryMode, targetLocation,
+                    ownerNote, finalReward, sharePhone, Timestamp.valueOf(ts), parcelId);
+            notifyStudent(c, actor.id(), "包裹 " + parcel.tracking() + " 已发布至校内公开代取广场（"
+                    + dormArea + " · " + finalReward + "），抢单前已自动隐藏您的学号、门牌与取件码。");
+            log(c, actor, "发布公开代取", parcel.tracking() + " · " + dormArea + " · " + finalReward);
+            Map<String, int[]> stats = loadCreditStatsMap(c);
+            return first(c, """
+                SELECT dp.*, p.tracking, p.kind_id, k.name AS kind_name, u.name AS owner_name
+                FROM delegation_pool dp
+                JOIN parcels p ON p.id = dp.parcel_id
+                JOIN kinds k ON k.id = p.kind_id
+                JOIN users u ON u.id = dp.owner_id
+                WHERE dp.live_parcel_id=?
+                """, r -> readPoolOrderFor(r, actor, stats), parcelId);
+        }, "STUDENT");
+    }
+
+    /** 撤回尚未被抢走的公开代取广场挂单（发单本人或站方均可撤回）。 */
+    public void cancelPoolOrder(User actor, long poolOrderId) {
+        as(actor, true, c -> {
+            Object[] row = first(c, """
+                SELECT dp.id, dp.parcel_id, dp.owner_id, dp.status, p.tracking
+                FROM delegation_pool dp JOIN parcels p ON p.id = dp.parcel_id
+                WHERE dp.id=?
+                """, r -> new Object[]{r.getLong(1), r.getLong(2), r.getString(3), r.getString(4), r.getString(5)},
+                    poolOrderId);
+            require(row != null, "未找到对应的公开代取挂单");
+            String ownerId = (String) row[2];
+            String st = (String) row[3];
+            String tracking = (String) row[4];
+            if (actor.isStudent()) {
+                require(actor.id().equals(ownerId), "只能撤回本人发布的公开代取挂单");
+            }
+            require("OPEN".equals(st), "该公开代取单已被抢走或已关闭，无法撤回");
+            LocalDateTime ts = now();
+            int changed = update(c, "UPDATE delegation_pool SET status='CANCELLED', closed_at=?, live_parcel_id=NULL WHERE id=? AND status='OPEN'",
+                    Timestamp.valueOf(ts), poolOrderId);
+            require(changed == 1, "挂单状态已变化，请刷新");
+            notifyStudent(c, ownerId, "包裹 " + tracking + " 的公开代取挂单已撤回。");
+            log(c, actor, "撤回公开代取", tracking + " · 挂单 #" + poolOrderId);
+            return null;
+        }, "ADMIN", "STAFF", "STUDENT");
+    }
+
+    /**
+     * 校内同学在公开代取广场并发抢单：
+     * - 校验抢单人代取信用分 >= 60 分；
+     * - 在 station_lock 行锁下以条件更新保证并发抢单仅 1 人胜出；
+     * - 抢单成功立即生成 ACCEPTED 代取单并仅向胜出者解锁 6 位取件码与详细宿舍门牌，无缝衔接后续代取出库、拍照留证与签收闭环。
+     */
+    public Delegation claimPoolOrder(User actor, long poolOrderId, String rawReplyNote) {
+        String replyNote = optionalText(rawReplyNote, "抢单留言", 160);
+        return as(actor, true, c -> {
+            int myScore = currentCreditScore(c, actor.id());
+            require(myScore >= MIN_CLAIM_CREDIT_SCORE,
+                    "您的当前代取信用分为 " + myScore + " 分（低于 " + MIN_CLAIM_CREDIT_SCORE
+                    + " 分门槛），暂限制在公开代取广场抢单");
+
+            Object[] row = first(c, """
+                SELECT dp.id, dp.parcel_id, dp.owner_id, dp.delivery_mode, dp.target_location,
+                       dp.owner_note, dp.reward_note, dp.share_phone, dp.status, dp.dorm_area
+                FROM delegation_pool dp
+                WHERE dp.id=?
+                """, r -> new Object[]{
+                        r.getLong(1), r.getLong(2), r.getString(3), r.getString(4), r.getString(5),
+                        r.getString(6), r.getString(7), r.getBoolean(8), r.getString(9), r.getString(10)
+                }, poolOrderId);
+            require(row != null && "OPEN".equals(row[8]), "手慢了！该公开代取单已被其他同学抢走或已撤回");
+            long parcelId = (Long) row[1];
+            String ownerId = (String) row[2];
+            String deliveryMode = (String) row[3];
+            String targetLocation = (String) row[4];
+            String ownerNote = (String) row[5];
+            String rewardNote = (String) row[6];
+            boolean sharePhone = (Boolean) row[7];
+            String dormArea = (String) row[9];
+
+            require(!actor.id().equals(ownerId), "不能抢取自己发布的公开代取单");
+            Parcel parcel = first(c, "SELECT * FROM parcels WHERE id=?", StationService::readParcel, parcelId);
+            require(parcel != null && parcel.waiting() && parcel.delegateId() == null,
+                    "该包裹状态已变化（已领走或已改派），无法抢单");
+            ParcelCase openCase = findOpenCase(c, parcelId);
+            require(openCase == null, "该包裹当前存在异常挂起或拒收申请，已自动下架");
+            require(!exists(c, "SELECT 1 FROM delegations WHERE live_parcel_id=?", parcelId),
+                    "手慢了！该包裹已被其他同学接单");
+
+            LocalDateTime ts = now();
+            int claimed = update(c, """
+                UPDATE delegation_pool
+                SET status='CLAIMED', claimed_by=?, claimed_at=?, closed_at=?, live_parcel_id=NULL
+                WHERE id=? AND status='OPEN' AND live_parcel_id=?
+                """, actor.id(), Timestamp.valueOf(ts), Timestamp.valueOf(ts), poolOrderId, parcelId);
+            require(claimed == 1, "手慢了！该公开代取单已被其他同学抢走");
+
+            int pUpdated = update(c, "UPDATE parcels SET delegate_id=? WHERE id=? AND picked IS NULL AND delegate_id IS NULL",
+                    actor.id(), parcelId);
+            require(pUpdated == 1, "包裹状态已变化，抢单已回滚");
+
+            String finalReply = replyNote.isEmpty() ? "已在公开代取广场顺路抢单，马上前往驿站代取" : replyNote;
+            update(c, """
+                INSERT INTO delegations(parcel_id,owner_id,delegate_id,status,delivery_mode,
+                    target_location,owner_note,fee_note,share_phone,delegate_reply,created_at,accepted_at,live_parcel_id)
+                VALUES(?,?,?,'ACCEPTED',?,?,?,?,?,?,?,?,?)
+                """, parcelId, ownerId, actor.id(), deliveryMode, targetLocation, ownerNote,
+                    rewardNote, sharePhone, finalReply, Timestamp.valueOf(ts), Timestamp.valueOf(ts), parcelId);
+
+            notifyStudent(c, actor.id(), "抢单成功！您已承接公开代取包裹 " + parcel.tracking()
+                    + "，货位 " + parcel.slotId() + "，有效取件码 " + parcel.code()
+                    + "，详细送达地点已解锁：【" + targetLocation + "】。请凭本人学生证领取并拍照留证。");
+            notifyStudent(c, ownerId, "同学 " + actor.id() + "（" + actor.name() + " · 信用分 " + myScore
+                    + "）已抢单承接您的包裹 " + parcel.tracking() + "（" + dormArea + "），留言：" + finalReply);
+            log(c, actor, "广场抢单代取", parcel.tracking() + " · 挂单 #" + poolOrderId
+                    + " · " + dormArea + " · 抢单人信用 " + myScore);
+            return findActiveDelegation(c, parcelId, actor);
+        }, "STUDENT");
+    }
+
+    /** 管理员专属：手工调整学生代取信用分（如申诉核实修复或表扬加分，范围 -50..+50，写入不可篡改流水）。 */
+    public CreditSummary adjustStudentCredit(User actor, String rawStudentId, int delta, String rawReason) {
+        String sid = identifier(rawStudentId, "学生学号", 32);
+        require(delta != 0 && delta >= -50 && delta <= 50, "单次信用分调整范围应为 -50 至 +50 且不能为 0");
+        String reason = text(rawReason, "信用调整原因", 140);
+        require(reason.length() >= 4, "请至少填写 4 个字的信用调整原因");
+        return as(actor, true, c -> {
+            User stu = findUser(c, sid);
+            require(stu != null && stu.isStudent(), "未找到对应学生账号");
+            LocalDateTime ts = now();
+            int after = recordCreditDelta(c, stu.id(), delta, "管理员调整：" + reason, "", ts);
+            String sign = delta > 0 ? "+" + delta : Integer.toString(delta);
+            notifyStudent(c, stu.id(), "【信用分变更通知】管理员已将您的代取信用分调整 " + sign
+                    + "（当前 " + after + " 分），原因：" + reason);
+            log(c, actor, "调整代取信用", stu.id() + "（" + stu.name() + "） " + sign + " → " + after + " 分 · " + reason);
+            Map<String, int[]> stats = loadCreditStatsMap(c);
+            return buildCreditSummary(stu.id(), stu.name(), stats.get(stu.id()));
+        }, "ADMIN");
+    }
+
+    private static int currentCreditScore(Connection c, String studentId) throws SQLException {
+        Integer sum = first(c, "SELECT COALESCE(SUM(delta), 0) FROM credit_ledger WHERE student_id=?",
+                r -> r.getInt(1), studentId);
+        int raw = BASE_CREDIT_SCORE + (sum == null ? 0 : sum);
+        return Math.max(0, Math.min(MAX_CREDIT_SCORE, raw));
+    }
+
+    private static int recordCreditDelta(Connection c, String studentId, int delta,
+                                         String reason, String tracking, LocalDateTime ts) throws SQLException {
+        int before = currentCreditScore(c, studentId);
+        int after = Math.max(0, Math.min(MAX_CREDIT_SCORE, before + delta));
+        int applied = after - before;
+        update(c, """
+            INSERT INTO credit_ledger(student_id,delta,score_after,reason,ref_tracking,created_at)
+            VALUES(?,?,?,?,?,?)
+            """, studentId, applied, after, safeClip(reason, 160), safeClip(tracking, 40), Timestamp.valueOf(ts));
+        return after;
+    }
+
+    private static Map<String, int[]> loadCreditStatsMap(Connection c) throws SQLException {
+        Map<String, int[]> map = new HashMap<>();
+        for (Object[] row : list(c, """
+                SELECT student_id,
+                       COALESCE(SUM(delta), 0) AS sum_delta,
+                       SUM(CASE WHEN delta > 0 AND ref_tracking <> '' THEN 1 ELSE 0 END) AS ok_cnt,
+                       SUM(CASE WHEN delta = -2 THEN 1 ELSE 0 END) AS cancel_cnt,
+                       SUM(CASE WHEN delta <= -5 THEN 1 ELSE 0 END) AS pen_cnt
+                FROM credit_ledger
+                GROUP BY student_id
+                """, r -> new Object[]{r.getString(1), r.getInt(2), r.getInt(3), r.getInt(4), r.getInt(5)})) {
+            map.put((String) row[0], new int[]{(Integer) row[1], (Integer) row[2], (Integer) row[3], (Integer) row[4]});
+        }
+        return map;
+    }
+
+    private static CreditSummary buildCreditSummary(String studentId, String studentName, int[] stats) {
+        int sumDelta = stats == null ? 0 : stats[0];
+        int completed = stats == null ? 0 : stats[1];
+        int cancelled = stats == null ? 0 : stats[2];
+        int penalties = stats == null ? 0 : stats[3];
+        int score = Math.max(0, Math.min(MAX_CREDIT_SCORE, BASE_CREDIT_SCORE + sumDelta));
+        String tier = score >= 110 ? "金牌代取"
+                : score >= 80 ? "信用良好"
+                : score >= MIN_CLAIM_CREDIT_SCORE ? "信用一般"
+                : "受限（禁广场抢单）";
+        return new CreditSummary(studentId, studentName, score, completed, cancelled, penalties,
+                tier, score >= MIN_CLAIM_CREDIT_SCORE);
+    }
+
+    private static CreditRecord readCreditRecord(ResultSet r) throws SQLException {
+        return new CreditRecord(
+                r.getLong("id"), r.getString("student_id"), r.getInt("delta"), r.getInt("score_after"),
+                r.getString("reason"), r.getString("ref_tracking"), time(r, "created_at"));
+    }
+
+    private static PoolOrder readPoolOrderFor(ResultSet r, User viewer, Map<String, int[]> creditStats) throws SQLException {
+        long id = r.getLong("id");
+        long parcelId = r.getLong("parcel_id");
+        String tracking = r.getString("tracking");
+        String ownerId = r.getString("owner_id");
+        String ownerName = r.getString("owner_name");
+        String kindId = r.getString("kind_id");
+        String kindName = r.getString("kind_name");
+        String zoneHint = r.getString("zone_hint");
+        String dormArea = r.getString("dorm_area");
+        String deliveryMode = r.getString("delivery_mode");
+        String targetLocation = r.getString("target_location");
+        String ownerNote = r.getString("owner_note");
+        String rewardNote = r.getString("reward_note");
+        boolean sharePhone = r.getBoolean("share_phone");
+        String status = r.getString("status");
+        String claimedBy = trim(r.getString("claimed_by"));
+        int[] ownerSt = creditStats.get(ownerId);
+        int ownerScore = Math.max(0, Math.min(MAX_CREDIT_SCORE, BASE_CREDIT_SCORE + (ownerSt == null ? 0 : ownerSt[0])));
+
+        boolean isStudent = viewer != null && viewer.isStudent();
+        boolean mine = viewer != null && viewer.id().equals(ownerId);
+        boolean isClaimer = viewer != null && !claimedBy.isEmpty() && viewer.id().equals(claimedBy);
+        boolean masked = isStudent && !mine && !isClaimer;
+
+        return new PoolOrder(
+                id,
+                masked ? 0L : parcelId,
+                masked ? "" : tracking,
+                masked ? "" : ownerId,
+                masked ? "校内同学（匿名）" : ownerName,
+                ownerScore,
+                kindId, kindName, zoneHint, dormArea, deliveryMode,
+                masked ? "" : targetLocation,
+                ownerNote, rewardNote, sharePhone, status,
+                masked ? "" : claimedBy,
+                time(r, "created_at"), time(r, "claimed_at"), time(r, "closed_at"),
+                mine);
     }
 
     private static ParcelCase findOpenCase(Connection c, long parcelId) throws SQLException {

@@ -6,6 +6,7 @@
   const PAGES = {
     PARCEL: { key: 'PARCEL', label: '包裹台账', short: '台账', glyph: 'parcel' },
     DELEGATED: { key: 'DELEGATED', label: '代取任务', short: '代取', glyph: 'delegation' },
+    POOL: { key: 'POOL', label: '代取广场', short: '广场', glyph: 'delegation' },
     OVERDUE: { key: 'OVERDUE', label: '超时预警', short: '预警', glyph: 'warning' },
     CHART: { key: 'CHART', label: '数据统计', short: '统计', glyph: 'chart' },
     NOTICE: { key: 'NOTICE', label: '站内通知', short: '通知', glyph: 'notice' },
@@ -51,6 +52,8 @@
     latestDelegations: new Map(),
     openCases: new Map(),
     latestCases: new Map(),
+    openPoolByParcel: new Map(),
+    creditByStudent: new Map(),
     tableUi: {}, // page -> { q, filterIdx, sortCol, sortDir, selectedKey }
     activeTableCtx: null,
     dbHealth: { status: 'checking', mode: '数据库连接', latencyMs: null, canResetDemo: false },
@@ -305,8 +308,8 @@
 
   function availablePages() {
     return isStudent()
-      ? ['PARCEL', 'DELEGATED', 'NOTICE']
-      : ['PARCEL', 'OVERDUE', 'CHART', 'NOTICE', 'LOG', 'STUDENT', 'SLOT', 'TYPE'];
+      ? ['PARCEL', 'DELEGATED', 'POOL', 'NOTICE']
+      : ['PARCEL', 'OVERDUE', 'POOL', 'CHART', 'NOTICE', 'LOG', 'STUDENT', 'SLOT', 'TYPE'];
   }
 
   function indexSnapshot(snap) {
@@ -318,6 +321,8 @@
     state.latestDelegations.clear();
     state.openCases.clear();
     state.latestCases.clear();
+    state.openPoolByParcel.clear();
+    state.creditByStudent.clear();
     for (const u of snap.users) state.names.set(u.id, u.name);
     for (const k of snap.kinds) state.kinds.set(k.id, k.name);
     for (const p of snap.parcels) {
@@ -331,7 +336,32 @@
       if (!state.latestCases.has(pc.parcelId)) state.latestCases.set(pc.parcelId, pc);
       if (pc.open && !state.openCases.has(pc.parcelId)) state.openCases.set(pc.parcelId, pc);
     }
+    for (const po of (snap.poolOrders || [])) {
+      if (po.open && po.parcelId > 0 && !state.openPoolByParcel.has(po.parcelId)) {
+        state.openPoolByParcel.set(po.parcelId, po);
+      }
+    }
+    for (const cs of (snap.credits || [])) {
+      state.creditByStudent.set(cs.studentId, cs);
+    }
     if (!availablePages().includes(state.page)) state.page = 'PARCEL';
+  }
+
+  function openPoolOf(parcelId) {
+    return state.openPoolByParcel.get(parcelId) || null;
+  }
+
+  function creditOf(studentId) {
+    return state.creditByStudent.get(studentId) || {
+      studentId,
+      studentName: nameOf(studentId),
+      score: 100,
+      completedCount: 0,
+      cancelledCount: 0,
+      penaltyCount: 0,
+      tier: '信用良好',
+      canClaimPool: true,
+    };
   }
 
   function activeDelegationOf(parcelId) {
@@ -823,6 +853,7 @@
       }
     }
     const openCaseCount = state.openCases.size;
+    const openPoolCount = (snap.poolOrders || []).filter((po) => po.open).length;
     const zoneMap = new Map();
     for (const s of snap.slots) {
       if (!s.active) continue;
@@ -832,7 +863,7 @@
       zoneMap.set(s.zone, cur);
     }
     const zones = Array.from(zoneMap.values()).sort((a, b) => a.zone.localeCompare(b.zone, 'zh-CN'));
-    return { today, pending, late, warning, myOwn, myDel, handoverTodo, delegateTodo, disputed, openCaseCount, zones };
+    return { today, pending, late, warning, myOwn, myDel, handoverTodo, delegateTodo, disputed, openCaseCount, openPoolCount, zones };
   }
 
   function buildDrawerContent(counts) {
@@ -842,7 +873,9 @@
     const list = el('div', { className: 'drawer-list', role: 'navigation', 'aria-label': '页面导航' });
     for (const key of pages) {
       const active = state.page === key;
-      const badgeNum = key === 'OVERDUE' ? counts.warning : (key === 'DELEGATED' ? counts.delegateTodo : 0);
+      const badgeNum = key === 'OVERDUE' ? counts.warning
+        : key === 'DELEGATED' ? counts.delegateTodo
+        : key === 'POOL' ? counts.openPoolCount : 0;
       const suffix = badgeNum > 0 ? `(${badgeNum})` : '';
       list.appendChild(el('button', {
         type: 'button',
@@ -929,7 +962,9 @@
     // Slim 72px vertical navigation rail
     const railItems = availablePages().map((key) => {
       const active = state.page === key;
-      const badgeNum = key === 'OVERDUE' ? counts.warning : (key === 'DELEGATED' ? counts.delegateTodo : 0);
+      const badgeNum = key === 'OVERDUE' ? counts.warning
+        : key === 'DELEGATED' ? counts.delegateTodo
+        : key === 'POOL' ? counts.openPoolCount : 0;
       const badge = badgeNum > 0 ? `(${badgeNum})` : '';
       return el('button', {
         type: 'button',
@@ -988,6 +1023,7 @@
     }
     rightBtns.push(el('button', { type: 'button', className: 'header-link-btn', text: '退出', title: '退出当前登录会话', onClick: doLogout }));
 
+    const myCredit = isStudent() ? creditOf(actor.id) : null;
     const kpiItems = isStudent()
       ? [
           el('span', null, '待取包裹 ', el('span', { className: 'kpi-num', text: String(counts.myOwn) })),
@@ -996,7 +1032,13 @@
           el('span', { text: '|' }),
           el('span', null, '待交接/确认 ', el('span', { className: 'kpi-num' + (counts.handoverTodo > 0 ? ' is-alert' : ''), text: String(counts.handoverTodo) })),
           el('span', { text: '|' }),
-          el('span', null, '临期/超时 ', el('span', { className: 'kpi-num' + (counts.warning > 0 ? ' is-alert' : ''), text: String(counts.warning) })),
+          el('span', null, '代取信用 ', el('span', {
+            className: 'kpi-num' + (myCredit.canClaimPool ? '' : ' is-alert'),
+            style: { cursor: 'pointer', textDecoration: 'underline' },
+            title: '点击查看代取信用画像与明细流水',
+            text: `${myCredit.score}分`,
+            onClick: () => openCreditDialog(actor.id),
+          })),
         ]
       : [
           el('span', null, '今日入库 ', el('span', { className: 'kpi-num', text: String(counts.today) })),
@@ -1029,6 +1071,9 @@
       case 'DELEGATED':
       case 'OVERDUE':
         renderParcelsPage(content);
+        break;
+      case 'POOL':
+        renderPoolPage(content);
         break;
       case 'CHART':
         renderAnalyticsPage(content);
@@ -1189,6 +1234,8 @@
       wrap.appendChild(el('span', { className: 'delegate-tag is-warn', text: '待接单' }));
     } else if (del && del.status === 'ACCEPTED') {
       wrap.appendChild(el('span', { className: 'delegate-tag', text: '已接单' }));
+    } else if (openPoolOf(p.id)) {
+      wrap.appendChild(el('span', { className: 'delegate-tag is-warn', text: '广场待抢' }));
     } else if (p.delegated) {
       wrap.appendChild(el('span', { className: 'delegate-tag', text: '已委托' }));
     }
@@ -1594,9 +1641,20 @@
       } else {
         actions.push({ label: '扫码/合单核销', requiresRecord: false, run: openQuickCheckoutDialog });
         actions.push({ label: '新件入库上架', glyph: 'plus', primary: true, requiresRecord: false, run: openReceiveDialog });
+        actions.push({ label: '批量入库', glyph: 'plus', requiresRecord: false, run: openBatchReceiveDialog });
+        actions.push({
+          label: '打印贴纸',
+          requiresRecord: false,
+          run: (getVis) => {
+            const waitingIds = getVis().map((r) => r.item).filter((p) => p.waiting).slice(0, 20).map((p) => p.id);
+            if (!waitingIds.length) { showMessage('操作提示', '当前可见列表中没有可打印贴纸的在库包裹。'); return; }
+            openShelfLabelsDialog(waitingIds, `在库包裹离线二维码货架贴纸（共 ${waitingIds.length} 张）`);
+          },
+        });
         actions.push({ label: '导出 CSV', glyph: 'export', requiresRecord: false, run: (getVis) => exportTableCsv('包裹台账', columns, getVis()) });
       }
     } else if (state.page === 'PARCEL') {
+      actions.push({ label: '信用画像', requiresRecord: false, run: () => openCreditDialog(actor.id) });
       actions.push({ label: '个人资料/邮箱', glyph: 'notice', requiresRecord: false, run: openProfileDialog });
     }
 
@@ -1648,8 +1706,12 @@
                   list.push({ label: '改地点', run: openEditInstructionDialog });
                   list.push({ label: '改派', run: openDelegateDialog });
                   list.push({ label: '撤销', run: openRevokeDialog });
+                } else if (openPoolOf(p.id)) {
+                  const po = openPoolOf(p.id);
+                  list.push({ label: '撤回挂单', run: () => openCancelPoolDialog(po) });
                 } else {
                   list.push({ label: '委托代取', run: openDelegateDialog });
+                  list.push({ label: '发至广场', run: openPublishPoolDialog });
                   list.push({ label: '拒收', run: openRequestReturnDialog });
                 }
               }
@@ -1741,6 +1803,98 @@
     }
   }
 
+  function renderPoolPage(container) {
+    const snap = state.snapshot;
+    const actor = snap.actor;
+    const student = isStudent();
+    const myCredit = student ? creditOf(actor.id) : null;
+
+    container.appendChild(el('div', { className: 'pool-privacy-banner' },
+      el('span', {
+        text: student
+          ? `隐私最小化保护：公开挂单仅展示宿舍片区、货区、快递类型与酬谢；姓名、学号、运单号、门牌与 6 位取件码在抢单前严格隐藏，抢单由行锁防并发超卖。`
+          : `公开代取广场监管视图：实时查看全校挂单、抢单归属与发单/接单信用分；抢单成功后自动转入两阶段安全代取（拍照/4 位交接码/仲裁）。`,
+      }),
+      student
+        ? el('button', {
+            type: 'button',
+            className: 'btn',
+            text: `我的信用 ${myCredit.score} 分 · ${myCredit.tier}`,
+            onClick: () => openCreditDialog(actor.id),
+          })
+        : el('button', {
+            type: 'button',
+            className: 'btn',
+            text: '全校学生信用榜单',
+            onClick: () => openCreditDialog(null),
+          })
+    ));
+
+    const columns = ['单号', '宿舍片区', '货区 / 类型', '交付方式', '顺路酬谢', '发单人信用', '状态', '发布时间'];
+    const rows = (snap.poolOrders || []).map((po) => {
+      const ownerDisp = po.mine
+        ? `本人发单（${po.ownerCreditScore}分）`
+        : (!student ? `${po.ownerName} · ${po.ownerCreditScore}分` : `匿名同学 · ${po.ownerCreditScore}分`);
+      const cells = [
+        `#${po.id}`,
+        po.dormArea,
+        `${po.zoneHint ? `${po.zoneHint} · ` : ''}${po.kindName}`,
+        po.deliveryModeLabel,
+        po.rewardNote,
+        ownerDisp,
+        po.statusLabel,
+        shortDate(po.createdAt),
+      ];
+      const extra = `${po.tracking || ''} ${po.ownerId || ''} ${po.ownerName || ''} ${po.ownerNote || ''} ${po.targetLocation || ''}`;
+      return { key: String(po.id), item: po, cells, searchText: (cells.join(' ') + ' ' + extra).toLowerCase() };
+    });
+
+    const detail = (po) => showInfoDialog(`公开代取挂单 #${po.id}`, [
+      '宿舍片区', po.dormArea,
+      '货区 / 类型', `${po.zoneHint || '—'} · ${po.kindName}`,
+      '交付方式', po.deliveryModeLabel,
+      '顺路酬谢', po.rewardNote,
+      '包裹备注', po.ownerNote || '无',
+      '发单人信用', `${po.ownerCreditScore} 分`,
+      '当前状态', po.statusLabel,
+      '详细地点 / 运单', po.tracking ? `${po.tracking} · ${po.targetLocation}` : '（抢单成功后自动向唯一胜出者解锁）',
+      '发布时间', fullDate(po.createdAt),
+    ]);
+
+    const actions = [];
+    if (student) {
+      actions.push({ label: '我的信用流水', primary: true, requiresRecord: false, run: () => openCreditDialog(actor.id) });
+    } else {
+      actions.push({ label: '全校信用榜单', primary: true, requiresRecord: false, run: () => openCreditDialog(null) });
+    }
+
+    buildDataTable(container, {
+      pageKey: 'POOL',
+      hint: '搜宿舍片区、货区、快递类型、酬劳说明或状态',
+      columns,
+      statusCol: 6,
+      options: ['全部挂单', '待抢单', '已被抢单接取', '发单人已撤单'],
+      rows,
+      actions,
+      rowClass: (po) => (po.open ? 'row-is-warn' : ''),
+      rowActions: (po) => {
+        const list = [];
+        if (po.open) {
+          if (student && !po.mine) {
+            list.push({ label: '抢单接取', kind: 'accent', run: openClaimPoolDialog });
+          }
+          if (po.mine || !student) {
+            list.push({ label: '撤回挂单', run: openCancelPoolDialog });
+          }
+        }
+        list.push({ label: '详情', run: detail });
+        return list;
+      },
+      onDetail: detail,
+      emptyMessage: '暂无公开代取广场挂单；学生可在「我的包裹」点击「发至广场」发布顺路代取。',
+    });
+  }
+
   function renderStudentsPage(container) {
     if (isAdmin()) {
       const columns = ['账号/学号', '姓名', '角色', '联系电话', '提醒邮箱', '账号状态'];
@@ -1760,6 +1914,14 @@
       const actions = [
         { label: '详情', requiresRecord: true, run: detail },
         { label: '编辑', glyph: 'edit', requiresRecord: true, run: edit },
+        {
+          label: '调信用',
+          requiresRecord: true,
+          run: (u) => {
+            if (u.role !== 'STUDENT') { showMessage('操作提示', '仅支持对学生账号调整代取信用分。'); return; }
+            openAdjustCreditDialog(u);
+          },
+        },
         { label: '新增学生', glyph: 'plus', primary: true, requiresRecord: false, run: () => openStudentDialog(null) },
         { label: '新增站员', glyph: 'plus', requiresRecord: false, run: () => openStaffDialog(null) },
         { label: '导出 CSV', glyph: 'export', requiresRecord: false, run: (getVis) => exportTableCsv('账号管理', columns, getVis()) },
@@ -3659,6 +3821,11 @@
       return;
     }
     const resIn = el('textarea', { id: 'resNote', rows: 3, className: 'text-input', style: { height: 'auto' }, placeholder: '录入站方调取监控/核对照片后的仲裁处理结论（4–200 字）' });
+    const penSel = el('select', { id: 'resPenalty', className: 'select-input' },
+      el('option', { value: '0', text: '无责不扣分（0 分）' }),
+      el('option', { value: '5', text: '轻微疏忽（代取人信用 -5 分）' }),
+      el('option', { value: '15', text: '严重违约 / 丢件责任（代取人信用 -15 分）' })
+    );
     openModal({
       title: '处理代取交接异常（站方仲裁）',
       primaryText: '确认结案',
@@ -3673,15 +3840,17 @@
         el('div', { className: 'dispute-banner', text: `收件人申诉原因（${fullDate(del.disputedAt)}）：${del.disputeReason}` }),
         del.hasPhoto ? buildAuthedProofPhotoBox(del) : null,
         formField({ label: '站方处理结论', input: resIn, required: true }),
-        el('div', { className: 'form-tip', text: '结案后异常状态将关闭，处理结论将通过站内通知同步送达收件人与代取人并永久归档日志。' }),
+        formField({ label: '代取责任扣分', input: penSel }),
+        el('div', { className: 'form-tip', text: '结案后异常状态将关闭，处理结论与信用分变动将双向通知收件人与代取人并永久归档日志。' }),
       ],
       onSubmit({ setError, close }) {
         const resolutionNote = resIn.value.trim();
+        const delegatePenalty = Number(penSel.value || 0);
         if (resolutionNote.length < 4 || resolutionNote.length > 200) { setError('请填写 4 至 200 字的处理结论', resIn); return false; }
         close();
         runMutation('正在仲裁结案…', () => api('api/delegations/resolve', {
           method: 'POST',
-          body: { parcelId: p.id, resolutionNote },
+          body: { parcelId: p.id, resolutionNote, delegatePenalty },
         }));
         return false;
       },
@@ -4471,6 +4640,352 @@
           setBusy(false);
           setError(err.message || '重置口令失败，请核对信息后重试', otp.codeIn);
         });
+        return false;
+      },
+    });
+  }
+
+  // ==================== v5 Modals: Batch Receive, Offline QR Shelf Labels, Public Pool & Credit ====================
+  function openBatchReceiveDialog() {
+    const activeKinds = state.snapshot.kinds.filter((k) => k.active);
+    if (!activeKinds.length) { showMessage('操作提示', '没有启用的快递类型，请先启用类型。'); return; }
+    const defKindSel = el('select', { id: 'batchDefKind', className: 'select-input' },
+      activeKinds.map((k) => el('option', { value: k.id, selected: k.id === 'NORMAL', text: `${k.name}（${k.id}）` }))
+    );
+    const area = el('textarea', {
+      id: 'batchReceiveInput',
+      className: 'batch-textarea',
+      placeholder: '每行一条：运单号, 学号[, 类型]\n例如：\nSF2026122801, 20250001, NORMAL\nYT2026122802, 20250002, FRESH\nJD2026122803, 20250003, LARGE',
+    });
+    const tools = el('div', { className: 'quick-chips-row' },
+      el('button', {
+        type: 'button',
+        className: 'quick-chip',
+        text: '填入 4 条早高峰演示清单',
+        onClick: () => {
+          const ts = String(Date.now()).slice(-4);
+          area.value = `运单号, 学号, 类型\nBATCH${ts}A, 20250001, NORMAL\nBATCH${ts}B, 20250002, NORMAL\nBATCH${ts}C, 20250003, FRESH\nBATCH${ts}D, 20250004, LARGE`;
+          area.focus();
+        },
+      }),
+      el('button', {
+        type: 'button',
+        className: 'quick-chip',
+        text: '清空',
+        onClick: () => { area.value = ''; area.focus(); },
+      })
+    );
+
+    openModal({
+      title: '批量入库上架（早高峰极速分位 + 贴纸打印）',
+      primaryText: '批量入库并生成贴纸',
+      cancelText: '取消',
+      wide: true,
+      primaryAccent: true,
+      bodyNodes: [
+        formField({ label: '默认快递类型（2 列输入时使用）', input: defKindSel }),
+        formField({ label: '批量入库清单（支持 CSV / 制表符 / 空格分隔，单批最多 50 件）', input: area, required: true }),
+        tools,
+        el('div', { className: 'form-tip', text: '单事务原子提交：后台按 LeastLoadedZone 实时均衡分配货位并校验每行学号/运单唯一性，任一行错误整批回滚；成功后自动打开离线二维码货架贴纸打印页。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const rawText = area.value.trim();
+        if (!rawText) { setError('请粘贴或录入至少 1 条“运单号, 学号[, 类型]”记录', area); return false; }
+        const defaultKindId = defKindSel.value;
+        close();
+        setBusy(true, '正在原子校验并批量上架…');
+        api('api/parcels/receive-batch', {
+          method: 'POST',
+          body: { rawText, defaultKindId },
+        }).then((data) => {
+          setBusy(false);
+          if (data && data.snapshot) {
+            indexSnapshot(data.snapshot);
+            renderShell();
+          }
+          const ids = Array.isArray(data?.parcelIds) ? data.parcelIds : [];
+          if (ids.length) {
+            openShelfLabelsDialog(ids, `新入库批次离线二维码货架贴纸（共 ${ids.length} 张）`, data.message);
+          } else {
+            showMessage('批量入库成功', data?.message || '批量入库完成。');
+          }
+        }).catch((err) => {
+          setBusy(false);
+          showMessage('批量入库已回滚', err.message || '批量入库失败，请检查清单内容后重试。');
+        });
+        return false;
+      },
+    });
+  }
+
+  function openShelfLabelsDialog(parcelIds, title, bannerMsg = '') {
+    setBusy(true, '正在离线生成 ISO/IEC 18004 二维码货架贴纸…');
+    api('api/parcels/shelf-labels', {
+      method: 'POST',
+      body: { parcelIds, title },
+    }).then((data) => {
+      setBusy(false);
+      const html = data.html || '';
+      const previewHtml = html.replace(/<div class="bar">[\s\S]*?<\/div><div class="grid">/, '<div class="grid">');
+      const iframe = el('iframe', {
+        className: 'label-preview-frame',
+        title: title || '离线二维码货架贴纸预览',
+        sandbox: 'allow-same-origin allow-modals',
+      });
+      iframe.srcdoc = previewHtml;
+      const bodyNodes = [];
+      if (bannerMsg) {
+        bodyNodes.push(el('div', { className: 'pool-privacy-banner', text: bannerMsg }));
+      }
+      bodyNodes.push(iframe);
+      bodyNodes.push(el('div', { className: 'form-tip', text: '每张贴纸均离线内嵌纯黑白矢量 ISO/IEC 18004 二维码（ZZUEXP|V1|运单号|取件码），零外链依赖，支持 A4 / 热敏纸直接打印。' }));
+      openModal({
+        title: title || '离线二维码货架贴纸预览',
+        primaryText: '立即打印贴纸',
+        cancelText: '关闭',
+        wide: true,
+        primaryAccent: true,
+        bodyNodes,
+        onSubmit() {
+          try {
+            if (iframe.contentWindow) {
+              iframe.contentWindow.focus();
+              iframe.contentWindow.print();
+              return false;
+            }
+          } catch {
+            // fallback to blob window
+          }
+          const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          window.open(url, '_blank');
+          setTimeout(() => URL.revokeObjectURL(url), 15000);
+          return false;
+        },
+      });
+    }).catch((err) => {
+      setBusy(false);
+      showMessage('生成贴纸失败', err.message || '无法生成货架贴纸');
+    });
+  }
+
+  function openPublishPoolDialog(p) {
+    if (!p.waiting) { showMessage('操作提示', '该包裹已出库，无法发布至公开广场。'); return; }
+    const areaIn = el('input', { id: 'poolDormArea', type: 'text', className: 'text-input', value: '菊园片区', placeholder: '公开可见的宿舍片区（如 菊园片区 / 松园片区）' });
+    const areaChips = el('div', { className: 'quick-chips-row' },
+      ['菊园片区', '松园片区', '柳园片区', '荷园片区', '核心教学区'].map((a) => el('button', {
+        type: 'button',
+        className: 'quick-chip',
+        text: a,
+        onClick: () => { areaIn.value = a; areaIn.focus(); },
+      }))
+    );
+    const modeSel = buildDeliveryModeSelect('poolDelMode', 'DROP_OFF');
+    const locIn = el('input', { id: 'poolTargetLoc', type: 'text', className: 'text-input', placeholder: '仅抢单成功后向代取人解锁（如：菊园 3 号楼 412 门口鞋柜）' });
+    const rewardIn = el('input', { id: 'poolReward', type: 'text', className: 'text-input', value: '顺路酬谢 2 元', placeholder: '如：顺路酬谢 2 元 / 请喝冰红茶（最多 80 字）' });
+    const noteIn = el('input', { id: 'poolNote', type: 'text', className: 'text-input', placeholder: '选填包裹特征/轻放提示（勿写具体房号与隐私）' });
+    const shareChk = el('input', { type: 'checkbox', checked: true });
+
+    openModal({
+      title: '发布至校内公开代取广场',
+      primaryText: '确认公开挂单',
+      cancelText: '取消',
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('运单号 / 货位', `${p.tracking} · ${p.slotId}（${kindOf(p.kindId)}）`),
+        formField({ label: '公开宿舍片区（抢单前仅展示此片区）', input: areaIn, required: true }),
+        areaChips,
+        formField({ label: '期望交付方式', input: modeSel }),
+        formField({ label: '详细放置/送达地点（抢单前严格隐藏）', input: locIn, required: true }),
+        buildQuickLocationChips(locIn),
+        formField({ label: '顺路酬谢说明', input: rewardIn }),
+        formField({ label: '包裹备注（选填）', input: noteIn }),
+        el('label', { className: 'checkbox-row' }, shareChk, el('span', { text: '仅在有人抢单成功后向该代取人临时显示我的联系电话' })),
+        el('div', { className: 'form-tip', text: '隐私最小化保护：公开广场严格隐藏您的姓名、学号、运单号、详细门牌与 6 位取件码；有同学抢单成功后自动转入两阶段安全代取（拍照留证 + 4 位交接码 + 签收/仲裁）。' }),
+      ],
+      onSubmit({ setError, close }) {
+        const dormArea = areaIn.value.trim();
+        const targetLocation = locIn.value.trim();
+        const rewardNote = rewardIn.value.trim();
+        const ownerNote = noteIn.value.trim();
+        if (!dormArea || dormArea.length > 60) { setError('请填写 1 至 60 字的公开宿舍片区', areaIn); return false; }
+        if (!targetLocation || targetLocation.length > 120) { setError('请填写 1 至 120 字的详细放置地点', locIn); return false; }
+        if (rewardNote.length > 80) { setError('酬谢说明不能超过 80 个字符', rewardIn); return false; }
+        if (ownerNote.length > 200) { setError('包裹备注不能超过 200 个字符', noteIn); return false; }
+        close();
+        runMutation('正在发布至公开代取广场…', () => api('api/pool/publish', {
+          method: 'POST',
+          body: {
+            parcelId: p.id,
+            dormArea,
+            deliveryMode: modeSel.value,
+            targetLocation,
+            ownerNote,
+            rewardNote,
+            sharePhone: shareChk.checked,
+          },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openClaimPoolDialog(po) {
+    const my = creditOf(state.snapshot.actor.id);
+    const replyIn = el('input', { id: 'claimReply', type: 'text', className: 'text-input', value: '正在去驿站路上，顺路帮你带回', placeholder: '给发单同学的抢单留言（选填，最多 160 字）' });
+    openModal({
+      title: `公开代取广场 · 抢单接取（#${po.id}）`,
+      primaryText: my.canClaimPool ? '立即抢单接取' : '信用不足（< 60 分）',
+      cancelText: '取消',
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('目标宿舍片区', po.dormArea),
+        detailRow('货区 / 快递类型', `${po.zoneHint || '驿站货架'} · ${po.kindName}`),
+        detailRow('期望交付方式', po.deliveryModeLabel),
+        highlightRow('顺路酬谢说明', po.rewardNote, true),
+        po.ownerNote ? detailRow('发单人提示', po.ownerNote) : null,
+        detailRow('发单人代取信用', `${po.ownerCreditScore} 分`),
+        detailRow('您的当前信用分', `${my.score} 分（${my.tier} · 抢单门槛 ≥ 60 分）`),
+        formField({ label: '抢单留言（选填）', input: replyIn }),
+        el('div', { className: 'form-tip', text: '抢单由服务端 station_lock 行锁原子防超卖；抢单成功立即转入您的「代取任务」并解锁 6 位取件码与详细送达门牌。按时完单信用 +3 分，接单后反悔退回 -2 分。' }),
+      ],
+      onSubmit({ setError, close }) {
+        if (!my.canClaimPool) { setError(`您当前代取信用分 ${my.score} 分（低于 60 分门槛），暂限制参与公开抢单`); return false; }
+        const replyNote = replyIn.value.trim();
+        if (replyNote.length > 160) { setError('抢单留言不能超过 160 个字符', replyIn); return false; }
+        close();
+        runMutation('正在行锁并发抢单…', () => api('api/pool/claim', {
+          method: 'POST',
+          body: { poolOrderId: po.id, replyNote },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openCancelPoolDialog(po) {
+    openModal({
+      title: `撤回公开代取挂单（#${po.id}）`,
+      primaryText: '确认撤回',
+      cancelText: '取消',
+      bodyNodes: [
+        detailRow('目标宿舍片区', po.dormArea),
+        po.tracking ? detailRow('运单号', po.tracking) : null,
+        detailRow('顺路酬谢', po.rewardNote),
+        el('div', { className: 'form-tip', text: '撤回后该单立即从校内公开代取广场下架，包裹保持在库待自取或定向委托。' }),
+      ],
+      onSubmit({ close }) {
+        close();
+        runMutation('正在撤回挂单…', () => api('api/pool/cancel', {
+          method: 'POST',
+          body: { poolOrderId: po.id },
+        }));
+        return false;
+      },
+    });
+  }
+
+  function openCreditDialog(studentId) {
+    if (studentId) {
+      const cs = creditOf(studentId);
+      const logs = (state.snapshot.creditLogs || []).filter((r) => r.studentId === studentId).slice(0, 20);
+      const listBox = el('div', { className: 'credit-log-list' });
+      if (!logs.length) {
+        listBox.appendChild(el('div', { className: 'credit-log-row', text: '暂无信用分变动流水（默认初始基准分 100 分；完成代取签收 +3 分，接单后反悔退回 -2 分）。' }));
+      } else {
+        for (const r of logs) {
+          const sign = r.delta > 0 ? `+${r.delta}` : String(r.delta);
+          listBox.appendChild(el('div', { className: 'credit-log-row' },
+            el('span', { className: 'credit-delta ' + (r.delta >= 0 ? 'is-pos' : 'is-neg'), text: sign }),
+            el('span', { style: { flex: '1' }, text: `${r.reason}${r.refTracking ? `（${r.refTracking}）` : ''} → ${r.scoreAfter} 分` }),
+            el('span', { className: 'cell-num', style: { fontSize: '12px' }, text: shortDate(r.createdAt) })
+          ));
+        }
+      }
+      openModal({
+        title: `代取信用画像 · ${cs.studentName}（${cs.studentId}）`,
+        primaryText: '关闭',
+        wide: true,
+        bodyNodes: [
+          el('div', { className: 'credit-hero' },
+            el('div', null,
+              el('div', { style: { fontSize: '12px', fontWeight: '700' }, text: '当前校内代取信用分' }),
+              el('div', { className: 'credit-score-big' + (cs.canClaimPool ? '' : ' is-low'), text: `${cs.score} 分` })
+            ),
+            el('div', { style: { textAlign: 'right' } },
+              el('span', { className: 'credit-tier-badge', text: cs.tier }),
+              el('div', { style: { fontSize: '12px', marginTop: '4px' }, text: `完单 ${cs.completedCount} 次 · 反悔 ${cs.cancelledCount} 次 · 扣责 ${cs.penaltyCount} 次` })
+            )
+          ),
+          listBox,
+          el('div', { className: 'form-tip', text: '信用规则：初始 100 分（上限 200）；按时签收 +3 分、已接单后退回 -2 分、异常仲裁按责扣分；≥ 110 分获「金牌代取」，低于 60 分自动限制公开广场抢单。' }),
+        ],
+        onSubmit({ close }) { close(); return false; },
+      });
+      return;
+    }
+
+    const listBox = el('div', { className: 'credit-log-list', style: { maxHeight: '360px' } });
+    const allCredits = state.snapshot.credits || [];
+    for (let i = 0; i < allCredits.length; i++) {
+      const cs = allCredits[i];
+      const row = el('div', { className: 'credit-log-row' },
+        el('span', { className: 'cell-num', style: { minWidth: '30px', fontWeight: '700' }, text: `#${i + 1}` }),
+        el('span', { style: { flex: '1', fontWeight: '700' }, text: `${cs.studentName}（${cs.studentId}）` }),
+        el('span', { className: 'credit-tier-badge', text: cs.tier }),
+        el('span', { className: 'cell-num', style: { minWidth: '58px', textAlign: 'right', fontWeight: '800' }, text: `${cs.score} 分` }),
+        el('span', { style: { fontSize: '12px', minWidth: '115px', textAlign: 'right' }, text: `完单 ${cs.completedCount} / 扣责 ${cs.penaltyCount}` })
+      );
+      if (isAdmin()) {
+        row.appendChild(el('button', {
+          type: 'button',
+          className: 'row-btn',
+          text: '调整',
+          onClick: () => {
+            const u = state.snapshot.users.find((x) => x.id === cs.studentId);
+            if (u) openAdjustCreditDialog(u);
+          },
+        }));
+      }
+      listBox.appendChild(row);
+    }
+    openModal({
+      title: '全校学生代取信用榜单',
+      primaryText: '关闭',
+      wide: true,
+      bodyNodes: [
+        listBox,
+        el('div', { className: 'form-tip', text: '初始基准分 100 分；≥ 110 分为金牌代取，＜ 60 分自动禁止参与公开代取广场抢单。管理员可对个案申诉执行可审计的信用分调整。' }),
+      ],
+      onSubmit({ close }) { close(); return false; },
+    });
+  }
+
+  function openAdjustCreditDialog(u) {
+    const cs = creditOf(u.id);
+    const deltaIn = el('input', { id: 'adjCreditDelta', type: 'number', min: -50, max: 50, step: 1, className: 'text-input', value: '5', placeholder: '非零整数（-50 至 +50）' });
+    const reasonIn = el('input', { id: 'adjCreditReason', type: 'text', className: 'text-input', placeholder: '填写 4–140 字调整原因（如：拾金不昧表扬 / 申诉核实修复）' });
+    openModal({
+      title: `调整学生代取信用分 · ${u.name}`,
+      primaryText: '确认调整',
+      cancelText: '取消',
+      primaryAccent: true,
+      bodyNodes: [
+        detailRow('学生账号', `${u.name}（${u.id}）`),
+        detailRow('当前信用分', `${cs.score} 分 · ${cs.tier}`),
+        formField({ label: '调整分值（-50 至 +50，正数加分、负数扣分）', input: deltaIn, required: true }),
+        formField({ label: '调整原因（写入不可篡改信用流水与审计日志）', input: reasonIn, required: true }),
+      ],
+      onSubmit({ setError, close }) {
+        const delta = Number(deltaIn.value);
+        const reason = reasonIn.value.trim();
+        if (!Number.isInteger(delta) || delta === 0 || delta < -50 || delta > 50) { setError('请输入 -50 至 +50 之间的非零整数', deltaIn); return false; }
+        if (reason.length < 4 || reason.length > 140) { setError('请填写 4 至 140 字的调整原因', reasonIn); return false; }
+        close();
+        runMutation('正在调整学生信用分…', () => api('api/credits/adjust', {
+          method: 'POST',
+          body: { studentId: u.id, delta, reason },
+        }));
         return false;
       },
     });

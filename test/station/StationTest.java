@@ -41,6 +41,8 @@ public final class StationTest {
         test.delegationHandoverSecurity();
         test.qrAndBatchCheckout();
         test.reverseAndExceptionLifecycle();
+        test.batchReceiveAndShelfLabels();
+        test.publicPoolAndCreditLifecycle();
         System.out.println("PASS  全部通过，共 " + test.checks + " 项断言（H2 内存数据库）");
     }
 
@@ -1127,6 +1129,239 @@ public final class StationTest {
                 Snapshot ms = v4Svc.load(ma);
                 check(ms.parcels().size() == 1 && "PICKED".equals(ms.parcels().get(0).disposal()) && ms.cases().isEmpty(),
                         "revision=3 库启动时自动无损升级至 revision=4，回填历史出库 disposal='PICKED' 并建立异常/退件表");
+            }
+        }
+    }
+
+    /** 验证早高峰单事务批量入库、行级预检原子回滚与离线 ISO/IEC 18004 二维码货架贴纸生成。 */
+    private void batchReceiveAndShelfLabels() throws Exception {
+        try (StationService svc = new StationService(db)) {
+            User adm = svc.login("admin", "Admin123");
+            User stf = svc.login("staff", "Staff123");
+            User stuA = svc.login(A, TEST_PASSWORD);
+
+            // 1. 解析多分隔符批量入库文本（自动跳表头、中文类型归一化、2 列走默认类型）
+            List<BatchReceiveRequest> parsed = StationService.parseBatchReceiveLines(
+                    "运单号, 学号, 类型\n\nBR-01, " + A + ", 普通件\nBR-02\t" + B + "\t生鲜件\nBR-03 " + A, "LARGE");
+            check(parsed.size() == 3 && "NORMAL".equals(parsed.get(0).kindId())
+                    && "FRESH".equals(parsed.get(1).kindId()) && "LARGE".equals(parsed.get(2).kindId()),
+                    "批量入库解析器支持 CSV/TSV/空格多格式、自动跳表头与中文快递类型映射");
+
+            // 2. 批内重复运单号拒绝 & 学生越权批量入库拒绝
+            reject("批量入库清单内出现重复运单号被前置拦截", () -> svc.receiveBatch(stf, List.of(
+                    new BatchReceiveRequest("BR-DUP-01", A, "NORMAL"),
+                    new BatchReceiveRequest("BR-DUP-01", B, "NORMAL"))));
+            reject("普通学生无权调用批量入库接口", () -> svc.receiveBatch(stuA, List.of(
+                    new BatchReceiveRequest("BR-STU-01", A, "NORMAL"))));
+
+            // 3. 任意行学号无效时整批原子回滚（首行绝不残留脏数据）
+            reject("批量入库含无效学生学号时整批原子回滚", () -> svc.receiveBatch(stf, List.of(
+                    new BatchReceiveRequest("BR-RB-01", A, "NORMAL"),
+                    new BatchReceiveRequest("BR-RB-02", "NO_SUCH_STU", "NORMAL"))));
+            check(svc.load(stf).parcels().stream().noneMatch(p -> "BR-RB-01".equals(p.tracking())),
+                    "批量入库学号异常回滚后首行零残留脏数据");
+
+            // 4. 货位余量不足时整批原子回滚
+            int freeLarge = (int) svc.load(adm).slots().stream()
+                    .filter(s -> s.active() && "LARGE".equals(s.kindId())).count()
+                    - (int) svc.load(adm).parcels().stream()
+                    .filter(p -> p.waiting() && "LARGE".equals(p.kindId())).count();
+            List<BatchReceiveRequest> overflow = new ArrayList<>();
+            for (int i = 0; i < freeLarge + 1; i++) {
+                overflow.add(new BatchReceiveRequest("BR-OVF-" + i, A, "LARGE"));
+            }
+            reject("批量入库超出剩余空闲货位上限时整批原子回滚", () -> svc.receiveBatch(stf, overflow));
+
+            // 5. 合法多类型批次一次性原子入库并按最小负载动态分位
+            BatchReceiveResult ok = svc.receiveBatch(stf, List.of(
+                    new BatchReceiveRequest("BR-OK-01", A, "NORMAL"),
+                    new BatchReceiveRequest("BR-OK-02", B, "NORMAL"),
+                    new BatchReceiveRequest("BR-OK-03", A, "FRESH"),
+                    new BatchReceiveRequest("BR-OK-04", B, "LARGE")));
+            Set<String> codes = new HashSet<>();
+            Set<String> slots = new HashSet<>();
+            for (Parcel p : ok.parcels()) { codes.add(p.code()); slots.add(p.slotId()); }
+            check(ok.count() == 4 && ok.parcels().size() == 4 && codes.size() == 4 && slots.size() == 4,
+                    "早高峰批量入库单事务成功上架 4 件多类型包裹并分配唯一货位与取件码");
+
+            // 6. 离线二维码货架贴纸 HTML 生成与权限/状态边界
+            List<Long> ids = ok.parcels().stream().map(Parcel::id).toList();
+            String labelHtml = svc.shelfLabelsHtml(stf, ids, "早高峰测试贴纸");
+            check(labelHtml.contains("@media print") && labelHtml.contains("BR-OK-01")
+                    && labelHtml.contains("BR-OK-04") && labelHtml.split("<svg ").length >= 5,
+                    "纯 JDK 离线生成含 @media print 与 4 张内联 ISO/IEC 18004 二维码 SVG 的货架贴纸页");
+            reject("普通学生无权调用批量货架贴纸打印接口", () -> svc.shelfLabelsHtml(stuA, ids, "越权测试"));
+
+            Parcel pickedOne = ok.parcels().get(0);
+            svc.checkout(stf, pickedOne.tracking(), pickedOne.code(), A, 0);
+            reject("已出库包裹禁止继续生成在库货架贴纸", () -> svc.shelfLabelsHtml(stf, List.of(pickedOne.id()), "已出库测试"));
+        }
+    }
+
+    /** 验证校内公开代取广场隐私脱敏、10 线程并发抢单行锁互斥、信用分成长/扣分/低分禁抢与 v4->v5 无损迁移。 */
+    private void publicPoolAndCreditLifecycle() throws Exception {
+        try (StationService svc = new StationService(db)) {
+            User adm = svc.login("admin", "Admin123");
+            User stf = svc.login("staff", "Staff123");
+            User stuA = svc.login(A, TEST_PASSWORD);
+            User stuB = svc.login(B, TEST_PASSWORD);
+            User stuD = svc.login("20250004", "Student123");
+            byte[] validPng = tinyValidPng();
+
+            // 1. 发布公开代取广场挂单 & 非发单学生隐私最小化脱敏核验
+            Parcel pPool = svc.receive(stf, "POOL-RACE-01", A, "NORMAL");
+            reject("非收件学生无权将他人包裹发布到公开代取广场", () -> svc.publishPoolOrder(
+                    stuB, pPool.id(), "菊园片区", "FACE_TO_FACE", "菊园 3 号楼 412", "", "酬谢 2 元", true));
+
+            PoolOrder published = svc.publishPoolOrder(stuA, pPool.id(), "菊园片区", "FACE_TO_FACE",
+                    "菊园 3 号楼 412 门口", "小件轻便", "顺路酬谢 3 元", true);
+            PoolOrder guestView = svc.load(stuB).poolOrders().stream()
+                    .filter(po -> po.id() == published.id()).findFirst().orElseThrow();
+            check(published.isOpen() && "POOL-RACE-01".equals(published.tracking())
+                    && guestView.isOpen() && guestView.parcelId() == 0L
+                    && guestView.tracking().isEmpty() && guestView.ownerId().isEmpty()
+                    && guestView.targetLocation().isEmpty() && "菊园片区".equals(guestView.dormArea()),
+                    "公开代取广场对非发单学生严格隐藏学号、运单号与详细门牌，仅展示宿舍片区与酬劳");
+
+            // 2. 破损挂起件禁止发布公开广场 & 发单人禁止自抢
+            Parcel pDmg = svc.receive(stf, "POOL-DMG-02", A, "NORMAL");
+            svc.reportParcelException(stf, pDmg.id(), "外箱挤压变形拍照挂起", validPng);
+            reject("破损挂起包裹禁止发布至公开代取广场", () -> svc.publishPoolOrder(
+                    stuA, pDmg.id(), "松园片区", "DROP_OFF", "松园 1 号楼", "", "酬谢 2 元", true));
+            reject("发单人不能抢取自己发布的公开代取挂单", () -> svc.claimPoolOrder(stuA, published.id(), "自抢测试"));
+
+            // 3. 10 线程并发抢同一公开代取单：station_lock 行锁保证严格 1 人胜出、9 人安全拒单
+            List<User> racers = new ArrayList<>();
+            for (int i = 2; i <= 11; i++) {
+                String sid = String.format(Locale.ROOT, "2025%04d", i);
+                racers.add(svc.login(sid, "Student123"));
+            }
+            java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(racers.size());
+            java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(racers.size());
+            java.util.concurrent.atomic.AtomicInteger winCount = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.atomic.AtomicInteger failCount = new java.util.concurrent.atomic.AtomicInteger();
+            java.util.concurrent.atomic.AtomicReference<User> winnerRef = new java.util.concurrent.atomic.AtomicReference<>();
+            List<java.util.concurrent.Future<?>> futs = new ArrayList<>();
+            for (User r : racers) {
+                futs.add(pool.submit(() -> {
+                    ready.countDown();
+                    try {
+                        go.await();
+                        svc.claimPoolOrder(r, published.id(), "线程抢单 " + r.id());
+                        winCount.incrementAndGet();
+                        winnerRef.set(r);
+                    } catch (IllegalArgumentException expected) {
+                        failCount.incrementAndGet();
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    }
+                }));
+            }
+            ready.await();
+            go.countDown();
+            for (var fut : futs) fut.get();
+            pool.shutdown();
+
+            User winner = winnerRef.get();
+            Delegation wonDel = winner == null ? null : svc.load(winner).delegations().stream()
+                    .filter(d -> d.parcelId() == pPool.id() && d.isAccepted()).findFirst().orElse(null);
+            check(winCount.get() == 1 && failCount.get() == racers.size() - 1 && winner != null
+                    && wonDel != null && "菊园 3 号楼 412 门口".equals(wonDel.targetLocation()),
+                    "10 线程并发抢单行锁互斥严格 1 人胜出、9 人安全退避，并仅向胜出者解锁详细地点与取件码");
+
+            // 4. 广场抢单无缝衔接出库 -> 当面 4 位交接码直签 -> 胜出者信用分自动 +3
+            int beforeScore = svc.load(winner).credits().stream()
+                    .filter(cs -> cs.studentId().equals(winner.id())).findFirst().orElseThrow().score();
+            Parcel pNow = svc.lookupWaitingParcel(stf, "POOL-RACE-01");
+            svc.checkout(stf, pNow.tracking(), pNow.code(), winner.id(), 0);
+            String handover = svc.load(stuA).delegations().stream()
+                    .filter(d -> d.parcelId() == pPool.id()).findFirst().orElseThrow().handoverCode();
+            svc.submitDelegationDelivery(winner, pPool.id(), "FACE_TO_FACE", "菊园 3 号楼大厅", "已交接", handover, null);
+            int afterScore = svc.load(winner).credits().stream()
+                    .filter(cs -> cs.studentId().equals(winner.id())).findFirst().orElseThrow().score();
+            check(afterScore == beforeScore + StationService.CREDIT_BONUS_COMPLETE,
+                    "广场抢单包裹完成当面验码签收后代取人信用分自动 +3 并记入信用流水");
+
+            // 5. 接单后退回扣 -2 分，未接单直接拒绝不扣分
+            Parcel pDecline = svc.receive(stf, "CREDIT-DEC-01", A, "NORMAL");
+            int dScore0 = svc.load(stuD).credits().stream().filter(c -> c.studentId().equals(stuD.id())).findFirst().orElseThrow().score();
+            svc.delegate(stuA, pDecline.id(), stuD.id(), "DROP_OFF", "菊园 2 号楼", "", "", false);
+            svc.declineDelegation(stuD, pDecline.id(), "未接单直接婉拒");
+            int dScore1 = svc.load(stuD).credits().stream().filter(c -> c.studentId().equals(stuD.id())).findFirst().orElseThrow().score();
+            svc.delegate(stuA, pDecline.id(), stuD.id(), "DROP_OFF", "菊园 2 号楼", "", "", false);
+            svc.acceptDelegation(stuD, pDecline.id(), "先接单");
+            svc.declineDelegation(stuD, pDecline.id(), "临时有事反悔退回");
+            int dScore2 = svc.load(stuD).credits().stream().filter(c -> c.studentId().equals(stuD.id())).findFirst().orElseThrow().score();
+            check(dScore1 == dScore0 && dScore2 == dScore0 + StationService.CREDIT_PENALTY_REVOKE_AFTER_ACCEPT,
+                    "拒绝未接单邀请零扣分，已接单后反悔退回自动扣减信用分 -2");
+
+            // 6. 站方仲裁按责扣分 (-15) & 管理员手工调分权限与低分（<60）禁止广场抢单
+            Parcel pArb = svc.receive(stf, "CREDIT-ARB-01", A, "NORMAL");
+            svc.delegate(stuA, pArb.id(), stuD.id(), "DROP_OFF", "菊园 2 号楼", "", "", false);
+            svc.acceptDelegation(stuD, pArb.id(), "接单");
+            svc.checkout(stf, pArb.tracking(), pArb.code(), stuD.id(), 0);
+            svc.reportDelegationDispute(stuA, pArb.id(), "代取人久未交付且未回应");
+            svc.resolveDelegationDispute(stf, pArb.id(), "核实代取人未按约送达，判定严重违约", 15);
+            int dScore3 = svc.load(stuD).credits().stream().filter(c -> c.studentId().equals(stuD.id())).findFirst().orElseThrow().score();
+            check(dScore3 == dScore2 - 15, "站方仲裁按责扣减代取人信用分 -15 并同步写入信用流水");
+
+            reject("普通站员无权手工调整学生代取信用分", () -> svc.adjustStudentCredit(stf, stuD.id(), -20, "站员越权调分测试"));
+            CreditSummary lowCredit = svc.adjustStudentCredit(adm, stuD.id(), -30, "多次违约暂降信用观察");
+            check(lowCredit.score() < StationService.MIN_CLAIM_CREDIT_SCORE && !lowCredit.canClaimPool(),
+                    "管理员手工调分后低信用学生（< 60 分）正确标记为受限状态");
+
+            Parcel pGuard = svc.receive(stf, "POOL-GUARD-01", A, "NORMAL");
+            PoolOrder openGuard = svc.publishPoolOrder(stuA, pGuard.id(), "荷园片区", "DROP_OFF", "荷园 1 号楼 102", "", "酬谢 2 元", true);
+            reject("信用分低于 60 分的学生被禁止在公开代取广场抢单", () -> svc.claimPoolOrder(stuD, openGuard.id(), "低分抢单拦截"));
+
+            svc.adjustStudentCredit(adm, stuD.id(), 40, "完成培训申诉通过恢复信用");
+            check(svc.load(stuD).credits().stream().filter(c -> c.studentId().equals(stuD.id())).findFirst().orElseThrow().canClaimPool(),
+                    "管理员恢复学生信用至 60 分及以上后重新具备广场抢单资格");
+
+            // 7. 停用拦截（有公开待抢挂单）、撤回挂单与自取自动失效
+            User stuAObj = svc.load(adm).users().stream().filter(u -> u.id().equals(A)).findFirst().orElseThrow();
+            reject("存在公开代取广场待抢挂单的学生暂禁止停用账号", () -> svc.saveStudent(
+                    adm, new User(stuAObj.id(), stuAObj.name(), "STUDENT", stuAObj.phone(), stuAObj.email(), false), "", false));
+
+            svc.cancelPoolOrder(stuA, openGuard.id());
+            check(svc.load(stuA).poolOrders().stream().anyMatch(po -> po.id() == openGuard.id() && "CANCELLED".equals(po.status())),
+                    "发单人可随时撤回尚未被抢走的公开代取挂单并释放占位");
+
+            PoolOrder rePub = svc.publishPoolOrder(stuA, pGuard.id(), "荷园片区", "DROP_OFF", "荷园 1 号楼 102", "", "酬谢 2 元", true);
+            svc.checkout(stf, pGuard.tracking(), pGuard.code(), A, 0);
+            check(svc.load(stuA).poolOrders().stream().anyMatch(po -> po.id() == rePub.id() && "EXPIRED".equals(po.status())),
+                    "收件人到站自取后该包裹在公开广场的挂单自动下架置为 EXPIRED");
+
+            // 8. revision=4 库启动时自动无损升级至 revision=5
+            Db v4Db = new Db("jdbc:h2:mem:legacy_v4;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+            try (Connection c = v4Db.open(); Statement st = c.createStatement()) {
+                st.execute("CREATE TABLE station_lock(id INT PRIMARY KEY, revision INT NOT NULL)");
+                st.execute("CREATE TABLE users(id VARCHAR(32) PRIMARY KEY, name VARCHAR(40) NOT NULL, role VARCHAR(12) NOT NULL, phone VARCHAR(20) NOT NULL, email VARCHAR(120) NOT NULL DEFAULT '', active BOOLEAN NOT NULL, pwd VARCHAR(160) NOT NULL)");
+                st.execute("CREATE TABLE kinds(id VARCHAR(20) PRIMARY KEY, name VARCHAR(30) NOT NULL UNIQUE, free_hours INT NOT NULL, daily_cents INT NOT NULL, active BOOLEAN NOT NULL)");
+                st.execute("CREATE TABLE slots(id VARCHAR(24) PRIMARY KEY, zone VARCHAR(20) NOT NULL, kind_id VARCHAR(20) NOT NULL, active BOOLEAN NOT NULL)");
+                st.execute("CREATE TABLE parcels(id BIGINT AUTO_INCREMENT PRIMARY KEY, tracking VARCHAR(40) NOT NULL UNIQUE, student_id VARCHAR(32) NOT NULL, kind_id VARCHAR(20) NOT NULL, slot_id VARCHAR(24) NOT NULL, code VARCHAR(12) NOT NULL, arrived DATETIME NOT NULL, free_hours INT NOT NULL, daily_cents INT NOT NULL, delegate_id VARCHAR(32), picked DATETIME, picker_id VARCHAR(32), paid_cents INT NOT NULL DEFAULT 0, disposal VARCHAR(16) NOT NULL DEFAULT 'NONE', live_slot VARCHAR(24) UNIQUE, live_code VARCHAR(12) UNIQUE)");
+                st.execute("CREATE TABLE notices(id BIGINT AUTO_INCREMENT PRIMARY KEY, student_id VARCHAR(32) NOT NULL, body VARCHAR(255) NOT NULL, created DATETIME NOT NULL)");
+                st.execute("CREATE TABLE events(id BIGINT AUTO_INCREMENT PRIMARY KEY, actor_id VARCHAR(32) NOT NULL, action VARCHAR(30) NOT NULL, detail VARCHAR(255) NOT NULL, created DATETIME NOT NULL)");
+                st.execute("CREATE TABLE email_reminders(id BIGINT AUTO_INCREMENT PRIMARY KEY, parcel_id BIGINT NOT NULL, tracking VARCHAR(40) NOT NULL, student_id VARCHAR(32) NOT NULL, recipient_email VARCHAR(120) NOT NULL, stage VARCHAR(16) NOT NULL, status VARCHAR(24) NOT NULL, detail VARCHAR(255) NOT NULL, sent_at DATETIME NOT NULL, dedupe_key VARCHAR(64) UNIQUE)");
+                st.execute("CREATE TABLE delegations(id BIGINT AUTO_INCREMENT PRIMARY KEY, parcel_id BIGINT NOT NULL, owner_id VARCHAR(32) NOT NULL, delegate_id VARCHAR(32) NOT NULL, status VARCHAR(24) NOT NULL, delivery_mode VARCHAR(20) NOT NULL DEFAULT 'DROP_OFF', target_location VARCHAR(120) NOT NULL DEFAULT '', owner_note VARCHAR(200) NOT NULL DEFAULT '', fee_note VARCHAR(80) NOT NULL DEFAULT '', share_phone BOOLEAN NOT NULL DEFAULT TRUE, delegate_reply VARCHAR(160) NOT NULL DEFAULT '', handover_code VARCHAR(8), actual_location VARCHAR(120) NOT NULL DEFAULT '', delivery_note VARCHAR(200) NOT NULL DEFAULT '', proof_mime VARCHAR(32) NOT NULL DEFAULT '', proof_sha256 VARCHAR(64) NOT NULL DEFAULT '', proof_size INT NOT NULL DEFAULT 0, created_at DATETIME NOT NULL, accepted_at DATETIME, picked_at DATETIME, delivered_at DATETIME, confirmed_at DATETIME, confirm_note VARCHAR(160) NOT NULL DEFAULT '', dispute_reason VARCHAR(200) NOT NULL DEFAULT '', disputed_at DATETIME, resolved_by VARCHAR(32), resolution_note VARCHAR(200) NOT NULL DEFAULT '', resolved_at DATETIME, live_parcel_id BIGINT UNIQUE)");
+                st.execute("CREATE TABLE delegation_photos(delegation_id BIGINT PRIMARY KEY, mime_type VARCHAR(32) NOT NULL, photo_bytes MEDIUMBLOB NOT NULL, sha256 VARCHAR(64) NOT NULL, size_bytes INT NOT NULL, uploaded_by VARCHAR(32) NOT NULL, uploaded_at DATETIME NOT NULL)");
+                st.execute("CREATE TABLE parcel_cases(id BIGINT AUTO_INCREMENT PRIMARY KEY, parcel_id BIGINT NOT NULL, case_type VARCHAR(24) NOT NULL, status VARCHAR(24) NOT NULL, opened_by VARCHAR(32) NOT NULL, reason VARCHAR(200) NOT NULL DEFAULT '', has_photo BOOLEAN NOT NULL DEFAULT FALSE, proof_mime VARCHAR(32) NOT NULL DEFAULT '', proof_sha256 VARCHAR(64) NOT NULL DEFAULT '', proof_size INT NOT NULL DEFAULT 0, opened_at DATETIME NOT NULL, handled_by VARCHAR(32), handle_note VARCHAR(200) NOT NULL DEFAULT '', handled_at DATETIME, live_parcel_id BIGINT UNIQUE)");
+                st.execute("CREATE TABLE parcel_case_photos(case_id BIGINT PRIMARY KEY, mime_type VARCHAR(32) NOT NULL, photo_bytes MEDIUMBLOB NOT NULL, sha256 VARCHAR(64) NOT NULL, size_bytes INT NOT NULL, uploaded_by VARCHAR(32) NOT NULL, uploaded_at DATETIME NOT NULL)");
+                st.execute("INSERT INTO station_lock(id, revision) VALUES(1, 4)");
+                st.execute("INSERT INTO users(id,name,role,phone,email,active,pwd) VALUES('admin','管理员','ADMIN','','',TRUE,'" + Passwords.hash("Admin123") + "')");
+                st.execute("INSERT INTO users(id,name,role,phone,email,active,pwd) VALUES('s1','甲','STUDENT','','',TRUE,'" + Passwords.hash("Student123") + "')");
+                st.execute("INSERT INTO kinds(id,name,free_hours,daily_cents,active) VALUES('NORMAL','普通件',48,100,TRUE)");
+                st.execute("INSERT INTO slots(id,zone,kind_id,active) VALUES('A-01','A 区','NORMAL',TRUE)");
+                st.execute("INSERT INTO parcels(tracking,student_id,kind_id,slot_id,code,arrived,free_hours,daily_cents,live_slot,live_code) VALUES('V4-WAIT','s1','NORMAL','A-01','222333',CURRENT_TIMESTAMP,48,100,'A-01','222333')");
+            }
+            Bootstrap.initialize(v4Db, false);
+            try (StationService v5Svc = new StationService(v4Db)) {
+                User ma = v5Svc.login("admin", "Admin123");
+                Snapshot ms = v5Svc.load(ma);
+                check(ms.parcels().size() == 1 && ms.poolOrders().isEmpty()
+                        && ms.credits().size() == 1 && ms.credits().get(0).score() == StationService.BASE_CREDIT_SCORE,
+                        "revision=4 库启动时自动无损升级至 revision=5，新建公开广场与信用流水表且原数据零丢失");
             }
         }
     }

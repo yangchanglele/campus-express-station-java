@@ -548,10 +548,13 @@ public final class WebServer {
                 Map<String, Object> body = readJsonObject(ex);
                 long parcelId = longVal(body.get("parcelId"), "包裹编号");
                 String resolutionNote = str(body.get("resolutionNote"));
+                int delegatePenalty = body.containsKey("delegatePenalty") && body.get("delegatePenalty") != null
+                        ? intVal(body.get("delegatePenalty"), "责任扣分") : 0;
                 StationService svc = this.service;
-                svc.resolveDelegationDispute(s.user, parcelId, resolutionNote);
+                svc.resolveDelegationDispute(s.user, parcelId, resolutionNote, delegatePenalty);
                 Snapshot snap = svc.load(s.user);
-                sendMutationOk(ex, "交接异常已核查结案，处理结论已双向通知收件人与代取人。", s.user, snap, svc);
+                String penTip = delegatePenalty > 0 ? "（已按责扣减代取人信用分 -" + delegatePenalty + "）" : "";
+                sendMutationOk(ex, "交接异常已核查结案" + penTip + "，处理结论已双向通知收件人与代取人。", s.user, snap, svc);
             }
             case "/api/delegations/photo" -> {
                 if (!"GET".equals(method)) { sendJson(ex, 405, errorJson("仅支持 GET")); return; }
@@ -737,6 +740,116 @@ public final class WebServer {
                 try (OutputStream out = ex.getResponseBody()) {
                     out.write(img);
                 }
+            }
+            case "/api/parcels/receive-batch" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                String rawText = str(body.get("rawText"));
+                String defaultKindId = str(body.get("defaultKindId"));
+                List<BatchReceiveRequest> reqs;
+                if (!rawText.isBlank()) {
+                    reqs = StationService.parseBatchReceiveLines(rawText, defaultKindId);
+                } else if (body.get("items") instanceof List<?> arr) {
+                    reqs = new ArrayList<>(arr.size());
+                    for (Object o : arr) {
+                        if (o instanceof Map<?, ?> m) {
+                            reqs.add(new BatchReceiveRequest(str(m.get("tracking")), str(m.get("studentId")), str(m.get("kindId"))));
+                        }
+                    }
+                } else {
+                    throw new IllegalArgumentException("请粘贴或录入待批量入库的包裹清单");
+                }
+                StationService svc = this.service;
+                BatchReceiveResult res = svc.receiveBatch(s.user, reqs);
+                Snapshot snap = svc.load(s.user);
+                String msg = "批量入库上架成功：共入库 " + res.count() + " 件，已自动按货区均衡分位并发送入库通知。";
+                StringBuilder sb = new StringBuilder(2048);
+                sb.append("{\"ok\":true,\"message\":").append(q(msg))
+                  .append(",\"count\":").append(res.count())
+                  .append(",\"parcelIds\":[");
+                for (int i = 0; i < res.parcels().size(); i++) {
+                    if (i > 0) sb.append(',');
+                    sb.append(res.parcels().get(i).id());
+                }
+                sb.append("],\"received\":[");
+                for (int i = 0; i < res.parcels().size(); i++) {
+                    if (i > 0) sb.append(',');
+                    Parcel p = res.parcels().get(i);
+                    sb.append("{\"id\":").append(p.id())
+                      .append(",\"tracking\":").append(q(p.tracking()))
+                      .append(",\"studentId\":").append(q(p.studentId()))
+                      .append(",\"slotId\":").append(q(p.slotId()))
+                      .append(",\"code\":").append(q(p.code()))
+                      .append(",\"deadline\":").append(q(FULL.format(p.deadline()))).append('}');
+                }
+                sb.append("],\"snapshot\":");
+                appendSnapshot(sb, s.user, snap, svc);
+                sb.append('}');
+                sendJson(ex, 200, sb.toString());
+            }
+            case "/api/parcels/shelf-labels" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                List<Long> parcelIds = longListVal(body.get("parcelIds"), "包裹清单");
+                String title = str(body.get("title"));
+                StationService svc = this.service;
+                String html = svc.shelfLabelsHtml(s.user, parcelIds, title);
+                StringBuilder sb = new StringBuilder(html.length() + 96);
+                sb.append("{\"ok\":true,\"count\":").append(parcelIds.size())
+                  .append(",\"html\":").append(q(html)).append('}');
+                sendJson(ex, 200, sb.toString());
+            }
+            case "/api/pool/publish" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long parcelId = longVal(body.get("parcelId"), "包裹编号");
+                String dormArea = str(body.get("dormArea"));
+                String deliveryMode = str(body.get("deliveryMode"));
+                String targetLocation = str(body.get("targetLocation"));
+                String ownerNote = str(body.get("ownerNote"));
+                String rewardNote = str(body.get("rewardNote"));
+                boolean sharePhone = boolVal(body.get("sharePhone"), true);
+                StationService svc = this.service;
+                PoolOrder created = svc.publishPoolOrder(s.user, parcelId, dormArea, deliveryMode,
+                        targetLocation, ownerNote, rewardNote, sharePhone);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "已发布至校内公开代取广场（" + created.dormArea() + " · " + created.rewardNote() + "），抢单前已自动隐藏您的学号、门牌与取件码。", s.user, snap, svc);
+            }
+            case "/api/pool/cancel" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long poolOrderId = longVal(body.get("poolOrderId"), "广场挂单编号");
+                StationService svc = this.service;
+                svc.cancelPoolOrder(s.user, poolOrderId);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "公开代取挂单已撤回。", s.user, snap, svc);
+            }
+            case "/api/pool/claim" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                long poolOrderId = longVal(body.get("poolOrderId"), "广场挂单编号");
+                String replyNote = str(body.get("replyNote"));
+                StationService svc = this.service;
+                Delegation del = svc.claimPoolOrder(s.user, poolOrderId, replyNote);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "抢单成功！运单 " + del.tracking() + " 已转入您的「代取任务」，6 位取件码与详细送达地点【" + del.targetLocation() + "】已解锁。", s.user, snap, svc);
+            }
+            case "/api/credits/adjust" -> {
+                if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
+                Session s = requireSession(ex);
+                Map<String, Object> body = readJsonObject(ex);
+                String studentId = str(body.get("studentId"));
+                int delta = intVal(body.get("delta"), "调整分值");
+                String reason = str(body.get("reason"));
+                StationService svc = this.service;
+                CreditSummary cs = svc.adjustStudentCredit(s.user, studentId, delta, reason);
+                Snapshot snap = svc.load(s.user);
+                sendMutationOk(ex, "已调整 " + cs.studentName() + "（" + cs.studentId() + "）代取信用分，当前 " + cs.score() + " 分（" + cs.tier() + "）。", s.user, snap, svc);
             }
             case "/api/parcels/relocate" -> {
                 if (!"POST".equals(method)) { sendJson(ex, 405, errorJson("仅支持 POST")); return; }
@@ -1291,6 +1404,63 @@ public final class WebServer {
               .append(",\"handledBy\":").append(qNullable(pc.handledBy()))
               .append(",\"handleNote\":").append(q(pc.handleNote()))
               .append(",\"handledAt\":").append(pc.handledAt() == null ? "null" : q(FULL.format(pc.handledAt())))
+              .append('}');
+        }
+        sb.append("],\"poolOrders\":[");
+        for (int i = 0; i < data.poolOrders().size(); i++) {
+            if (i > 0) sb.append(',');
+            PoolOrder po = data.poolOrders().get(i);
+            sb.append("{\"id\":").append(po.id())
+              .append(",\"parcelId\":").append(po.parcelId())
+              .append(",\"tracking\":").append(q(po.tracking()))
+              .append(",\"ownerId\":").append(q(po.ownerId()))
+              .append(",\"ownerName\":").append(q(po.ownerName()))
+              .append(",\"ownerCreditScore\":").append(po.ownerCreditScore())
+              .append(",\"kindId\":").append(q(po.kindId()))
+              .append(",\"kindName\":").append(q(po.kindName()))
+              .append(",\"zoneHint\":").append(q(po.zoneHint()))
+              .append(",\"dormArea\":").append(q(po.dormArea()))
+              .append(",\"deliveryMode\":").append(q(po.deliveryMode()))
+              .append(",\"deliveryModeLabel\":").append(q(po.deliveryModeLabel()))
+              .append(",\"targetLocation\":").append(q(po.targetLocation()))
+              .append(",\"ownerNote\":").append(q(po.ownerNote()))
+              .append(",\"rewardNote\":").append(q(po.rewardNote()))
+              .append(",\"sharePhone\":").append(po.sharePhone())
+              .append(",\"status\":").append(q(po.status()))
+              .append(",\"statusLabel\":").append(q(po.statusLabel()))
+              .append(",\"open\":").append(po.isOpen())
+              .append(",\"claimedBy\":").append(q(po.claimedBy()))
+              .append(",\"createdAt\":").append(po.createdAt() == null ? "null" : q(FULL.format(po.createdAt())))
+              .append(",\"claimedAt\":").append(po.claimedAt() == null ? "null" : q(FULL.format(po.claimedAt())))
+              .append(",\"closedAt\":").append(po.closedAt() == null ? "null" : q(FULL.format(po.closedAt())))
+              .append(",\"mine\":").append(po.mine())
+              .append('}');
+        }
+        sb.append("],\"credits\":[");
+        for (int i = 0; i < data.credits().size(); i++) {
+            if (i > 0) sb.append(',');
+            CreditSummary cs = data.credits().get(i);
+            sb.append("{\"studentId\":").append(q(cs.studentId()))
+              .append(",\"studentName\":").append(q(cs.studentName()))
+              .append(",\"score\":").append(cs.score())
+              .append(",\"completedCount\":").append(cs.completedCount())
+              .append(",\"cancelledCount\":").append(cs.cancelledCount())
+              .append(",\"penaltyCount\":").append(cs.penaltyCount())
+              .append(",\"tier\":").append(q(cs.tier()))
+              .append(",\"canClaimPool\":").append(cs.canClaimPool())
+              .append('}');
+        }
+        sb.append("],\"creditLogs\":[");
+        for (int i = 0; i < data.creditLogs().size(); i++) {
+            if (i > 0) sb.append(',');
+            CreditRecord cr = data.creditLogs().get(i);
+            sb.append("{\"id\":").append(cr.id())
+              .append(",\"studentId\":").append(q(cr.studentId()))
+              .append(",\"delta\":").append(cr.delta())
+              .append(",\"scoreAfter\":").append(cr.scoreAfter())
+              .append(",\"reason\":").append(q(cr.reason()))
+              .append(",\"refTracking\":").append(q(cr.refTracking()))
+              .append(",\"createdAt\":").append(cr.createdAt() == null ? "null" : q(FULL.format(cr.createdAt())))
               .append('}');
         }
         sb.append("],\"mailStatus\":");

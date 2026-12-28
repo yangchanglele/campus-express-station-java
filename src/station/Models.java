@@ -310,10 +310,96 @@ final class Models {
         }
     }
 
+    /** 批量入库上架单条输入行（支持粘贴/CSV 批量导入与扫码连扫）。 */
+    public record BatchReceiveRequest(String tracking, String studentId, String kindId) {
+        public BatchReceiveRequest {
+            tracking = tracking == null ? "" : tracking;
+            studentId = studentId == null ? "" : studentId;
+            kindId = kindId == null ? "" : kindId;
+        }
+    }
+
+    /** 单事务批量入库上架结果（附带全部新入库包裹，供双端直接打印离线二维码货架贴纸）。 */
+    public record BatchReceiveResult(List<Parcel> parcels, int count) {
+        public BatchReceiveResult {
+            parcels = parcels == null ? List.of() : List.copyOf(parcels);
+        }
+    }
+
+    /**
+     * 校内公开代取广场挂单（隐私最小化：公开待抢阶段对非发单学生严格隐藏学号、姓名、运单号、手机号与精确门牌，仅公开片区与酬劳）。
+     */
+    public record PoolOrder(
+            long id, long parcelId, String tracking,
+            String ownerId, String ownerName, int ownerCreditScore,
+            String kindId, String kindName, String zoneHint, String dormArea,
+            String deliveryMode, String targetLocation, String ownerNote, String rewardNote,
+            boolean sharePhone, String status, String claimedBy,
+            LocalDateTime createdAt, LocalDateTime claimedAt, LocalDateTime closedAt,
+            boolean mine) {
+        public PoolOrder {
+            tracking = tracking == null ? "" : tracking;
+            ownerId = ownerId == null ? "" : ownerId;
+            ownerName = ownerName == null ? "" : ownerName;
+            kindId = kindId == null ? "" : kindId;
+            kindName = kindName == null ? "" : kindName;
+            zoneHint = zoneHint == null ? "" : zoneHint;
+            dormArea = dormArea == null ? "" : dormArea;
+            deliveryMode = (deliveryMode == null || deliveryMode.isBlank()) ? "DROP_OFF" : deliveryMode;
+            targetLocation = targetLocation == null ? "" : targetLocation;
+            ownerNote = ownerNote == null ? "" : ownerNote;
+            rewardNote = rewardNote == null ? "" : rewardNote;
+            status = status == null ? "" : status;
+            claimedBy = claimedBy == null ? "" : claimedBy;
+        }
+
+        public boolean isOpen() { return "OPEN".equals(status); }
+        public boolean isClaimed() { return "CLAIMED".equals(status); }
+
+        public String statusLabel() {
+            return switch (status) {
+                case "OPEN" -> "待抢单";
+                case "CLAIMED" -> "已被抢单接取";
+                case "CANCELLED" -> "发单人已撤单";
+                case "EXPIRED" -> "包裹已取/已结束";
+                default -> status;
+            };
+        }
+
+        public String deliveryModeLabel() {
+            return "FACE_TO_FACE".equals(deliveryMode)
+                    ? "当面交接（交接码）"
+                    : "放至指定地点（拍照留证）";
+        }
+    }
+
+    /** 学生代取信用画像汇总（初始 100 分，按时完单 +3、接单反悔 -2、仲裁定责扣分；低于 60 分限制公开抢单）。 */
+    public record CreditSummary(String studentId, String studentName, int score,
+                                int completedCount, int cancelledCount, int penaltyCount,
+                                String tier, boolean canClaimPool) {
+        public CreditSummary {
+            studentId = studentId == null ? "" : studentId;
+            studentName = studentName == null ? "" : studentName;
+            tier = tier == null ? "" : tier;
+        }
+    }
+
+    /** 学生代取信用分变动审计流水。 */
+    public record CreditRecord(long id, String studentId, int delta, int scoreAfter,
+                               String reason, String refTracking, LocalDateTime createdAt) {
+        public CreditRecord {
+            studentId = studentId == null ? "" : studentId;
+            reason = reason == null ? "" : reason;
+            refTracking = refTracking == null ? "" : refTracking;
+        }
+    }
+
     /** 拷贝集合，防止外部列表修改影响已显示的查询结果和统计图。 */
     public record Snapshot(List<User> users, List<Kind> kinds, List<Slot> slots, List<Parcel> parcels,
                            List<Notice> notices, List<Event> events, List<EmailReminder> reminders,
-                           List<Delegation> delegations, List<ParcelCase> cases, LocalDateTime now) {
+                           List<Delegation> delegations, List<ParcelCase> cases,
+                           List<PoolOrder> poolOrders, List<CreditSummary> credits, List<CreditRecord> creditLogs,
+                           LocalDateTime now) {
         public Snapshot {
             users = List.copyOf(users);
             kinds = List.copyOf(kinds);
@@ -324,26 +410,40 @@ final class Models {
             reminders = reminders == null ? List.of() : List.copyOf(reminders);
             delegations = delegations == null ? List.of() : List.copyOf(delegations);
             cases = cases == null ? List.of() : List.copyOf(cases);
+            poolOrders = poolOrders == null ? List.of() : List.copyOf(poolOrders);
+            credits = credits == null ? List.of() : List.copyOf(credits);
+            creditLogs = creditLogs == null ? List.of() : List.copyOf(creditLogs);
+        }
+
+        /** 兼容旧版十参数构造（不含公开代取广场与信用分）。 */
+        public Snapshot(List<User> users, List<Kind> kinds, List<Slot> slots, List<Parcel> parcels,
+                        List<Notice> notices, List<Event> events, List<EmailReminder> reminders,
+                        List<Delegation> delegations, List<ParcelCase> cases, LocalDateTime now) {
+            this(users, kinds, slots, parcels, notices, events, reminders, delegations, cases,
+                    List.of(), List.of(), List.of(), now);
         }
 
         /** 兼容旧版九参数构造（不含逆向/异常件工单列表）。 */
         public Snapshot(List<User> users, List<Kind> kinds, List<Slot> slots, List<Parcel> parcels,
                         List<Notice> notices, List<Event> events, List<EmailReminder> reminders,
                         List<Delegation> delegations, LocalDateTime now) {
-            this(users, kinds, slots, parcels, notices, events, reminders, delegations, List.of(), now);
+            this(users, kinds, slots, parcels, notices, events, reminders, delegations, List.of(),
+                    List.of(), List.of(), List.of(), now);
         }
 
         /** 兼容旧版八参数构造（不含代取交接明细列表）。 */
         public Snapshot(List<User> users, List<Kind> kinds, List<Slot> slots, List<Parcel> parcels,
                         List<Notice> notices, List<Event> events, List<EmailReminder> reminders,
                         LocalDateTime now) {
-            this(users, kinds, slots, parcels, notices, events, reminders, List.of(), List.of(), now);
+            this(users, kinds, slots, parcels, notices, events, reminders, List.of(), List.of(),
+                    List.of(), List.of(), List.of(), now);
         }
 
         /** 兼容旧版七参数构造。 */
         public Snapshot(List<User> users, List<Kind> kinds, List<Slot> slots, List<Parcel> parcels,
                         List<Notice> notices, List<Event> events, LocalDateTime now) {
-            this(users, kinds, slots, parcels, notices, events, List.of(), List.of(), List.of(), now);
+            this(users, kinds, slots, parcels, notices, events, List.of(), List.of(), List.of(),
+                    List.of(), List.of(), List.of(), now);
         }
     }
 }

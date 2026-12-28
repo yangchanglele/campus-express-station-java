@@ -1389,17 +1389,28 @@ final class StationDialogs {
         f.highlight("收件人申诉原因", value(del.disputeReason(), f.width - 125));
         if (del.hasPhoto()) f.line(buildAsyncPhotoBox(del), 8, 4);
         JTextField resolution = field("", "录入站方调取监控/核对照片后的仲裁处理结论（4–200 字）");
+        JComboBox<Choice> penaltyBox = new JComboBox<>(new Choice[]{
+                new Choice("0", "无责不扣分（0 分）"),
+                new Choice("5", "轻微疏忽（代取人信用 -5 分）"),
+                new Choice("15", "严重违约/丢件责任（代取人信用 -15 分）")
+        });
+        penaltyBox.setFont(font(13.5f, true));
+        penaltyBox.setForeground(INK);
+        penaltyBox.setBackground(WHITE);
         f.addRow("站方处理结论", resolution);
+        f.addRow("代取责任扣分", penaltyBox);
         f.rule(resolution, () -> {
             String s = resolution.getText().strip();
             return (s.length() < 4 || s.length() > 200) ? "请填写 4 至 200 字的处理结论" : null;
         });
-        f.tip("结案后异常状态将关闭，处理结论将通过站内通知同步送达收件人与代取人并永久归档操作日志。");
+        f.tip("结案后异常状态将关闭，处理结论与信用变动将同步送达收件人与代取人并永久归档操作日志。");
         if (!f.confirm("处理代取交接异常", "确认结案")) return;
         String res = resolution.getText().strip();
+        int penalty = Integer.parseInt(((Choice) penaltyBox.getSelectedItem()).key());
         frame.write(() -> {
-            frame.service.resolveDelegationDispute(frame.actor, p.id(), res);
-            return "运单 " + p.tracking() + " 的交接异常已仲裁结案，已双向通知当事同学。";
+            frame.service.resolveDelegationDispute(frame.actor, p.id(), res, penalty);
+            return "运单 " + p.tracking() + " 的交接异常已仲裁结案"
+                    + (penalty > 0 ? "（代取人信用 -" + penalty + "）" : "") + "，已双向通知当事同学。";
         });
     }
 
@@ -2184,5 +2195,281 @@ final class StationDialogs {
         });
         btnRef[0].setPreferredSize(new Dimension(112, 34));
         return btnRef[0];
+    }
+
+    /** 早高峰批量入库上架窗（支持 CSV / 扫码枪连扫多行导入，成功后一键弹出离线二维码货架贴纸预览与打印）。 */
+    void batchReceive() {
+        JComboBox<Choice> defKind = choices("NORMAL", true);
+        if (defKind.getItemCount() == 0) { frame.warn("当前没有启用的快递类型，请先启用类型。"); return; }
+        Form f = new Form(560);
+        JTextArea area = new JTextArea(8, 42);
+        area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
+        area.setForeground(INK);
+        area.setBackground(WHITE);
+        area.setLineWrap(false);
+        area.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Color.BLACK, 1), gap(6, 8, 6, 8)));
+        JScrollPane scroll = new JScrollPane(area);
+        scroll.setPreferredSize(new Dimension(f.width, 168));
+        scroll.setBorder(null);
+
+        JPanel tools = panel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+        tools.add(linkButton("填入 3 条示例", true, () -> {
+            long ts = System.currentTimeMillis() % 10000;
+            area.setText("运单号, 学号, 类型\n"
+                    + "BATCH" + ts + "A, 20250001, NORMAL\n"
+                    + "BATCH" + ts + "B, 20250002, FRESH\n"
+                    + "BATCH" + ts + "C, 20250003, LARGE");
+        }));
+        tools.add(linkButton("清空", false, () -> area.setText("")));
+
+        f.addRow("默认快递类型", defKind);
+        f.addRow("批量入库清单", scroll);
+        f.line(tools, 2, 4);
+        f.rule(area, () -> area.getText().isBlank() ? "请粘贴或录入至少 1 条“运单号, 学号[, 类型]”记录" : null);
+        f.tip("支持逗号/制表符/空格分隔（每行 2–3 列，类型支持 NORMAL/FRESH/LARGE 或中文，留空按默认类型）；单事务最多 50 件，任一行错误自动整批回滚。");
+        if (!f.confirm("批量入库上架（早高峰极速上架）", "批量入库并生成贴纸")) return;
+
+        String raw = area.getText();
+        String dk = ((Choice) defKind.getSelectedItem()).key();
+        final java.util.concurrent.atomic.AtomicReference<List<Parcel>> createdHolder = new java.util.concurrent.atomic.AtomicReference<>();
+        frame.writeThen(() -> {
+            List<BatchReceiveRequest> reqs = StationService.parseBatchReceiveLines(raw, dk);
+            BatchReceiveResult res = frame.service.receiveBatch(frame.actor, reqs);
+            createdHolder.set(res.parcels());
+            return "批量入库上架成功：共入库 " + res.count() + " 件，已均衡分位并发送通知。\n关闭提示后将自动打开离线二维码货架贴纸预览窗。";
+        }, () -> {
+            List<Parcel> created = createdHolder.get();
+            if (created != null && !created.isEmpty()) {
+                shelfLabels(created, "新入库批次货架二维码贴纸（共 " + created.size() + " 张）");
+            }
+        });
+    }
+
+    private static BufferedImage renderQrImage(String payload, int modulePx, int quiet) {
+        boolean[][] m = QrCode.encode(payload);
+        int n = m.length, q = Math.max(2, quiet), px = Math.max(2, modulePx);
+        int dim = (n + 2 * q) * px;
+        BufferedImage img = new BufferedImage(dim, dim, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, dim, dim);
+            g.setColor(Color.BLACK);
+            for (int r = 0; r < n; r++) {
+                for (int c = 0; c < n; c++) {
+                    if (m[r][c]) g.fillRect((c + q) * px, (r + q) * px, px, px);
+                }
+            }
+        } finally {
+            g.dispose();
+        }
+        return img;
+    }
+
+    /** 离线标准二维码货架贴纸预览、原生打印（PrinterJob）与离线 HTML 导出窗。 */
+    void shelfLabels(List<Parcel> parcels, String title) {
+        if (parcels == null || parcels.isEmpty()) { frame.warn("没有可打印贴纸的在库包裹。"); return; }
+        Form f = new Form(660);
+        f.label("打印批次", title);
+        JPanel grid = new JPanel(new GridLayout(0, 2, 8, 8));
+        grid.setBackground(WHITE);
+        grid.setBorder(gap(6, 6, 6, 6));
+        for (Parcel p : parcels) {
+            JPanel card = new JPanel(new BorderLayout(8, 0));
+            card.setBackground(WHITE);
+            card.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(Color.BLACK, 1), gap(8, 10, 8, 10)));
+            JPanel info = new JPanel();
+            info.setOpaque(false);
+            info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
+            info.add(text(p.slotId() + "   " + p.code(), 16f, true, INK));
+            info.add(Box.createVerticalStrut(4));
+            info.add(text("运单：" + p.tracking(), 12f, true, INK));
+            info.add(text("收件：" + frame.who(p.studentId()), 12f, false, INK));
+            info.add(text("类型：" + frame.kind(p.kindId()) + " · " + date(p.deadline()), 11.5f, false, MUTED));
+            card.add(info, BorderLayout.CENTER);
+            try {
+                BufferedImage qrImg = renderQrImage(QrCode.voucherPayload(p.tracking(), p.code()), 3, 2);
+                JLabel qrLbl = new JLabel(new ImageIcon(fitImage(qrImg, 76, 76)));
+                qrLbl.setBorder(BorderFactory.createLineBorder(Color.BLACK, 1));
+                card.add(qrLbl, BorderLayout.EAST);
+            } catch (Exception ignored) {}
+            grid.add(card);
+        }
+        JScrollPane sc = new JScrollPane(grid);
+        sc.setPreferredSize(new Dimension(620, Math.min(360, Math.max(150, ((parcels.size() + 1) / 2) * 114))));
+        sc.setBorder(BorderFactory.createLineBorder(Color.BLACK, 1));
+        f.line(sc, 6, 6);
+
+        JPanel bar = panel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+        bar.add(button("原生打印贴纸", null, true, () -> {
+            java.awt.print.PrinterJob job = java.awt.print.PrinterJob.getPrinterJob();
+            job.setJobName(title);
+            job.setPrintable((graphics, pageFormat, pageIndex) -> {
+                if (pageIndex > 0) return java.awt.print.Printable.NO_SUCH_PAGE;
+                Graphics2D g2 = (Graphics2D) graphics;
+                g2.translate(pageFormat.getImageableX(), pageFormat.getImageableY());
+                double scale = Math.min(pageFormat.getImageableWidth() / Math.max(1, grid.getWidth()),
+                        pageFormat.getImageableHeight() / Math.max(1, grid.getHeight()));
+                if (scale < 1.0) g2.scale(scale, scale);
+                grid.printAll(g2);
+                return java.awt.print.Printable.PAGE_EXISTS;
+            });
+            if (job.printDialog()) {
+                try { job.print(); frame.info("已将货架贴纸发送至打印队列。"); }
+                catch (Exception ex) { frame.warn("打印失败：" + ex.getMessage()); }
+            }
+        }));
+        bar.add(button("导出离线打印 HTML…", "export", false, () -> {
+            JFileChooser chooser = new JFileChooser();
+            chooser.setSelectedFile(new File("shelf-labels.html"));
+            if (chooser.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+            File out = chooser.getSelectedFile();
+            List<Long> ids = parcels.stream().map(Parcel::id).toList();
+            frame.job("正在生成离线二维码贴纸页…", () -> {
+                String html = frame.service.shelfLabelsHtml(frame.actor, ids, title);
+                java.nio.file.Files.writeString(out.toPath(), html, java.nio.charset.StandardCharsets.UTF_8);
+                return out.getAbsolutePath();
+            }, path -> frame.info("离线货架二维码贴纸页已保存：\n" + path + "\n用浏览器打开即可零外链打印 A4/热敏贴纸。"), frame::warn);
+        }));
+        f.line(bar, 4, 4);
+        f.tip("贴纸内嵌标准 ISO/IEC 18004 二维码（ZZUEXP|V1|运单号|取件码），全程离线生成，柜台扫码枪即扫即合单。");
+        f.showInfo("离线二维码货架贴纸预览");
+    }
+
+    /** 学生将本人待取包裹发布到校内公开代取广场（抢单前自动隐去姓名、学号、运单号、门牌与取件码）。 */
+    void publishPool(Parcel p) {
+        if (!waiting(p)) return;
+        Form f = new Form(500);
+        f.label("运单号 / 货位", p.tracking() + " · " + p.slotId() + "（" + frame.kind(p.kindId()) + "）");
+        JTextField dormArea = field("菊园片区", "公开可见的宿舍片区，如 菊园片区 / 松园片区");
+        JPanel areaPresets = panel(new FlowLayout(FlowLayout.LEADING, 6, 0));
+        for (String a : new String[]{"菊园片区", "松园片区", "柳园片区", "荷园片区", "核心教学区"}) {
+            areaPresets.add(linkButton(a, true, () -> dormArea.setText(a)));
+        }
+        JComboBox<Choice> modeBox = deliveryModeBox("DROP_OFF");
+        JTextField targetLoc = field("", "仅抢单成功后向代取人解锁（如：菊园 3 号楼 412 门口鞋柜）");
+        JTextField rewardNote = field("顺路酬谢 2 元", "如：顺路酬谢 2 元 / 请喝奶茶（最多 80 字）");
+        JTextField ownerNote = field("", "选填包裹特征或轻放提示（勿写具体房号与隐私）");
+        JCheckBox sharePhone = new JCheckBox("仅在有人抢单成功后向该代取人临时显示我的手机号", true);
+
+        f.addRow("公开宿舍片区", dormArea);
+        f.line(areaPresets, 2, 2);
+        f.addRow("期望交付方式", modeBox);
+        f.addRow("详细放置地点", targetLoc);
+        f.addRow("顺路酬谢说明", rewardNote);
+        f.addRow("包裹备注（选填）", ownerNote);
+        f.addRow("隐私授权", sharePhone);
+        f.rule(dormArea, () -> name(dormArea, 60, "公开宿舍片区"));
+        f.rule(targetLoc, () -> name(targetLoc, 120, "详细放置地点"));
+        f.rule(rewardNote, () -> rewardNote.getText().strip().length() > 80 ? "酬谢说明不能超过 80 个字符" : null);
+        f.tip("隐私最小化保护：公开广场仅展示片区、货区、快递类型与酬劳；姓名、学号、运单号、门牌与 6 位取件码均隐藏，仅向并发抢单胜出的唯一同学解锁。");
+        if (!f.confirm("发布至校内公开代取广场", "确认公开挂单")) return;
+        String area = dormArea.getText().strip(), mode = ((Choice) modeBox.getSelectedItem()).key();
+        String loc = targetLoc.getText().strip(), rw = rewardNote.getText().strip(), note = ownerNote.getText().strip();
+        boolean share = sharePhone.isSelected();
+        frame.write(() -> {
+            frame.service.publishPoolOrder(frame.actor, p.id(), area, mode, loc, note, rw, share);
+            return "运单 " + p.tracking() + " 已发布至公开代取广场（" + area + "），抢单前已隐藏门牌与取件码。";
+        });
+    }
+
+    /** 校内同学在公开代取广场抢单承接（要求信用分 >= 60，行锁防并发超卖）。 */
+    void claimPool(PoolOrder po) {
+        CreditSummary my = frame.creditOf(frame.actor.id());
+        Form f = new Form(490);
+        f.label("广场单号 / 片区", "#" + po.id() + " · " + po.dormArea());
+        f.label("货区与快递类型", (po.zoneHint().isEmpty() ? "驿站货架" : po.zoneHint()) + " · " + po.kindName());
+        f.label("期望交付方式", po.deliveryModeLabel());
+        f.highlight("顺路酬谢说明", value(po.rewardNote(), f.width - 125));
+        if (!po.ownerNote().isEmpty()) f.label("发单人提示", po.ownerNote());
+        f.label("您的代取信用", my.score() + " 分（" + my.tier() + " · 抢单门槛 ≥ 60 分）");
+        JTextField reply = field("正在去驿站路上，顺路帮你带回", "给发单同学的抢单留言（选填，最多 160 字）");
+        f.addRow("抢单留言（选填）", reply);
+        f.rule(reply, () -> reply.getText().strip().length() > 160 ? "留言不能超过 160 个字符" : null);
+        f.tip("点击确认抢单后由数据库行锁原子判定归属；抢单成功立即转入您的「代取任务」并解锁 6 位取件码与详细送达地点；按时完单信用 +3，接单后反悔退回 -2。");
+        if (!f.confirm("公开代取广场 · 抢单接取", "立即抢单")) return;
+        String rep = reply.getText().strip();
+        frame.write(() -> {
+            Delegation d = frame.service.claimPoolOrder(frame.actor, po.id(), rep);
+            return "抢单成功！运单 " + d.tracking() + " 已转入您的「代取任务」，6 位取件码与详细送达地点【" + d.targetLocation() + "】已解锁。";
+        });
+    }
+
+    /** 撤回尚未被抢走的公开代取广场挂单。 */
+    void cancelPool(PoolOrder po) {
+        Form f = new Form(440);
+        f.label("广场单号 / 片区", "#" + po.id() + " · " + po.dormArea());
+        if (!po.tracking().isEmpty()) f.label("运单号", po.tracking());
+        f.label("酬谢说明", po.rewardNote());
+        f.tip("撤回后该单将立即从公开代取广场下架，包裹保持在库待您自取或定向委托。");
+        if (!f.confirm("撤回公开代取挂单", "确认撤回")) return;
+        frame.write(() -> {
+            frame.service.cancelPoolOrder(frame.actor, po.id());
+            return "公开代取挂单 #" + po.id() + " 已撤回下架。";
+        });
+    }
+
+    /** 查看个人代取信用画像与变更流水（或站方查看全校学生信用榜单）。 */
+    void creditDetail(String studentId) {
+        Form f = new Form(620);
+        if (studentId != null && !studentId.isBlank()) {
+            CreditSummary cs = frame.creditOf(studentId);
+            f.highlight("当前代取信用", value(cs.score() + " 分 · " + cs.tier()
+                    + (cs.canClaimPool() ? "（可参与广场抢单）" : "（低于 60 分，暂限广场抢单）"), f.width - 125));
+            f.label("历史履约统计", "按时签收 " + cs.completedCount() + " 次 · 接单退回 " + cs.cancelledCount()
+                    + " 次 · 仲裁扣责 " + cs.penaltyCount() + " 次");
+            var logs = frame.data.creditLogs().stream().filter(r -> studentId.equals(r.studentId())).limit(12).toList();
+            if (logs.isEmpty()) {
+                f.tip("尚无信用分变动流水（默认初始基准分 100 分；完成代取签收 +3 分、接单反悔 -2 分）。");
+            } else {
+                for (CreditRecord r : logs) {
+                    String deltaStr = r.delta() > 0 ? ("+" + r.delta()) : Integer.toString(r.delta());
+                    f.label(date(r.createdAt()), deltaStr + " → " + r.scoreAfter() + " 分 · " + r.reason()
+                            + (r.refTracking().isEmpty() ? "" : "（" + r.refTracking() + "）"));
+                }
+            }
+            f.showInfo("学生代取信用画像");
+        } else {
+            f.tip("全校学生代取信用榜单（初始 100 分；≥ 110 分金牌代取，＜ 60 分自动限制公开广场抢单）：");
+            int limit = Math.min(15, frame.data.credits().size());
+            for (int i = 0; i < limit; i++) {
+                CreditSummary cs = frame.data.credits().get(i);
+                f.label("#" + (i + 1) + " " + cs.studentName() + "（" + cs.studentId() + "）",
+                        cs.score() + " 分 · " + cs.tier() + " · 完单 " + cs.completedCount()
+                        + " / 反悔 " + cs.cancelledCount() + " / 扣责 " + cs.penaltyCount());
+            }
+            f.showInfo("全校学生代取信用榜单");
+        }
+    }
+
+    /** 管理员专属：手工调整学生代取信用分（写入不可篡改 credit_ledger 流水并通知学生）。 */
+    void adjustCredit(User target) {
+        CreditSummary cur = frame.creditOf(target.id());
+        Form f = new Form(460);
+        f.label("学生账号", target.name() + "（" + target.id() + "）");
+        f.label("当前信用分", cur.score() + " 分 · " + cur.tier());
+        JTextField delta = field("5", "输入非零整数（-50 至 +50，例如 +10 或 -10）");
+        JTextField reason = field("", "填写 4–140 字信用调整原因（如：拾金不昧表扬 / 申诉核实修复）");
+        f.addRow("调整分值", delta);
+        f.addRow("调整原因", reason);
+        f.rule(delta, () -> {
+            String s = delta.getText().strip();
+            if (!s.matches("[+-]?[0-9]{1,2}")) return "请输入 -50 至 +50 之间的非零整数";
+            int v = Integer.parseInt(s);
+            return (v == 0 || v < -50 || v > 50) ? "调整分值须在 -50 至 +50 且不为 0" : null;
+        });
+        f.rule(reason, () -> {
+            String s = reason.getText().strip();
+            return (s.length() < 4 || s.length() > 140) ? "请填写 4 至 140 字的调整原因" : null;
+        });
+        if (!f.confirm("调整学生代取信用分", "确认调整")) return;
+        int d = Integer.parseInt(delta.getText().strip());
+        String r = reason.getText().strip();
+        frame.write(() -> {
+            CreditSummary after = frame.service.adjustStudentCredit(frame.actor, target.id(), d, r);
+            return "已调整 " + target.name() + " 代取信用分，当前 " + after.score() + " 分（" + after.tier() + "）。";
+        });
     }
 }

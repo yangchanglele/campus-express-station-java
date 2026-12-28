@@ -18,7 +18,7 @@ import static station.Sql.*;
  */
 final class Bootstrap {
     private Bootstrap() {}
-    private static final int CURRENT_REVISION = 4;
+    private static final int CURRENT_REVISION = 5;
 
     private static final String EMAIL_REMINDERS_DDL = """
         CREATE TABLE IF NOT EXISTS email_reminders(
@@ -134,6 +134,47 @@ final class Bootstrap {
             CHECK(size_bytes > 0 AND size_bytes <= 524288))
         """;
 
+    private static final String DELEGATION_POOL_DDL = """
+        CREATE TABLE IF NOT EXISTS delegation_pool(
+            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+            parcel_id BIGINT NOT NULL,
+            owner_id VARCHAR(32) NOT NULL,
+            zone_hint VARCHAR(40) NOT NULL DEFAULT '',
+            dorm_area VARCHAR(60) NOT NULL,
+            delivery_mode VARCHAR(20) NOT NULL DEFAULT 'DROP_OFF',
+            target_location VARCHAR(120) NOT NULL,
+            owner_note VARCHAR(200) NOT NULL DEFAULT '',
+            reward_note VARCHAR(80) NOT NULL DEFAULT '',
+            share_phone BOOLEAN NOT NULL DEFAULT TRUE,
+            status VARCHAR(20) NOT NULL,
+            claimed_by VARCHAR(32),
+            created_at DATETIME NOT NULL,
+            claimed_at DATETIME,
+            closed_at DATETIME,
+            live_parcel_id BIGINT UNIQUE,
+            FOREIGN KEY(parcel_id) REFERENCES parcels(id),
+            FOREIGN KEY(owner_id) REFERENCES users(id),
+            FOREIGN KEY(claimed_by) REFERENCES users(id),
+            CHECK(delivery_mode IN ('DROP_OFF','FACE_TO_FACE')),
+            CHECK(status IN ('OPEN','CLAIMED','CANCELLED','EXPIRED')),
+            CHECK(claimed_by IS NULL OR claimed_by <> owner_id),
+            CHECK((status = 'OPEN' AND live_parcel_id = parcel_id AND claimed_by IS NULL)
+               OR (status <> 'OPEN' AND live_parcel_id IS NULL)))
+        """;
+
+    private static final String CREDIT_LEDGER_DDL = """
+        CREATE TABLE IF NOT EXISTS credit_ledger(
+            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+            student_id VARCHAR(32) NOT NULL,
+            delta INT NOT NULL,
+            score_after INT NOT NULL,
+            reason VARCHAR(160) NOT NULL,
+            ref_tracking VARCHAR(40) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL,
+            FOREIGN KEY(student_id) REFERENCES users(id),
+            CHECK(score_after >= 0 AND score_after <= 200))
+        """;
+
     private static final String[] SCHEMA = {
         """
         CREATE TABLE IF NOT EXISTS station_lock(
@@ -191,7 +232,9 @@ final class Bootstrap {
         DELEGATIONS_DDL,
         DELEGATION_PHOTOS_DDL,
         PARCEL_CASES_DDL,
-        PARCEL_CASE_PHOTOS_DDL
+        PARCEL_CASE_PHOTOS_DDL,
+        DELEGATION_POOL_DDL,
+        CREDIT_LEDGER_DDL
     };
 
     static void initialize(Db db, boolean demo) throws SQLException {
@@ -206,15 +249,22 @@ final class Bootstrap {
                     migrateV1ToV2(c, st, scope);
                     migrateV2ToV3(c, st);
                     migrateV3ToV4(c, st, scope);
+                    migrateV4ToV5(c, st);
                     return;
                 }
                 if (version != null && version == 2) {
                     migrateV2ToV3(c, st);
                     migrateV3ToV4(c, st, scope);
+                    migrateV4ToV5(c, st);
                     return;
                 }
                 if (version != null && version == 3) {
                     migrateV3ToV4(c, st, scope);
+                    migrateV4ToV5(c, st);
+                    return;
+                }
+                if (version != null && version == 4) {
+                    migrateV4ToV5(c, st);
                     return;
                 }
                 if (version != null) throw new SQLException("不支持的驿站库版本：" + version);
@@ -297,6 +347,22 @@ final class Bootstrap {
         c.setAutoCommit(false);
         try {
             update(c, "UPDATE parcels SET disposal='PICKED' WHERE picked IS NOT NULL AND disposal='NONE'");
+            update(c, "UPDATE station_lock SET revision=4 WHERE id=1");
+            c.commit();
+        } catch (SQLException | RuntimeException e) {
+            c.rollback();
+            throw e;
+        } finally {
+            c.setAutoCommit(true);
+        }
+    }
+
+    /** 兼容已有 revision=4 教学/云端库：无损补齐 delegation_pool 公开代取广场表与 credit_ledger 代取信用分流水表。 */
+    private static void migrateV4ToV5(Connection c, Statement st) throws SQLException {
+        st.execute(DELEGATION_POOL_DDL);
+        st.execute(CREDIT_LEDGER_DDL);
+        c.setAutoCommit(false);
+        try {
             update(c, "UPDATE station_lock SET revision=? WHERE id=1", CURRENT_REVISION);
             c.commit();
         } catch (SQLException | RuntimeException e) {
@@ -508,8 +574,39 @@ final class Bootstrap {
                     update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES(?,'申请拒收退件',?,?)",
                             owner, tracking + " · 与商家协商重拍，申请原路拒收退回快递员", Timestamp.valueOf(retAt));
                 }
+            } else if (i == 5 || i == 6) {
+                // DEMO1006 / DEMO1007：示例公开代取广场待抢单（公开片区与酬劳，对非发单学生隐藏运单号、姓名与精确门牌）
+                Long pid = first(c, "SELECT id FROM parcels WHERE tracking=?", r -> r.getLong(1), tracking);
+                if (pid != null) {
+                    LocalDateTime pubAt = in.plusMinutes(30);
+                    String zoneLabel = zones[z] + " 区";
+                    String dormArea = i == 5 ? "松园片区" : "菊园片区";
+                    String targetLoc = i == 5 ? "松园 4 号楼 215 门口鞋架" : "菊园 6 号楼 509 门口";
+                    String ownerNote = i == 5 ? "生鲜水果较轻，麻烦放到门边阴凉处拍张照即可" : "普通小箱，下课顺路帮忙带回宿舍楼";
+                    String reward = i == 5 ? "酬谢 3 元 / 冰红茶一瓶" : "顺路酬谢 2 元";
+                    update(c, """
+                        INSERT INTO delegation_pool(parcel_id,owner_id,zone_hint,dorm_area,delivery_mode,
+                            target_location,owner_note,reward_note,share_phone,status,created_at,live_parcel_id)
+                        VALUES(?,?,?,?,'DROP_OFF',?,?,?,TRUE,'OPEN',?,?)
+                        """, pid, owner, zoneLabel, dormArea, targetLoc, ownerNote, reward, Timestamp.valueOf(pubAt), pid);
+                    update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES(?,'发布公开代取',?,?)",
+                            owner, tracking + " · " + dormArea + " · " + reward, Timestamp.valueOf(pubAt));
+                }
             }
         }
+        // 预置若干学生历史代取信用分流水，直观展示金牌代取与信用成长体系
+        update(c, "INSERT INTO credit_ledger(student_id,delta,score_after,reason,ref_tracking,created_at) VALUES(?,3,103,'按时完成代取交接签收','HIST80012',?)",
+                student(0), Timestamp.valueOf(now.minusDays(5)));
+        update(c, "INSERT INTO credit_ledger(student_id,delta,score_after,reason,ref_tracking,created_at) VALUES(?,3,106,'按时完成代取交接签收','HIST80045',?)",
+                student(0), Timestamp.valueOf(now.minusDays(2)));
+        update(c, "INSERT INTO credit_ledger(student_id,delta,score_after,reason,ref_tracking,created_at) VALUES(?,3,103,'按时完成代取交接签收','HIST80008',?)",
+                student(1), Timestamp.valueOf(now.minusDays(10)));
+        update(c, "INSERT INTO credit_ledger(student_id,delta,score_after,reason,ref_tracking,created_at) VALUES(?,3,106,'按时完成代取交接签收','HIST80021',?)",
+                student(1), Timestamp.valueOf(now.minusDays(7)));
+        update(c, "INSERT INTO credit_ledger(student_id,delta,score_after,reason,ref_tracking,created_at) VALUES(?,3,109,'按时完成代取交接签收','HIST80039',?)",
+                student(1), Timestamp.valueOf(now.minusDays(4)));
+        update(c, "INSERT INTO credit_ledger(student_id,delta,score_after,reason,ref_tracking,created_at) VALUES(?,3,112,'按时完成代取交接签收','HIST80060',?)",
+                student(1), Timestamp.valueOf(now.minusDays(1)));
         update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES('admin','示例初始化',?,?)",
                 "虚构记录 · 历史出库 " + history + " 件，在库 " + ages.length + " 件", now);
     }
