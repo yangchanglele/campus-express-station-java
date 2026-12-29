@@ -528,6 +528,19 @@
     });
   }
 
+  function openConfirmDialog(title, message, onConfirm, primaryText = '确认发送') {
+    openModal({
+      title,
+      primaryText,
+      cancelText: '取消',
+      bodyNodes: [el('div', { className: 'modal-message', text: message })],
+      onSubmit({ close }) {
+        close();
+        if (typeof onConfirm === 'function') onConfirm();
+      },
+    });
+  }
+
   function detailRow(key, val) {
     return el('div', { className: 'detail-row' },
       el('div', { className: 'detail-row-key', text: key }),
