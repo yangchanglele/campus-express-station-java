@@ -790,7 +790,7 @@
 
     // Strictly ZERO bottom-left PBKDF2 corner tag!
     const footer = el('footer', { className: 'login-footer' },
-      el('span', { text: '202515040128 杨常乐 · 软件工程（卓越工程师）1班' })
+      el('span', { text: '@yangchanglele 杨常乐 · 软件工程（卓越工程师）1班' })
     );
 
     appRoot.appendChild(el('div', { className: 'vi-top-ribbon', 'aria-hidden': 'true' }));
@@ -4582,7 +4582,7 @@
   }
 
   function openRegisterModal(onRegistered) {
-    const idIn = el('input', { id: 'regId', type: 'text', className: 'text-input', placeholder: '例如 202515040128（至少 3 位字母或数字）', autocomplete: 'username' });
+    const idIn = el('input', { id: 'regId', type: 'text', className: 'text-input', placeholder: '例如 20250016（至少 3 位字母或数字）', autocomplete: 'username' });
     const nameIn = el('input', { id: 'regName', type: 'text', className: 'text-input', placeholder: '请输入真实姓名' });
     const phoneIn = el('input', { id: 'regPhone', type: 'tel', className: 'text-input', placeholder: '11 位手机号，可留空' });
     const emailIn = el('input', { id: 'regEmail', type: 'email', className: 'text-input', placeholder: '例如 1265466664@qq.com（用于验证码与临期提醒）', autocomplete: 'email' });

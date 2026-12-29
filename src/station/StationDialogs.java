@@ -2133,7 +2133,7 @@ final class StationDialogs {
     /** 登录页「新同学注册」独立模态窗：QQ 邮箱 6 位验证码核验 + 固定 STUDENT 角色落库并自动登录。 */
     void registerStudent() {
         Form f = new Form(468);
-        JTextField sid = field("", "学号，至少 3 位字母或数字（如 202515040128）");
+        JTextField sid = field("", "学号，至少 3 位字母或数字（如 20250016）");
         JTextField sname = field("", "真实姓名");
         JTextField phone = field("", "11 位手机号，可留空");
         JTextField email = field("", "用于接收验证码与包裹临期提醒（如 xxx@qq.com）");

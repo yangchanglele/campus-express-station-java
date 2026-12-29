@@ -218,7 +218,7 @@ final class StationLogin extends JPanel {
                 BorderFactory.createMatteBorder(1, 0, 0, 0, Color.BLACK),
                 gap(8, 26, 8, 26)));
         JPanel sign = panel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
-        sign.add(numLabel("202515040128", 12.5f, true, INK));
+        sign.add(numLabel("@yangchanglele", 12.5f, true, INK));
         sign.add(text(" 杨常乐 · 软件工程（卓越工程师）", 12.5f, true, INK));
         sign.add(numLabel("1", 12.5f, true, INK));
         sign.add(text("班", 12.5f, true, INK));
