@@ -146,13 +146,13 @@
 
 ---
 
-## 11. 多通道收件人手机短信网关与仿真手机收件箱（`v7`）
+## 11. 多通道真实手机短信网关与审计台账（`v7`）
 
-在 `revision=7` 下新增 `sms_logs` 审计表与纯 JDK 零第三方 SDK 多通道短信网关（`SmsConfig` / `SmsTransport` / `MultiChannelSmsGateway`）：支持 **阿里云号码认证短信（`dypnsapi.aliyuncs.com` `SendSmsVerifyCode` 纯 JDK `HMAC-SHA1`，个人免营业执照直发任意 11 位真实手机号）**、**阿里云普通 SMS（`dysmsapi`）**、**通用 HTTP / Spug Webhook** 以及默认零门槛的 **离线仿真手机收件箱**。单件与批量入库可按配置在写锁外自动向收件人手机号发送取件码短信，学生端按学号严格隔离查阅手机短信收件箱并一键打开取件凭证，站员按最小权限仅限向收件人预留手机号按模板重发，管理员支持覆盖实测号码与自定义发送。
+在 `revision=7` 下新增 `sms_logs` 审计表与纯 JDK 零第三方 SDK 多通道真实短信网关（`SmsConfig` / `SmsTransport` / `MultiChannelSmsGateway`）：支持 **阿里云号码认证短信（`dypnsapi.aliyuncs.com` `SendSmsVerifyCode` 纯 JDK `HMAC-SHA1`）**、**阿里云普通 SMS（`dysmsapi`）** 与 **通用 HTTP / Spug Webhook**（未配网关凭据安全记录 `SKIPPED`，无伪造仿真收件箱）。演示库统一手机号 `13810266176` 与学生邮箱 `yangchangle@stu.zzu.edu.cn`；单件与批量入库可按配置在写锁外自动向收件人手机号发送取件码短信，学生端按学号严格隔离查阅短信发送记录并一键打开取件凭证，站员按最小权限仅限向收件人预留手机号按模板重发，管理员支持覆盖实测号码与自定义发送。
 
-| 学生端 · 仿真手机短信收件箱（取件码高亮 + 凭证直达） | 管理员端 · 短信审计台账与多通道网关配置弹窗（阿里云 / Spug） |
+| 学生端 · 通知与手机短信发送记录（绑定 `13810266176` / `yangchangle@stu.zzu.edu.cn`） | 管理员端 · 短信审计台账与多通道网关配置弹窗（阿里云 / Spug） |
 | :---: | :---: |
-| ![学生端手机短信收件箱](../screenshots/web/sms_student_inbox.png) | ![多通道短信网关配置](../screenshots/web/sms_admin_gateway.png) |
+| ![学生端通知与短信记录](../screenshots/web/sms_student_inbox.png) | ![多通道短信网关配置](../screenshots/web/sms_admin_gateway.png) |
 
 ---
 
@@ -184,7 +184,7 @@
 
 在 `revision=9` 全面收口安全内控与性能基建（纯 JDK 连接池、9 组高频复合索引、纯 JDK GZIP、`Content-Security-Policy`、`LoginGuard` 登录防爆破、`STAFF` 零余额透出与审计脱敏、15 秒 `/api/version` 轻量自动同步及双端模块化拆分）的同时，围绕一线柜台高频取件与催取场景落地三项提效能力：自动识别快递公司并在台账与合单中显示品牌胶囊、`Ctrl+K` 直接输入 4 位手机尾号一键聚合本人件 + 已接单代取件（重尾号防歧义引导），以及超时预警页多选复选框批量发短信 / 批量发邮件催取。
 
-| 站员端 · 超时预警多选勾选批量发短信 / 批量发邮件（含快递品牌胶囊） | 站员端 · `Ctrl+K` 输入手机尾号 `0001` 一键聚合 3 件包裹（零余额透出） |
+| 站员端 · 超时预警多选勾选批量发短信 / 批量发邮件（含快递品牌胶囊） | 站员端 · `Ctrl+K` 扫码/学号/唯一尾号一键聚合多件包裹（零余额透出） |
 | :---: | :---: |
 | ![超期预警多选批量催取](../screenshots/web/v9_overdue_batch_select.png) | ![手机尾号 4 位聚合合单核销](../screenshots/web/v9_phone_tail4_bundle.png) |
 

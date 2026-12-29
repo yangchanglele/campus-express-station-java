@@ -30,7 +30,7 @@ public interface SmsTransport {
         }
     }
 
-    /** 短信投递回执：status 为 SENT / SIMULATED / FAILED / SKIPPED。 */
+    /** 短信投递回执：status 为 SENT / FAILED / SKIPPED。 */
     record SmsDispatchResult(
             String status,
             String channel,
@@ -38,7 +38,7 @@ public interface SmsTransport {
             String detail) {
         public SmsDispatchResult {
             status = status == null ? "FAILED" : status.strip();
-            channel = channel == null ? SmsConfig.PROVIDER_SIMULATED : channel.strip();
+            channel = channel == null ? SmsConfig.PROVIDER_ALIYUN : channel.strip();
             providerMessageId = providerMessageId == null ? "" : providerMessageId.strip();
             detail = detail == null ? "" : detail.strip();
         }

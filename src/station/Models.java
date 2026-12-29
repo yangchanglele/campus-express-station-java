@@ -568,7 +568,7 @@ final class Models {
         };
     }
 
-    /** 收件人手机短信发送与仿真手机收件箱记录（支持阿里云 SMS、HTTP/Spug 网关与离线仿真收件箱三通道审计）。 */
+    /** 收件人手机短信发送审计记录（支持阿里云 SMS 与 HTTP/Spug 网关双通道审计）。 */
     public record SmsRecord(
             long id, Long parcelId, String tracking, String studentId, String phone,
             String scene, String channel, String status, String pickupCode,
@@ -578,8 +578,8 @@ final class Models {
             studentId = studentId == null ? "" : studentId;
             phone = phone == null ? "" : phone;
             scene = scene == null ? "MANUAL" : scene;
-            channel = channel == null ? SmsConfig.PROVIDER_SIMULATED : channel;
-            status = status == null ? "SIMULATED" : status;
+            channel = channel == null ? SmsConfig.PROVIDER_ALIYUN : channel;
+            status = status == null ? "SKIPPED" : status;
             pickupCode = pickupCode == null ? "" : pickupCode;
             content = content == null ? "" : content;
             providerMsgId = providerMsgId == null ? "" : providerMsgId;
@@ -602,16 +602,15 @@ final class Models {
             return switch (channel) {
                 case SmsConfig.PROVIDER_ALIYUN -> "阿里云 SMS";
                 case SmsConfig.PROVIDER_HTTP_WEBHOOK -> "HTTP / Spug 网关";
-                default -> "仿真手机收件箱";
+                default -> "外部短信网关";
             };
         }
 
         public String statusLabel() {
             return switch (status) {
-                case "SENT" -> "已真发送达";
-                case "SIMULATED" -> "仿真收件箱";
+                case "SENT" -> "已发送送达";
                 case "FAILED" -> "发送失败";
-                case "SKIPPED" -> "无手机号跳过";
+                case "SKIPPED" -> "已跳过";
                 default -> status;
             };
         }
@@ -628,7 +627,6 @@ final class Models {
     public record BatchNotifyReport(
             int total,
             int sent,
-            int simulated,
             int skipped,
             int failed,
             String summary) {}

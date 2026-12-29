@@ -135,8 +135,8 @@ PILLARS = [
                 "items": [
                     "单件与批量入库提交后\n锁外自动触发取件码短信",
                     "阿里云号码认证 SendSmsVerifyCode\n免执照纯 JDK 真发任意 11 位手机",
-                    "HTTP / Spug Webhook 推送\n与离线仿真手机收件箱降级",
-                    "学生按学号严格隔离收件箱\n预警页支持多选批量短信催取",
+                    "HTTP / Spug Webhook 推送\n未配凭据安全记 SKIPPED 不阻断",
+                    "学生按学号严格隔离短信记录\n预警页支持多选批量短信催取",
                 ],
             },
             {
@@ -401,7 +401,7 @@ def build_svg() -> str:
     )
     parts.append(
         f'<text x="{margin_x + 22.8}" y="{foot_y + 10.6}" font-family="WenKai" font-weight="400" font-size="2.75" fill="#000000">'
-        f'学生（电子取件码/二维码 · 定向与公开广场代取 · 拍照留证签收 · 在线寄件 · 校园钱包 · 手机短信收件箱）</text>'
+        f'学生（电子取件码/二维码 · 定向与公开广场代取 · 拍照留证签收 · 在线寄件 · 校园钱包 · 短信发送记录）</text>'
     )
     parts.append(
         f'<text x="{W - margin_x - 2.4}" y="{foot_y + 10.6}" text-anchor="end" font-family="WenKai" font-weight="700" font-size="2.7" fill="#000000">'

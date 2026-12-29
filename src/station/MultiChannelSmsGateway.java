@@ -19,10 +19,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 纯 JDK 17 零第三方 SDK 多通道手机短信网关：
- * 1. ALIYUN：完整实现阿里云 OpenAPI 2017-05-25 SendSms 的 POP 百分比编码与 HMAC-SHA1 签名直连；
+ * 纯 JDK 17 零第三方 SDK 多通道真实手机短信网关：
+ * 1. ALIYUN：完整实现阿里云 OpenAPI 2017-05-25 SendSms / SendSmsVerifyCode (PNVS) 的 POP 百分比编码与 HMAC-SHA1 签名直连；
  * 2. HTTP_WEBHOOK：发送 UTF-8 JSON 报文（内置 phone/targets/code/content/msg 字段，原生兼容 Spug 推送助手与常见 HTTP 短信接口）；
- * 3. SIMULATED：未配置真实通道密钥或主动选择仿真模式时，零报错优雅降级至站内仿真手机收件箱。
+ * 3. 若所选真实通道凭据尚未配置，则安全记录 SKIPPED 并保留审计说明，绝不阻断包裹入库主流程。
  */
 public final class MultiChannelSmsGateway implements SmsTransport {
     private static final DateTimeFormatter ALIYUN_UTC = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'")
@@ -47,16 +47,11 @@ public final class MultiChannelSmsGateway implements SmsTransport {
     public SmsDispatchResult send(SmsConfig config, SmsRequest request) throws IOException {
         Objects.requireNonNull(config, "短信配置不能为空");
         Objects.requireNonNull(request, "短信请求不能为空");
-        String effective = config.effectiveProvider();
-        if (SmsConfig.PROVIDER_SIMULATED.equals(effective)) {
-            String simId = "SIM-" + Long.toString(System.currentTimeMillis(), 36).toUpperCase(Locale.ROOT)
-                    + "-" + String.format(Locale.ROOT, "%04d", Math.abs(Objects.hash(request.phone(), request.content())) % 10000);
-            String note = SmsConfig.PROVIDER_SIMULATED.equals(config.provider())
-                    ? "已送达站内仿真手机收件箱（可在管理员「短信网关配置」切换阿里云 SMS 或 HTTP/Spug 真发）"
-                    : "所选外部通道密钥未完整配置，已安全降级至站内仿真手机收件箱";
-            return new SmsDispatchResult("SIMULATED", SmsConfig.PROVIDER_SIMULATED, simId, note);
+        if (!config.isRealChannelConfigured()) {
+            return new SmsDispatchResult("SKIPPED", config.provider(), "",
+                    "短信网关凭据尚未配置，已跳过外发（请在管理员「短信网关配置」填入阿里云或 HTTP/Spug 密钥）");
         }
-        if (SmsConfig.PROVIDER_ALIYUN.equals(effective)) {
+        if (SmsConfig.PROVIDER_ALIYUN.equals(config.provider())) {
             return sendViaAliyun(config, request);
         }
         return sendViaWebhook(config, request);

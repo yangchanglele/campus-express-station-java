@@ -3222,7 +3222,7 @@ public final class StationService implements AutoCloseable {
         }, "ADMIN", "STAFF", "STUDENT");
     }
 
-    // ==================== 多通道收件人手机短信网关（阿里云 SMS / HTTP-Spug / 仿真收件箱） ====================
+    // ==================== 多通道真实手机短信网关（阿里云 SMS / HTTP-Spug 真实通道） ====================
 
     /** 管理员专属：更新多通道手机短信网关配置（支持保存至 ~/.campus-express-sms.properties，严禁密钥入库）。 */
     public void updateSmsConfig(User actor, SmsConfig incoming, boolean persistLocal) {
@@ -3243,7 +3243,7 @@ public final class StationService implements AutoCloseable {
         }
     }
 
-    /** 管理员专属：向指定 11 位手机号发送测试短信，验证阿里云 HMAC-SHA1 / HTTP-Spug / 仿真手机收件箱链路。 */
+    /** 管理员专属：向指定 11 位手机号发送测试短信，验证阿里云 HMAC-SHA1 / HTTP-Spug 真实通道链路。 */
     public SmsRecord sendTestSms(User actor, String rawPhone) {
         verifySessionAndRole(actor, "ADMIN");
         String phone = validateMobilePhoneRequired(rawPhone, "测试收件手机号");
@@ -3254,8 +3254,8 @@ public final class StationService implements AutoCloseable {
         SmsTransport.SmsRequest req = new SmsTransport.SmsRequest(
                 phone, "TEST", "", "", code, content, Map.of("code", code));
         SmsRecord rec = dispatchSmsOutsideLock(actor.id(), null, "", "", req, true);
-        if ("FAILED".equals(rec.status())) {
-            throw new IllegalStateException("测试短信发送失败：" + rec.detail());
+        if ("FAILED".equals(rec.status()) || "SKIPPED".equals(rec.status())) {
+            throw new IllegalStateException("测试短信未发出：" + rec.detail());
         }
         return rec;
     }
@@ -3337,7 +3337,7 @@ public final class StationService implements AutoCloseable {
             return list;
         }, "ADMIN", "STAFF");
 
-        int sent = 0, simulated = 0, skipped = 0, failed = 0;
+        int sent = 0, skipped = 0, failed = 0;
         SmsConfig cfg = this.smsConfig;
         for (BatchTarget t : targets) {
             String phone = trim(t.student().phone());
@@ -3367,7 +3367,6 @@ public final class StationService implements AutoCloseable {
                     false);
             switch (rec.status()) {
                 case "SENT" -> sent++;
-                case "SIMULATED" -> simulated++;
                 case "SKIPPED" -> skipped++;
                 default -> failed++;
             }
@@ -3375,14 +3374,14 @@ public final class StationService implements AutoCloseable {
         int ignoredNonWaiting = uniqueIds.size() - targets.size();
         skipped += Math.max(0, ignoredNonWaiting);
 
-        final int fSent = sent, fSim = simulated, fSkip = skipped, fFail = failed;
-        String summary = "批量短信催取完成（共 " + uniqueIds.size() + " 件）：真发送达 " + fSent
-                + "，仿真收件箱 " + fSim + "，跳过 " + fSkip + "，失败 " + fFail;
+        final int fSent = sent, fSkip = skipped, fFail = failed;
+        String summary = "批量短信催取完成（共 " + uniqueIds.size() + " 件）：送达 " + fSent
+                + "，跳过（无手机号/未配通道） " + fSkip + "，失败 " + fFail;
         as(actor, true, c -> {
             log(c, actor, "批量短信催取", summary);
             return null;
         }, "ADMIN", "STAFF");
-        return new BatchNotifyReport(uniqueIds.size(), fSent, fSim, fSkip, fFail, summary);
+        return new BatchNotifyReport(uniqueIds.size(), fSent, fSkip, fFail, summary);
     }
 
     /**
@@ -3423,7 +3422,7 @@ public final class StationService implements AutoCloseable {
             log(c, actor, "批量邮件催取", summary);
             return null;
         }, "ADMIN", "STAFF");
-        return new BatchNotifyReport(uniqueIds.size(), rep.sent(), 0, skipped, rep.failed(), summary);
+        return new BatchNotifyReport(uniqueIds.size(), rep.sent(), skipped, rep.failed(), summary);
     }
 
     /** 管理员专属：向指定收件学生或任意 11 位手机号发送自定义通知短信（同步落库 sms_logs 并记录操作日志，防止站员消耗外部短信额度或误发）。 */

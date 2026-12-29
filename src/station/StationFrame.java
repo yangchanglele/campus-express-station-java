@@ -1104,9 +1104,9 @@ public final class StationFrame extends JFrame {
             User self = data.users().stream().filter(u -> u.id().equals(actor.id())).findFirst().orElse(actor);
             String phonePart = self.phone().isEmpty()
                     ? " · 未登记短信手机号"
-                    : " · 短信手机号：" + self.phone() + "（收件箱 " + data.smsLogs().size() + " 条）";
+                    : " · 绑定手机号：" + self.phone();
             String mailTip = self.email().isEmpty()
-                    ? "尚未绑定提醒邮箱：点击右上角「个人资料/邮箱」绑定 QQ 邮箱" + phonePart
+                    ? "尚未绑定提醒邮箱：点击右上角「资料」绑定提醒邮箱" + phonePart
                     : "已绑定提醒邮箱：" + self.email() + phonePart;
             JLabel foot = text(mailTip, 12.2f, true, self.email().isEmpty() ? ALERT_RED : FOREST);
             foot.setBorder(gap(2, 2, 0, 2));
@@ -1441,24 +1441,25 @@ public final class StationFrame extends JFrame {
         t.details(n -> dialogs.info("站内通知", "时间", date(n.created()), "收件人", who(n.studentId()), "内容", n.body()));
         t.action("查看通知", "notice", false, () -> t.selected(n -> dialogs.info("站内通知", "时间", date(n.created()), "收件人", who(n.studentId()), "内容", n.body())));
         if (student()) {
-            t.addAction("手机短信收件箱 (" + data.smsLogs().size() + ")", "notice", true, false, dialogs::smsLog);
+            t.addAction("短信发送记录 (" + data.smsLogs().size() + ")", "notice", false, false, dialogs::smsLog);
         } else {
             t.addAction(admin() ? "发布通知" : "发定向通知", "plus", true, false, dialogs::publishNotice);
             if (admin()) t.addAction("发手机短信", "notice", false, false, () -> dialogs.sendCustomSms(null));
-            t.addAction("短信记录 (" + data.smsLogs().size() + ")", null, false, false, dialogs::smsLog);
+            t.addAction("短信发送记录 (" + data.smsLogs().size() + ")", null, false, false, dialogs::smsLog);
             if (admin()) t.addAction("短信网关配置", "edit", false, false, dialogs::smsConfig);
         }
         table = t;
         stack.add(t, BorderLayout.CENTER);
         SmsConfig sc = service.getSmsConfig();
         long realSent = data.smsLogs().stream().filter(r -> "SENT".equals(r.status())).count();
-        long simSent = data.smsLogs().stream().filter(r -> "SIMULATED".equals(r.status())).count();
+        long skipCnt = data.smsLogs().stream().filter(r -> "SKIPPED".equals(r.status())).count();
+        long failCnt = data.smsLogs().stream().filter(r -> "FAILED".equals(r.status())).count();
         String smsFoot = student()
                 ? "收件人手机短信通道：" + sc.effectiveProviderLabel() + " · 您当前共有 " + data.smsLogs().size()
-                + " 条手机短信记录（可点击右上角「手机短信收件箱」查阅取件码短信）。"
+                + " 条短信发送记录（可点击上方「短信发送记录」查看历史回执）。"
                 : (admin() ? ("多通道手机短信网关：" + sc.maskedSummary()) : ("当前手机短信通道：" + sc.effectiveProviderLabel()))
                 + " · 累计记录 " + data.smsLogs().size()
-                + " 条（真发送达 " + realSent + " / 仿真收件箱 " + simSent + "）。";
+                + " 条（已送达 " + realSent + " / 已跳过 " + skipCnt + " / 失败 " + failCnt + "）。";
         JLabel foot = text(smsFoot, 12.2f, true, INK);
         foot.setBorder(gap(2, 2, 0, 2));
         stack.add(foot, BorderLayout.SOUTH);

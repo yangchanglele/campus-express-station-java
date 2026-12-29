@@ -27,7 +27,7 @@
 | **`v4`** | 纯 JDK ISO/IEC 18004 离线二维码编码器、同人多件扫码原子合单核销、破损拍照挂起/拒收退件/72h 滞留清架 | `QrCode`、`parcel_cases`、`parcel_case_photos` | `#155–#184` |
 | **`v5`** | 早高峰单事务批量入库（≤50 件）+ 离线二维码货架贴纸、隐私最小化公开代取广场（10 线程行锁抢单）与信用分 | `delegation_pool`、`credit_ledger` | `#185–#210` |
 | **`v6`** | 学生在线寄件（开箱验视称重 + 100×150mm 热敏二维码面单）、校园余额钱包、纯 JDK 支付宝沙箱 RSA2 与超期费减免 | `ShippingFeePolicy`、`AlipaySandboxGateway`、`outbound_orders`、`wallet_ledger`、`payment_orders` | `#211–#241` |
-| **`v7`** | 纯 JDK 多通道收件人手机短信网关（阿里云号码认证 `SendSmsVerifyCode` + 传统 `SendSms` + HTTP/Spug + 仿真手机箱）与 H2 落盘加固 | `SmsConfig`、`SmsTransport`、`MultiChannelSmsGateway`、`sms_logs` | `#242–#261` |
+| **`v7`** | 纯 JDK 多通道真实手机短信网关（阿里云号码认证 `SendSmsVerifyCode` + 传统 `SendSms` + HTTP/Spug 推送）与 H2 落盘加固 | `SmsConfig`、`SmsTransport`、`MultiChannelSmsGateway`、`sms_logs` | `#242–#261` |
 | **`v8`** | 个人支付宝/微信收款码自动核验收银台（`¥0.01` 体验充值、精确到分防撞单、2 秒自动轮询、手机快捷指令 Webhook + iPhone QQ 邮箱 1 秒签名放行） | `PersonalPayConfig`、`StationQrAsset`、`station_qr_assets`、`live_payable_key` | `#262–#271` |
 | **`v8 · RBAC`** | 站员最小权限与财务内控隔离：快照裁剪财务流水、隐藏收银入口，将柜台充值/核验/退款、三方网关配置、全站公告、自由短信与纠纷仲裁收归管理员 | `StationService` 最小权限拦截、`WebServer` 配置鉴权、双端 UI 隔离 | `#272–#281` |
 | **`v9`** | 安全内控彻底收口（`STAFF` 零余额透出 + 财务审计日志裁剪、消灭 `?token=` 改纯 Header + Blob、CSP、`LoginGuard` 5 次锁）、柜台提效（快递公司识别、`Ctrl+K` 手机尾号 4 位聚合、超期多选批量发短信/发邮件）、性能基建（纯 JDK 连接池、9 组复合索引、30s 过期单清道夫、纯 JDK GZIP、15s `/api/version` 轻同步）与双端模块化拆分 | `CarrierDetector`、`LoginGuard`、`StationEventFilter`、`StationMappers`、`Db` 连接池、`WebJson`/`WebHttp`、`js/core.js`/`js/charts.js` | `#282–#296` |
@@ -65,11 +65,11 @@
 | :---: | :---: |
 | ![学生在线寄件](screenshots/web/outbound_student_create.png) | ![离线热敏面单](screenshots/web/outbound_waybill_qr.png) |
 
-| 学生端仿真手机短信收件箱（取件码高亮 + 凭证直达） | 管理员端多通道手机短信网关配置（阿里云 / Spug） |
+| 学生端站内通知与手机短信发送记录（取件凭证直达） | 管理员端多通道真实手机短信网关配置（阿里云 / Spug） |
 | :---: | :---: |
-| ![学生仿真手机短信收件箱](screenshots/web/sms_student_inbox.png) | ![多通道手机短信网关配置](screenshots/web/sms_admin_gateway.png) |
+| ![学生端通知与短信记录](screenshots/web/sms_student_inbox.png) | ![多通道手机短信网关配置](screenshots/web/sms_admin_gateway.png) |
 
-更多角色页面（登录页、学生端代取拍照留证、破损件拍照挂起与拒收退件处置、批量入库导入与学生代取信用画像、校园余额钱包扫码充值与管理员收银对账看板、多通道手机短信收件箱与网关配置、QQ 邮箱配置弹窗、货架/费率维护、操作日志与窄屏适配）见 [全功能界面预览](docs/screenshots.md)。
+更多角色页面（登录页、学生端代取拍照留证、破损件拍照挂起与拒收退件处置、批量入库导入与学生代取信用画像、校园余额钱包扫码充值与管理员收银对账看板、多通道真实手机短信审计与网关配置、QQ 邮箱配置弹窗、货架/费率维护、操作日志与窄屏适配）见 [全功能界面预览](docs/screenshots.md)。
 
 ---
 
@@ -83,7 +83,7 @@
 - **逆向物流与异常件闭环**：数据库 `v4` 增设 `parcels.disposal` 列与 `parcel_cases` / `parcel_case_photos` 表——支持学生在线申请拒收退回（处理前可撤回）与站员核验退回快递员（自动释放货位与取件码、免除超期费、终止关联代取）；支持站员登记到站破损件并强制上传魔数防伪 + SHA-256 现场照片挂起（挂起期间阻断直接/合单出库，支持学生看图核验后在线转拒收或现场验货解挂）；管理员专属支持对超期满 72 小时的长期滞留僵尸件执行清架归档。
 - **早高峰批量入库、离线二维码贴纸与公开代取广场（`v5`）**：支持站员/管理员粘贴或导入多行 CSV/TSV（单事务最多 50 件，按 `LeastLoadedZone` 动态均衡分位，任一行校验失败整批原子回滚），成功后基于纯 JDK `QrCode` 离线生成含 `@media print` 与矢量二维码的纯黑白 A4/热敏货架贴纸（Swing 同步支持 `PrinterJob` 原生打印）；扩展校内「公开代取广场」（`delegation_pool` 表，抢单前严格隐藏学号、姓名、运单号、门牌与 6 位取件码，仅公开宿舍片区与酬谢），并发抢单在 `station_lock` 行锁下严格仅 1 人胜出并自动转入两阶段安全代取；配套 `credit_ledger` 学生代取信用体系（初始 100 分、按时签收 +3、接单反悔 -2、仲裁按责扣分、≥110 分金牌代取、低于 60 分自动限制广场抢单）。
 - **学生在线寄件、校园余额钱包与纯 JDK 支付宝官方沙箱直连（`v6`）**：新增与入库计费对称的出站运费策略接口 `ShippingFeePolicy` / `TieredWeightShippingFee`（省内/跨省/偏远阶梯首续重 + 顺丰 +¥6 / EMS +¥2 + 可选保价 +¥2，全整型分精度计算），打通出站寄件全状态机（`CREATED → WEIGHED → PAID → SHIPPED / CANCELLED`），强制柜台违禁品开箱验视后核价，支付成功签发出站运单号 `ZZUS...` 与纯 JDK 离线 100×150mm 热敏二维码面单（`ZZUOUT|V1|...`），未揽收取消自动原路退回校园余额；新增 `users.wallet_cents`、`wallet_ledger` 与 `payment_orders` 不可篡改资金对账账本，实现纯 JDK 17 `PaymentGateway` / `AlipaySandboxGateway`（零第三方支付 SDK，直接使用 `SHA256withRSA` + `HttpClient` 对接 `openapi-sandbox.dl.alipaydev.com/gateway.do` 执行 `alipay.trade.precreate`、`alipay.trade.query` 与 RSA2 异步回调幂等入账；未配密钥时优雅降级为管理员审核二维码），同时在单件与合单核销全面支持校园余额/微信/支付宝/一卡通/现金多渠道登记及管理员专属超期费减免。
-- **纯 JDK 多通道收件人手机短信网关与仿真手机收件箱（`v7`）**：新增 `SmsConfig` / `SmsTransport` / `MultiChannelSmsGateway`（零第三方 SDK）与 `sms_logs` 审计表——支持 **阿里云号码认证短信（`dypnsapi.aliyuncs.com` `SendSmsVerifyCode` 纯 JDK `HMAC-SHA1`，个人免营业执照即可向任意 11 位大陆手机号真发 6 位取件码）**、**阿里云普通 SMS（`dysmsapi` `SendSms`）**、**通用 HTTP / Spug Webhook** 以及默认零门槛的 **离线仿真手机收件箱**；单件与批量入库提交后可按配置在写锁外自动触发取件码短信（无手机号记 `SKIPPED` 不回滚主流程），管理员支持临时指定 11 位实发手机号与自定义短信，站员按最小权限锁定仅向收件学生预留手机号按标准模板重发，学生端严格按 `student_id` 隔离查看手机短信收件箱并一键打开取件凭证，密钥仅由环境变量或本机私有文件加载，严禁入库。
+- **纯 JDK 多通道真实手机短信网关（`v7`）**：新增 `SmsConfig` / `SmsTransport` / `MultiChannelSmsGateway`（零第三方 SDK）与 `sms_logs` 审计表——支持 **阿里云号码认证短信（`dypnsapi.aliyuncs.com` `SendSmsVerifyCode` 纯 JDK `HMAC-SHA1`，个人免营业执照即可接入验证码服务）**、**阿里云普通 SMS（`dysmsapi` `SendSms`）** 与 **通用 HTTP / Spug Webhook**；已全面移除仿真收件箱，单件与批量入库提交后在写锁外自动触发取件码短信（无手机号或未配网关密钥安全记 `SKIPPED` 不回滚主流程），演示库全部预置账号统一手机号 `13810266176`、全部学生统一邮箱 `yangchangle@stu.zzu.edu.cn`，管理员支持临时指定 11 位实发手机号与自定义短信，站员按最小权限锁定仅向收件学生预留手机号按标准模板重发，学生端严格按 `student_id` 隔离查阅短信发送记录并一键打开取件凭证，密钥仅由环境变量或本机私有文件加载，严禁入库。
 - **并发一致性防线**：数据库层通过可空唯一列（`live_slot`、`live_code`）与双向 `CHECK` 约束保证在库唯一性与历史记录留存；写事务在 `READ COMMITTED` 下锁定单行协调锁 `station_lock` 串行化选位与核销，读快照在 `REPEATABLE READ` 下免锁并发读取。
 - **非阻塞桌面交互**：Swing 客户端全部数据库读写通过 `SwingWorker` 后台执行并拦截重复点击，同时支持 `< 960px` 窄屏自动切换顶部导航菜单与 RFC-4180 UTF-8 CSV 导出。
 - **QQ 邮箱临期异步提醒与验证码认证闭环**：统一由 `1265466664@qq.com` 经纯 JDK `SSLSocket`（`smtp.qq.com:465` 隐式 TLS / `587` STARTTLS）发送 HTML+纯文本双视图到期提醒与 6 位一次性验证码；后台采用 `ExpiryReminderEngine`（有界 64 容量 `synchronized + while + wait()/notifyAll()` 生产者-消费者管程）+ `email_reminders.dedupe_key` 幂等去重，以及 `EmailVerificationService`（学生自助注册与邮箱找回密码，5 分钟 TTL、60 秒冷却、5 次输错销毁、固定 `STUDENT` 角色防提权、重置后立即踢出旧会话），授权码仅从环境变量或本地私有配置读取，不入库不进代码。

@@ -722,7 +722,7 @@ final class StationDialogs {
         JTextField query = field("", "扫描电子取件二维码，或输入 6 位取件码 / 手机尾号 4 位 / 运单号 / 学号");
         f.addRow("扫码 / 检索", query);
         f.rule(query, () -> query.getText().strip().isEmpty() ? "请扫描二维码或输入取件码、手机尾号 4 位、运单号、学号" : null);
-        f.tip("支持 USB 扫码枪直接录入标准电子取件二维码（ZZUEXP|V1|...），或输 6 位取件码、手机尾号 4 位（如 0001）、运单号、学号一键聚合该学生名下全部本人件与已接单代取件。");
+        f.tip("支持 USB 扫码枪直接录入标准电子取件二维码（ZZUEXP|V1|...），或输 6 位取件码、手机尾号 4 位（如 6176）、运单号、学号一键聚合该学生名下全部本人件与已接单代取件。");
         if (!f.confirm("扫码/合单核销", "查找并核验")) return;
         String q = query.getText().strip();
         frame.job("正在核验扫码并聚合待领包裹…",
@@ -3310,7 +3310,7 @@ final class StationDialogs {
         } else {
             f.label("收件人预留手机号", defaultPhone + "（站员仅限模板重发至预留号码）");
         }
-        f.tip("网络请求严格在写锁外执行；已配置阿里云 SMS 或 HTTP/Spug 网关时真实下发至手机，未配置时自动写入仿真手机收件箱。");
+        f.tip("网络请求严格在写锁外执行；已配置阿里云 SMS 或 HTTP/Spug 网关时真实下发至手机，未配置凭据时安全记录为已跳过（SKIPPED）。");
         if (!f.confirm("发送收件人手机短信", "立即发送短信")) return;
         String overridePhone = canOverridePhone ? phone.getText().strip() : "";
         String scene = ((Choice) sceneBox.getSelectedItem()).key();
@@ -3433,7 +3433,7 @@ final class StationDialogs {
             User resolved = st.isEmpty() ? null : resolveStudentInput(st);
             return (resolved != null && resolved.phone().matches("1[3-9][0-9]{9}")) ? null : "请填写 11 位手机号，或输入已登记手机号的活跃学生";
         });
-        f.tip("短信前缀将自动补齐签名【" + sc.signName() + "】，全部发送结果均写入 sms_logs 审计表与仿真收件箱。");
+        f.tip("短信前缀将自动补齐签名【" + sc.signName() + "】，全部发送结果均写入 sms_logs 审计台账。");
         if (!f.confirm("向收件人发送手机短信", "发送短信")) return;
         User resolved = studentInput.getText().strip().isEmpty() ? null : resolveStudentInput(studentInput.getText());
         String sid = resolved == null ? "" : resolved.id();
@@ -3446,14 +3446,14 @@ final class StationDialogs {
         });
     }
 
-    /** 查看学生仿真手机短信收件箱或全站短信发送审计日志。 */
+    /** 查看个人短信发送记录或全站短信发送审计台账。 */
     void smsLog() {
         boolean isStu = frame.actor.isStudent();
         Form f = new Form(660);
         f.label("当前通道", frame.service.getSmsConfig().maskedSummary());
         List<SmsRecord> list = frame.data.smsLogs();
         if (list.isEmpty()) {
-            f.tip(isStu ? "您当前暂无手机短信记录；有新包裹入库上架后将自动推送取件码短信。"
+            f.tip(isStu ? "您当前暂无短信发送记录；新包裹入库上架后将经真实短信网关自动推送取件码短信。"
                     : "当前暂无手机短信发送记录；包裹入库上架或点击「发短信」后将实时记录在此。");
         } else {
             int limit = Math.min(18, list.size());
@@ -3467,16 +3467,15 @@ final class StationDialogs {
                 f.label(title, body);
             }
         }
-        f.showInfo(isStu ? "我的手机短信收件箱" : "全站收件人手机短信审计日志");
+        f.showInfo(isStu ? "我的手机短信发送记录" : "全站收件人手机短信审计台账");
     }
 
-    /** 管理员专属：多通道手机短信网关配置（离线仿真收件箱 / 阿里云 SMS HMAC-SHA1 / 通用 HTTP-Spug 网关）与测试发信。 */
+    /** 管理员专属：多通道真实手机短信网关配置（阿里云 SMS HMAC-SHA1 / 通用 HTTP-Spug 网关）与测试发信。 */
     void smsConfig() {
         SmsConfig cur = frame.service.getSmsConfig();
         Form f = new Form(560);
         f.label("当前通道状态", cur.maskedSummary());
         JComboBox<Choice> providerBox = new JComboBox<>(new Choice[]{
-                new Choice(SmsConfig.PROVIDER_SIMULATED, "SIMULATED · 离线仿真手机收件箱（默认零门槛）"),
                 new Choice(SmsConfig.PROVIDER_ALIYUN, "ALIYUN · 阿里云 SMS（纯 JDK HMAC-SHA1 直连）"),
                 new Choice(SmsConfig.PROVIDER_HTTP_WEBHOOK, "HTTP_WEBHOOK · 通用 HTTP / Spug 推送助手短信网关")
         });
@@ -3497,7 +3496,7 @@ final class StationDialogs {
         hookTok.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Color.BLACK, 1), gap(5, 7, 5, 7)));
         JCheckBox autoOnReceive = new JCheckBox("包裹入库上架后自动向收件人手机号发送取件码短信", cur.autoOnReceive());
         JCheckBox persist = new JCheckBox("同时保存到本机私有配置文件（~/.campus-express-sms.properties，严禁提交仓库）", false);
-        JTextField testPhone = field("", "选填：填入 11 位手机号，保存后立即触发一条测试短信");
+        JTextField testPhone = field("", "选填：填入 11 位测试手机号（如 13810266176），保存后立即测发");
 
         f.addRow("运行通道模式", providerBox);
         f.addRow("短信签名名称", signName);

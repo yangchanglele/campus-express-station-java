@@ -1673,21 +1673,22 @@ public final class StationTest {
         }
     }
 
-    /** #242-#261: 多通道纯 JDK 手机短信网关（入库自动触发、隔离、仿真降级、阿里云 SendSms/PNVS 环回、HTTP/Spug 环回与 v6->v7 迁移）。 */
+    /** #242-#261: 多通道纯 JDK 真实手机短信网关（入库自动触发、隔离、未配凭据 SKIPPED、阿里云 SendSms/PNVS 环回、HTTP/Spug 环回、v6->v10 迁移与默认统联校验）。 */
     private void multiChannelSmsAndV7Migration() throws Exception {
-        // 强制回归至默认仿真配置，确保单测完全独立于开发者本机 ~/.campus-express-sms.properties
+        // 强制回归至未配密钥默认通道，确保单测完全独立于开发者本机 ~/.campus-express-sms.properties
         service.updateSmsConfig(admin, SmsConfig.defaults(), false);
-        // #242: 入库自动触发取件码短信（默认仿真手机收件箱模式）
+        // #242: 入库自动触发取件码短信（未配网关密钥时安全落库 SKIPPED，绝不阻断入库）
         String ownerCurPhone = all().users().stream().filter(u -> A.equals(u.id())).findFirst().orElseThrow().phone();
         Parcel smsP1 = service.receive(staff, "SMS-AUTO-01", A, "NORMAL");
         List<SmsRecord> ownerSmsAfterReceive = service.load(owner).smsLogs();
         SmsRecord autoRec = ownerSmsAfterReceive.stream()
                 .filter(r -> "SMS-AUTO-01".equals(r.tracking()))
                 .findFirst().orElse(null);
-        check(autoRec != null && "ARRIVAL".equals(autoRec.scene()) && "SIMULATED".equals(autoRec.status())
+        check(autoRec != null && "ARRIVAL".equals(autoRec.scene()) && "SKIPPED".equals(autoRec.status())
+                        && SmsConfig.PROVIDER_ALIYUN.equals(autoRec.channel())
                         && smsP1.code().equals(autoRec.pickupCode()) && ownerCurPhone.equals(autoRec.phone())
                         && autoRec.content().contains(smsP1.slotId()) && autoRec.content().contains(smsP1.code()),
-                "包裹入库上架后自动触发取件码短信并写入仿真手机收件箱");
+                "包裹入库上架后自动触发取件码短信，未配密钥时安全记 SKIPPED 落库审计且不阻断入库");
 
         // #243: 学生视角严格隔离 sms_logs（不泄露他人短信与手机号）
         service.receive(staff, "SMS-OTHER-01", B, "NORMAL");
@@ -1696,7 +1697,7 @@ public final class StationTest {
         check(ownerSmsAll.stream().allMatch(r -> A.equals(r.studentId()))
                         && ownerSmsAll.stream().noneMatch(r -> "SMS-OTHER-01".equals(r.tracking()))
                         && helperSmsAll.stream().anyMatch(r -> "SMS-OTHER-01".equals(r.tracking())),
-                "学生端 load() 严格按 student_id 隔离短信收件箱，杜绝越权窥探他人取件码短信");
+                "学生端 load() 严格按 student_id 隔离短信发送记录，杜绝越权窥探他人取件码短信");
 
         // #244: 未登记手机号的学生入库依然原子成功，短信记 SKIPPED 绝不回滚主业务
         String noPhoneId = "20990098";
@@ -1737,11 +1738,13 @@ public final class StationTest {
         reject("站员无权修改多通道短信网关配置", () -> service.updateSmsConfig(staff, SmsConfig.defaults(), false));
         reject("站员无权调用管理员专属测试短信接口", () -> service.sendTestSms(staff, "13800000001"));
 
-        // #252: 阿里云通道未填完整密钥时安全降级为 SIMULATED 仿真收件箱
+        // #252: 阿里云通道未填完整密钥时安全识别为未就绪，测试发信安全拦截且不伪造仿真送达
         SmsConfig incompleteAli = new SmsConfig(SmsConfig.PROVIDER_ALIYUN, "郑州大学快递驿站",
                 SmsConfig.DEFAULT_ALIYUN_ENDPOINT, "LTAI5tTestKey", "", "SMS_154950909", "", "", true);
-        check(!incompleteAli.isRealChannelConfigured() && SmsConfig.PROVIDER_SIMULATED.equals(incompleteAli.effectiveProvider()),
-                "阿里云通道缺少 Secret 时自动优雅降级为仿真手机收件箱");
+        boolean rejectedSimProvider = false;
+        try { SmsConfig.normalizeProvider("SIMULATED"); } catch (IllegalArgumentException e) { rejectedSimProvider = true; }
+        check(!incompleteAli.isRealChannelConfigured() && SmsConfig.PROVIDER_ALIYUN.equals(incompleteAli.effectiveProvider()) && rejectedSimProvider,
+                "阿里云通道缺少 Secret 时识别为未配置并拒绝已废弃的 SIMULATED 仿真通道");
 
         // #253-#258: 真实 127.0.0.1 环回 HTTP 服务实测阿里云 HMAC-SHA1 签名验签与 HTTP/Spug Webhook 协议
         String aliSecret = "TestAliyunSecretKey2026";
@@ -1889,11 +1892,20 @@ public final class StationTest {
                     "revision=6 库启动时自动无损升级至最新 revision=10，新增 sms_logs/收款码表、复合索引与改密版本号且原余额与包裹零丢失");
         }
 
-        // #261: 全新教学演示初始化预置学生仿真手机短信收件箱记录（含入库取件码与超期提醒短信）
-        List<SmsRecord> seededSms = all().smsLogs();
-        check(seededSms.stream().anyMatch(r -> "SIM-INIT-1001".equals(r.providerMsgId()))
-                        && seededSms.stream().anyMatch(r -> "OVERDUE".equals(r.scene()) && "SIM-OVERDUE-1016".equals(r.providerMsgId())),
-                "教学演示库开箱预置入库取件码与超期催取仿真手机短信记录");
+        // #261: 全新教学演示初始化：全部预置学生统一手机号 13810266176 与邮箱 yangchangle@stu.zzu.edu.cn，且零伪造仿真短信记录
+        Db freshDemoDb = new Db("jdbc:h2:mem:fresh_demo_contacts;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+        Bootstrap.initialize(freshDemoDb, true);
+        try (StationService freshSvc = new StationService(freshDemoDb)) {
+            User freshAdm = freshSvc.login("admin", "Admin123");
+            Snapshot freshSnap = freshSvc.load(freshAdm);
+            List<User> demoStudents = freshSnap.users().stream().filter(User::isStudent).toList();
+            check(demoStudents.size() == 15
+                            && demoStudents.stream().allMatch(u ->
+                                    Bootstrap.DEFAULT_DEMO_PHONE.equals(u.phone())
+                                    && Bootstrap.DEFAULT_STUDENT_EMAIL.equals(u.email()))
+                            && freshSnap.smsLogs().isEmpty(),
+                    "演示库开箱全部 15 名学生统一手机号 13810266176、统一邮箱 yangchangle@stu.zzu.edu.cn 且零仿真短信记录");
+        }
     }
 
     /** #262-#271: 个人收款码实码上传、精确到分防撞单、手机快捷指令自动回调验签、iPhone 邮件一键放行与 v7->v8 迁移。 */
@@ -2074,8 +2086,8 @@ public final class StationTest {
             try { svc.sendCustomSms(stf, "", "13900001111", "越权自定义短信"); } catch (IllegalArgumentException e) { customBlocked = true; }
             try { svc.sendParcelSms(stf, rbacP.id(), "13900002222", "ARRIVAL"); } catch (IllegalArgumentException e) { overrideBlocked = true; }
             SmsRecord staffTplSms = svc.sendParcelSms(stf, rbacP.id(), "", "ARRIVAL");
-            check(customBlocked && overrideBlocked && "SIMULATED".equals(staffTplSms.status())
-                            && staffTplSms.phone().matches("1[3-9][0-9]{9}"),
+            check(customBlocked && overrideBlocked && "SKIPPED".equals(staffTplSms.status())
+                            && Bootstrap.DEFAULT_DEMO_PHONE.equals(staffTplSms.phone()),
                     "短信安全边界：禁止站员发自定义短信与手填陌生号码，保留按包裹模板重发至预留手机号");
 
             // #278: 禁止站员发布全站群发公告，保留向具体学号定向通知
@@ -2137,6 +2149,7 @@ public final class StationTest {
             svc.setLoginClockForTest(movableClock);
             User adm = svc.login("admin", "Admin123");
             svc.updateSmsConfig(adm, SmsConfig.defaults(), false);
+            svc.updateMailConfig(adm, MailConfig.defaults(), false);
             User stf = svc.login("staff", "Staff123");
             User stu1 = svc.login("20250001", "Student123");
 
@@ -2194,28 +2207,29 @@ public final class StationTest {
                     "快递公司自动识别：准确识别顺丰/京东/圆通/中通/申通/韵达/极兔/EMS/德邦单号前缀及数字号段");
 
             // #287: Ctrl+K 手机尾号 4 位唯一匹配自动聚合本人待取件与已接单代取件
-            PickupBundle tailBundle = svc.lookupPickupBundle(stf, "0001");
-            check("20250001".equals(tailBundle.picker().id())
-                            && tailBundle.matchSource().contains("手机尾号 0001")
-                            && tailBundle.items().stream().anyMatch(i -> "SF202612290001".equals(i.parcel().tracking())),
-                    "Ctrl+K 手机尾号 4 位反查：输入 0001 精准聚合林一帆名下全部在库待领包裹");
+            svc.saveStudent(adm, new User("20259900", "尾号唯一生", "STUDENT", "13912348899", Bootstrap.DEFAULT_STUDENT_EMAIL, true), "Student123", true);
+            Parcel uniqTailP = svc.receive(stf, "SF202612298899", "20259900", "NORMAL");
+            PickupBundle tailBundle = svc.lookupPickupBundle(stf, "8899");
+            check("20259900".equals(tailBundle.picker().id())
+                            && tailBundle.matchSource().contains("手机尾号 8899")
+                            && tailBundle.items().stream().anyMatch(i -> uniqTailP.tracking().equals(i.parcel().tracking())),
+                    "Ctrl+K 手机尾号 4 位反查：唯一尾号精准聚合该学生名下全部在库待领包裹");
 
-            // #288: 手机尾号 4 位撞号时清晰提示歧义候选学生并要求补输学号或取件码
-            svc.saveStudent(adm, new User("20259901", "尾号测试甲", "STUDENT", "13912345678", "", true), "Student123", true);
-            svc.saveStudent(adm, new User("20259902", "尾号测试乙", "STUDENT", "13787655678", "", true), "Student123", true);
+            // #288: 手机尾号 4 位撞号时清晰提示歧义候选学生并要求补输学号或取件码（统一手机号 13810266176 尾号 6176 直接触发保护）
             boolean ambiguousBlocked = false;
-            try { svc.lookupPickupBundle(stf, "5678"); } catch (IllegalArgumentException e) {
-                ambiguousBlocked = e.getMessage() != null && e.getMessage().contains("尾号测试甲") && e.getMessage().contains("尾号测试乙");
+            try { svc.lookupPickupBundle(stf, "6176"); } catch (IllegalArgumentException e) {
+                ambiguousBlocked = e.getMessage() != null && e.getMessage().contains("林一帆") && e.getMessage().contains("陈小满");
             }
             check(ambiguousBlocked,
-                    "手机尾号 4 位歧义保护：多位同学同尾号时安全拦截并回显候选名单引导改输学号或 6 位码");
+                    "手机尾号 4 位歧义保护：多位同学同尾号 6176 时安全拦截并回显候选名单引导改输学号或 6 位码");
 
-            // #289: 超时预警多选批量短信催取（无手机号学生记 SKIPPED 不中断批次，尊重站员预留号安全边界）
+            // #289: 超时预警多选批量短信催取（无手机号及未配密钥均记 SKIPPED 不中断批次，尊重站员预留号安全边界）
             svc.saveStudent(adm, new User("20259903", "无手机同学", "STUDENT", "", "", true), "Student123", true);
             Parcel noPhoneP = svc.receive(stf, "JD202612290002", "20259903", "NORMAL");
             BatchNotifyReport smsBatch = svc.sendParcelSmsBatch(stf, List.of(opP.id(), noPhoneP.id()), "OVERDUE");
-            check(smsBatch.total() == 2 && smsBatch.simulated() == 1 && smsBatch.skipped() == 1 && smsBatch.failed() == 0,
-                    "预警页多选批量短信催取：按预留手机号批量下发并自动跳过无手机号记录记 SKIPPED");
+            check(smsBatch.total() == 2 && smsBatch.sent() == 0 && smsBatch.skipped() == 2 && smsBatch.failed() == 0
+                            && smsBatch.summary().contains("批量短信催取完成"),
+                    "预警页多选批量短信催取：按预留手机号批量处理，未登记手机号或未配网关密钥时准确记 SKIPPED");
 
             // #290: 超时预警多选批量 QQ 邮箱催取（走异步有界管程队列并返回精准汇总）
             BatchNotifyReport mailBatch = svc.sendOverdueEmailBatch(stf, List.of(opP.id(), noPhoneP.id()));

@@ -501,9 +501,9 @@ final class StationTable<T> extends JPanel {
             boolean isStatusSeal = col == status && retention == null && !raw.isEmpty();
             if (isStatusSeal) {
                 switch (raw) {
-                    case "已超时", "已停用", "已取消", "发送失败", "无手机号跳过" -> { sealFill = SEAL_RED_BG; sealFg = ALERT_RED; }
-                    case "即将超时", "已委托", "待验视称重", "已核价·待支付", "待支付/待确认", "待抢单", "仿真收件箱" -> { sealFill = MARKER; sealFg = INK; }
-                    case "待取件", "使用中", "已启用", "已支付·待揽收", "已支付入账", "快递员已揽收", "已被抢单接取", "已真发送达" -> { sealFill = ICE; sealFg = INK; }
+                    case "已超时", "已停用", "已取消", "发送失败" -> { sealFill = SEAL_RED_BG; sealFg = ALERT_RED; }
+                    case "即将超时", "已委托", "待验视称重", "已核价·待支付", "待支付/待确认", "待抢单", "已跳过" -> { sealFill = MARKER; sealFg = INK; }
+                    case "待取件", "使用中", "已启用", "已支付·待揽收", "已支付入账", "快递员已揽收", "已被抢单接取", "已发送送达" -> { sealFill = ICE; sealFg = INK; }
                     default -> { sealFill = null; sealFg = INK; }
                 }
             }

@@ -94,10 +94,13 @@ public final class WebServerTest {
                     && health.containsKey("dataVersion") && health.containsKey("pool"),
                     "GET /api/health 返回 ok=true、dataVersion 与纯 JDK 连接池运行时统计");
 
-            // W03: 管理员与站员登录 + /api/version 返回单调版本号
+            // W03: 管理员与站员登录 + /api/version 返回单调版本号（同时隔离单测外发通道，避免触达真实短信/邮箱）
             String admTok = login(http, base, "admin", "Admin123");
             String stfTok = login(http, base, "staff", "Staff123");
             String stuTok = login(http, base, "20250001", "Student123");
+            Models.User admUser = app.serviceForTest().login("admin", "Admin123");
+            app.serviceForTest().updateSmsConfig(admUser, SmsConfig.defaults(), false);
+            app.serviceForTest().updateMailConfig(admUser, MailConfig.defaults(), false);
             Map<String, Object> ver1 = bodyMap(get(http, base + "/api/version", stfTok));
             long vBefore = ((Number) ver1.get("version")).longValue();
             check(vBefore >= 1L, "三角色 HTTP 登录成功，GET /api/version 返回单调版本号=" + vBefore);
@@ -136,16 +139,17 @@ public final class WebServerTest {
                     && qrOk.headers().firstValue("Cache-Control").orElse("").contains("no-store"),
                     "个人收款码上传生效，/api/pay/personal/qr 彻底拒绝 ?token=（401），Header 鉴权返回精确字节");
 
-            // W07: Ctrl+K 4 位手机尾号 0001 合单聚合接口与承运商字段
-            HttpResponse<byte[]> bunResp = post(http, base + "/api/parcels/bundle", stfTok, "{\"query\":\"0001\"}");
+            // W07: Ctrl+K 合单聚合接口（按学号精准聚合 + 同尾号 6176 歧义保护 + 承运商字段）
+            HttpResponse<byte[]> bunResp = post(http, base + "/api/parcels/bundle", stfTok, "{\"query\":\"20250001\"}");
+            HttpResponse<byte[]> ambResp = post(http, base + "/api/parcels/bundle", stfTok, "{\"query\":\"6176\"}");
             Map<String, Object> bun = bodyMap(bunResp);
             @SuppressWarnings("unchecked")
             Map<String, Object> bObj = (Map<String, Object>) bun.get("bundle");
             @SuppressWarnings("unchecked")
             List<Map<String, Object>> bItems = (List<Map<String, Object>>) bObj.get("items");
-            check(bunResp.statusCode() == 200 && String.valueOf(bObj.get("matchSource")).contains("0001")
+            check(bunResp.statusCode() == 200 && ambResp.statusCode() == 400
                     && !bItems.isEmpty() && !String.valueOf(bItems.get(0).get("carrier")).isBlank(),
-                    "POST /api/parcels/bundle 支持 4 位手机尾号 0001 聚合且附带承运商字段");
+                    "POST /api/parcels/bundle 支持学号精准聚合且同尾号 6176 触发 400 歧义保护");
 
             // W08: 批量发短信与批量发邮件 HTTP 端点 + dataVersion 递增
             long pid = ((Number) bItems.get(0).get("parcelId")).longValue();

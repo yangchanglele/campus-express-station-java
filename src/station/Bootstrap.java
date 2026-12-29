@@ -290,8 +290,8 @@ final class Bootstrap {
             FOREIGN KEY(parcel_id) REFERENCES parcels(id),
             FOREIGN KEY(actor_id) REFERENCES users(id),
             CHECK(scene IN ('ARRIVAL','OVERDUE','MANUAL','DELEGATION','OUTBOUND','TEST')),
-            CHECK(channel IN ('SIMULATED','ALIYUN','HTTP_WEBHOOK')),
-            CHECK(status IN ('SENT','SIMULATED','FAILED','SKIPPED')))
+            CHECK(channel IN ('ALIYUN','HTTP_WEBHOOK')),
+            CHECK(status IN ('SENT','FAILED','SKIPPED')))
         """;
 
     private static final String STATION_QR_ASSETS_DDL = """
@@ -549,7 +549,7 @@ final class Bootstrap {
         }
     }
 
-    /** 兼容已有 revision=6 教学/云端库：无损补齐 sms_logs 多通道手机短信审计与仿真收件箱表。 */
+    /** 兼容已有 revision=6 教学/云端库：无损补齐 sms_logs 多通道手机短信审计台账表。 */
     private static void migrateV6ToV7(Connection c, Statement st) throws SQLException {
         st.execute(SMS_LOGS_DDL);
         c.setAutoCommit(false);
@@ -653,14 +653,16 @@ final class Bootstrap {
     private static final int[] HOURS = {48, 12, 24}, CENTS = {100, 200, 300};
     private static String slot(String zone, int n) { return zone + "-" + (n < 10 ? "0" : "") + n; }
 
+    public static final String DEFAULT_DEMO_PHONE = "13810266176";
+    public static final String DEFAULT_STUDENT_EMAIL = "yangchangle@stu.zzu.edu.cn";
+
     private static void seed(Connection c) throws SQLException {
-        account(c, "admin", "驿站管理员", "ADMIN", "", MailConfig.DEFAULT_SENDER, "Admin123");
-        account(c, "staff", "值班员", "STAFF", "", "", "Staff123");
+        account(c, "admin", "驿站管理员", "ADMIN", DEFAULT_DEMO_PHONE, MailConfig.DEFAULT_SENDER, "Admin123");
+        account(c, "staff", "值班员", "STAFF", DEFAULT_DEMO_PHONE, "", "Staff123");
         String[] names = {"林一帆", "陈小满", "周望", "李书宁", "方桐", "郑时雨", "何沐", "王明远", "赵思齐", "许佳", "张秋月", "叶青", "谭晓星", "孙晨", "齐悦"};
         for (int i = 0; i < names.length; i++) {
             String sid = student(i);
-            String phone = "1380371" + String.format(Locale.ROOT, "%04d", i + 1);
-            account(c, sid, names[i], "STUDENT", phone, sid + "@stu.zzu.edu.cn", "Student123");
+            account(c, sid, names[i], "STUDENT", DEFAULT_DEMO_PHONE, DEFAULT_STUDENT_EMAIL, "Student123");
         }
         String[] titles = {"普通件", "生鲜件", "超大件"};
         for (int t = 0; t < 3; t++)
@@ -767,27 +769,6 @@ final class Bootstrap {
                     "包裹 " + tracking + " 已到站，货位 " + pos + "，取件码 " + code + "。免费保管 " + HOURS[t] + " 小时。", in);
             update(c, "INSERT INTO events(actor_id,action,detail,created) VALUES('staff','入库上架',?,?)",
                     tracking + " · 收件人 " + owner + " · 货位 " + pos, in);
-            if (i < 4 || i == 15) {
-                Long smsPid = first(c, "SELECT id FROM parcels WHERE tracking=?", r -> r.getLong(1), tracking);
-                String ownerPhone = first(c, "SELECT phone FROM users WHERE id=?", r -> r.getString(1), owner);
-                if (smsPid != null && ownerPhone != null && !ownerPhone.isBlank()) {
-                    String smsBody = "【" + SmsConfig.DEFAULT_SIGN_NAME + "】您的包裹 " + tracking
-                            + " 已到站上架，货位 " + pos + "，取件码 " + code
-                            + "。免费保管 " + HOURS[t] + " 小时，请凭取件码或扫码领取。";
-                    update(c, """
-                        INSERT INTO sms_logs(parcel_id,tracking,student_id,phone,scene,channel,status,pickup_code,content,provider_msg_id,detail,actor_id,sent_at)
-                        VALUES(?,?,?,?,'ARRIVAL','SIMULATED','SIMULATED',?,?,?,'演示初始化：入库自动触发取件码短信（仿真手机收件箱）','staff',?)
-                        """, smsPid, tracking, owner, ownerPhone, code, smsBody, "SIM-INIT-" + (1001 + i), in);
-                    if (i == 15) {
-                        String overdueSms = "【" + SmsConfig.DEFAULT_SIGN_NAME + "】超期提醒：您的包裹 " + tracking
-                                + "（货位 " + pos + "，取件码 " + code + "）已超出免费保管期，请尽快到站领取以免继续产生保管费。";
-                        update(c, """
-                            INSERT INTO sms_logs(parcel_id,tracking,student_id,phone,scene,channel,status,pickup_code,content,provider_msg_id,detail,actor_id,sent_at)
-                            VALUES(?,?,?,?,'OVERDUE','SIMULATED','SIMULATED',?,?,?,'演示初始化：超期包裹短信催取记录','staff',?)
-                            """, smsPid, tracking, owner, ownerPhone, code, overdueSms, "SIM-OVERDUE-" + (1001 + i), now.minusMinutes(45));
-                    }
-                }
-            }
             if (helper != null) {
                 Long pid = first(c, "SELECT id FROM parcels WHERE tracking=?", r -> r.getLong(1), tracking);
                 if (i == 1 && pid != null) {
@@ -920,19 +901,19 @@ final class Bootstrap {
         update(c, """
             INSERT INTO outbound_orders(order_no,student_id,recipient_name,recipient_phone,dest_province,dest_address,
                 item_category,carrier,insured,est_weight_g,actual_weight_g,inspected,fee_cents,status,student_note,staff_id,created_at,weighed_at)
-            VALUES('OUT2026122801',?,'张明远','13910008801','北京市','海淀区中关村南大街 28 号院 3 号楼',
+            VALUES('OUT2026122801',?,'张明远','13810266176','北京市','海淀区中关村南大街 28 号院 3 号楼',
                 '教材书籍','顺丰速运',FALSE,1500,1600,TRUE,2200,'WEIGHED','考研复习资料，请套防水袋','staff',?,?)
             """, student(0), Timestamp.valueOf(now.minusHours(3)), Timestamp.valueOf(now.minusHours(1)));
         update(c, """
             INSERT INTO outbound_orders(order_no,student_id,recipient_name,recipient_phone,dest_province,dest_address,
                 item_category,carrier,insured,est_weight_g,actual_weight_g,inspected,fee_cents,status,student_note,created_at)
-            VALUES('OUT2026122802',?,'陈建国','13703796602','河南省','洛阳市涧西区南昌路 16 号小区',
+            VALUES('OUT2026122802',?,'陈建国','13810266176','河南省','洛阳市涧西区南昌路 16 号小区',
                 '衣物日用','中通快递',FALSE,2200,0,FALSE,0,'CREATED','换季衣物寄回家，到站再称重',?)
             """, student(1), Timestamp.valueOf(now.minusHours(2)));
         update(c, """
             INSERT INTO outbound_orders(order_no,tracking_no,student_id,recipient_name,recipient_phone,dest_province,dest_address,
                 item_category,carrier,insured,est_weight_g,actual_weight_g,inspected,fee_cents,pay_channel,status,student_note,staff_id,created_at,weighed_at,paid_at)
-            VALUES('OUT2026122803','ZZUS26122803',?,'李晓峰','13601887703','上海市','浦东新区张江高科技园区科苑路 88 号',
+            VALUES('OUT2026122803','ZZUS26122803',?,'李晓峰','13810266176','上海市','浦东新区张江高科技园区科苑路 88 号',
                 '数码配件','圆通快递',TRUE,850,900,TRUE,1400,'WALLET','PAID','退换机械键盘，已买保价','staff',?,?,?)
             """, student(2), Timestamp.valueOf(now.minusHours(5)), Timestamp.valueOf(now.minusHours(4)), Timestamp.valueOf(now.minusHours(3)));
         update(c, """
