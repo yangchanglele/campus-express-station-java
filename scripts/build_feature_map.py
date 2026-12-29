@@ -158,7 +158,7 @@ def build():
     line((m, 558), (w-m, 558), .5)
     links = [('项目仓库', URL), ('六幅链路图', URL + '/tree/main/docs/flows'),
              ('系统设计报告', URL + '/blob/main/docs/system-design-report.pdf'),
-             ('在线演示', 'https://campus-express.yangchanglele.workers.dev/express/')]
+             ('在线演示', 'https://campus-express-station-java.pages.dev/express/')]
     for k, (t, url) in enumerate(links):
         text(t, m+85*k, 573, 80, 9.15, 'bold', 'left', url)
     text('个人码自动入账需另行配置手机转发与回调服务。', w-380, 573, 380-m, 8.95, 'reg', 'right')

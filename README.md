@@ -1,7 +1,9 @@
 # 校园快递驿站 · 包裹管理与代取系统
 
 [![CI](https://github.com/yangchanglele/campus-express-station-java/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yangchanglele/campus-express-station-java/actions/workflows/ci.yml)
-[系统设计报告 PDF · 103 页](docs/system-design-report.pdf) · [一页功能图](docs/feature-map.pdf) · [六幅链路图](docs/flows/README.md) · [双端界面](docs/screenshots.md) · [运行与配置](docs/operations.md) · [镜像站](https://campus-express.yangchanglele.workers.dev/) · [在线演示](https://campus-express.yangchanglele.workers.dev/express/)
+[系统设计报告 PDF · 103 页](docs/system-design-report.pdf) · [一页功能图](docs/feature-map.pdf) · [六幅链路图](docs/flows/README.md) · [双端界面](docs/screenshots.md) · [运行与配置](docs/operations.md)
+
+[仓库镜像](https://campus-express-station-java.pages.dev/yangchanglele/campus-express-station-java) · [在线演示](https://campus-express-station-java.pages.dev/express/) · [Windows x64 离线包](https://campus-express-station-java.pages.dev/downloads/campus-express-windows-x64.zip) · [SHA-256 校验清单](https://campus-express-station-java.pages.dev/downloads/SHA256SUMS.txt) · [备用镜像](https://campus-express.yangchanglele.workers.dev/yangchanglele/campus-express-station-java)
 
 一件包裹可以由本人领取，也可以交给同学代取。这个项目把**柜台出库**和**收件人签收**分开记录。前者释放货位并结算保管费，后者才结束代取交接。沿着同一张运单，可以看到入库选位、取件码变更、提醒、费用、照片凭证和申诉各自落在哪一步。
 
@@ -11,7 +13,11 @@ Java 17 实现业务层，Swing 和浏览器共用同一套规则。初次启动
 
 ## 运行一个完整的代取流程
 
-**Windows x64 离线包。** 从[最近一次成功的主分支构建](https://github.com/yangchanglele/campus-express-station-java/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)下载 `campus-express-windows-x64`（需登录 GitHub，构建产物保留 14 天），或直接使用随课程报告交付的 ZIP。解压到可写目录，双击 `Check.cmd`。自检通过后双击 `Run.cmd` 启动 Swing，或用 `RunWeb.cmd` 启动浏览器版，再打开 [本机工作台](http://127.0.0.1:18960/)。离线包自带 Windows x64 运行时和已编译程序。
+**Windows x64 离线包。** [直接下载 ZIP](https://campus-express-station-java.pages.dev/downloads/campus-express-windows-x64.zip)，解压到可写目录。包内已带 Java 运行时和编译好的程序。先双击 `Check.cmd` 自检，再用 `Run.cmd` 打开 Swing，或用 `RunWeb.cmd` 启动浏览器版，访问[本机工作台](http://127.0.0.1:18960/)。两个客户端默认分别建立 H2 教学库，请在同一端走完一次代取流程。
+
+**在线体验。** [按四个角色试一次代取](https://campus-express-station-java.pages.dev/yangchanglele/campus-express-station-java/guide)。公开演示使用独立的共享教学库，请勿填写真实收件信息。短信、邮件和真实付款回调在公开演示中关闭，接入自己的服务前请阅读[配置说明](docs/operations.md)。
+
+**核对版本。** [下载页](https://campus-express-station-java.pages.dev/yangchanglele/campus-express-station-java/downloads)标明离线包对应的提交，附校验方法。镜像网页可按提交浏览历史，镜像的 Git 克隆只包含已核验的发布快照。需要完整历史请从 GitHub 克隆。也可登录 GitHub，从[主分支的成功构建](https://github.com/yangchanglele/campus-express-station-java/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)下载保留 14 天的 `campus-express-windows-x64` 构建产物。
 
 **[下载源码 ZIP](https://github.com/yangchanglele/campus-express-station-java/archive/refs/heads/main.zip) 或克隆仓库。** 源码版需要 JDK 17。仓库已含 [JDBC 驱动与界面依赖](lib/README.md)，首次启动可以自动编译。修改 Java 文件后手动重新构建。
 
