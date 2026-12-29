@@ -1,23 +1,23 @@
 {
   "pdf": "feature-map.pdf",
   "dimensions_mm": [
-    297.011,
-    209.889
+    297.0,
+    210.0
   ],
-  "placed_width_mm": 297.011,
+  "placed_width_mm": 297.0,
   "effective_glyph_pt": {
-    "min": 6.66,
-    "median": 7.36,
-    "max": 15.02,
+    "min": 8.45,
+    "median": 8.45,
+    "max": 15.6,
     "target": null
   },
   "fonts": [
     {
-      "name": "AAAAAA+LXGWWenKai-Bold",
+      "name": "MNRCVB+LXGW WenKai Regular",
       "embedded": true
     },
     {
-      "name": "BAAAAA+LXGWWenKai-Regular",
+      "name": "OHOYNO+LXGW WenKai Bold",
       "embedded": true
     }
   ],
@@ -31,7 +31,5 @@
   "automatic_checks_passed": true,
   "visual_review_required": true,
   "scientific_validity_not_assessed": true,
-  "preview": "feature-map_pdf_preview.png",
-  "grayscale_preview": null,
-  "sha256": "f4a0c21c3adc739d7b82fc9c9c49483b038b8b91c7c22fe2e4919f4ece5ddd16"
+  "sha256": "ca2bd6fb12817c8352b284327e3580f0cbb1ad4d5d5e4f802f75226996fb9a30"
 }

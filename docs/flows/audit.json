@@ -1,0 +1,216 @@
+{
+  "architecture": {
+    "pdf": "architecture.pdf",
+    "dimensions_mm": [
+      168.0,
+      110.0
+    ],
+    "placed_width_mm": 168,
+    "effective_glyph_pt": {
+      "min": 7.95,
+      "median": 8.3,
+      "max": 9.1,
+      "target": null
+    },
+    "fonts": [
+      {
+        "name": "GTWWTH+LXGWWenKai-Bold",
+        "embedded": true
+      },
+      {
+        "name": "CHRWUR+LXGWWenKai-Regular",
+        "embedded": true
+      }
+    ],
+    "vector_stroke_count": 46,
+    "black_profile_checked": true,
+    "route_count": 9,
+    "failures": [],
+    "warnings": [],
+    "automatic_checks_passed": true,
+    "visual_review_required": true,
+    "scientific_validity_not_assessed": true,
+    "sha256": "a4e2a8424158f96f2bee7b8e8349f02989637aec849e423e9ab71e541a876290"
+  },
+  "reminders": {
+    "pdf": "reminders.pdf",
+    "dimensions_mm": [
+      168.0,
+      119.0
+    ],
+    "placed_width_mm": 168,
+    "effective_glyph_pt": {
+      "min": 8.1,
+      "median": 8.3,
+      "max": 9.1,
+      "target": null
+    },
+    "fonts": [
+      {
+        "name": "FBBTYO+LXGWWenKai-Bold",
+        "embedded": true
+      },
+      {
+        "name": "GLCGUI+LXGWWenKai-Regular",
+        "embedded": true
+      },
+      {
+        "name": "DAQMIF+TimesNewRomanPSMT",
+        "embedded": true
+      },
+      {
+        "name": "EFOUKV+TimesNewRomanPS-BoldMT",
+        "embedded": true
+      }
+    ],
+    "vector_stroke_count": 82,
+    "black_profile_checked": true,
+    "route_count": 10,
+    "failures": [],
+    "warnings": [],
+    "automatic_checks_passed": true,
+    "visual_review_required": true,
+    "scientific_validity_not_assessed": true,
+    "sha256": "a09722d90736de8d5c4c5b7229a076e602b98b774ecb854382799111c367484b"
+  },
+  "recharge": {
+    "pdf": "recharge.pdf",
+    "dimensions_mm": [
+      168.0,
+      131.0
+    ],
+    "placed_width_mm": 168,
+    "effective_glyph_pt": {
+      "min": 8.1,
+      "median": 8.3,
+      "max": 9.1,
+      "target": null
+    },
+    "fonts": [
+      {
+        "name": "DADUZB+LXGWWenKai-Bold",
+        "embedded": true
+      },
+      {
+        "name": "GSHNCJ+LXGWWenKai-Regular",
+        "embedded": true
+      }
+    ],
+    "vector_stroke_count": 45,
+    "black_profile_checked": true,
+    "route_count": 10,
+    "failures": [],
+    "warnings": [],
+    "automatic_checks_passed": true,
+    "visual_review_required": true,
+    "scientific_validity_not_assessed": true,
+    "sha256": "ac94a5f135b51c94d95e47d05a3ef7d4d0fcd85c7aaf7ee28809dc9c1be419b3"
+  },
+  "clients": {
+    "pdf": "clients.pdf",
+    "dimensions_mm": [
+      168.0,
+      115.0
+    ],
+    "placed_width_mm": 168,
+    "effective_glyph_pt": {
+      "min": 8.1,
+      "median": 8.3,
+      "max": 9.1,
+      "target": null
+    },
+    "fonts": [
+      {
+        "name": "GJGESI+LXGWWenKai-Bold",
+        "embedded": true
+      },
+      {
+        "name": "HGUQDF+LXGWWenKai-Regular",
+        "embedded": true
+      }
+    ],
+    "vector_stroke_count": 42,
+    "black_profile_checked": true,
+    "route_count": 8,
+    "failures": [],
+    "warnings": [],
+    "automatic_checks_passed": true,
+    "visual_review_required": true,
+    "scientific_validity_not_assessed": true,
+    "sha256": "3572f44dc2da3926ce510c3442a62f399df892db37e420ebe5ab3d3c5be13f56"
+  },
+  "delegation": {
+    "pdf": "delegation.pdf",
+    "dimensions_mm": [
+      168.0,
+      112.0
+    ],
+    "placed_width_mm": 168,
+    "effective_glyph_pt": {
+      "min": 8.1,
+      "median": 8.3,
+      "max": 9.1,
+      "target": null
+    },
+    "fonts": [
+      {
+        "name": "FAIYRI+LXGWWenKai-Bold",
+        "embedded": true
+      },
+      {
+        "name": "ERDBPB+LXGWWenKai-Regular",
+        "embedded": true
+      },
+      {
+        "name": "EFYWSF+TimesNewRomanPSMT",
+        "embedded": true
+      }
+    ],
+    "vector_stroke_count": 39,
+    "black_profile_checked": true,
+    "route_count": 11,
+    "failures": [],
+    "warnings": [],
+    "automatic_checks_passed": true,
+    "visual_review_required": true,
+    "scientific_validity_not_assessed": true,
+    "sha256": "74e90cead1f323cd1bd40632c2c222828d31d3ec615578d683a1d30724ad4ac7"
+  },
+  "storage": {
+    "pdf": "storage.pdf",
+    "dimensions_mm": [
+      168.0,
+      111.0
+    ],
+    "placed_width_mm": 168,
+    "effective_glyph_pt": {
+      "min": 8.0,
+      "median": 8.3,
+      "max": 9.1,
+      "target": null
+    },
+    "fonts": [
+      {
+        "name": "FKQZWD+LXGWWenKai-Bold",
+        "embedded": true
+      },
+      {
+        "name": "BTQIJH+LXGWWenKai-Regular",
+        "embedded": true
+      },
+      {
+        "name": "CLJAKQ+TimesNewRomanPSMT",
+        "embedded": true
+      }
+    ],
+    "vector_stroke_count": 37,
+    "black_profile_checked": true,
+    "route_count": 4,
+    "failures": [],
+    "warnings": [],
+    "automatic_checks_passed": true,
+    "visual_review_required": true,
+    "scientific_validity_not_assessed": true,
+    "sha256": "cce7fa5fc6d6ff83cd14ada285cffbd3023c29f6b7e5b9b84f1f6d6ba92ff678"
+  }
+}

@@ -2,77 +2,79 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
+    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
-  build-and-test:
+  linux:
+    name: Linux · docs, H2, HTTP and Swing
     runs-on: ubuntu-latest
-
+    timeout-minutes: 15
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v5
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Compile desktop app and tests
+      - name: Verify links, diagrams and original data
+        run: python3 scripts/verify_docs.py
+      - name: Compile and initialize a fresh H2 database
         run: |
-          mkdir -p classes/station/assets test-classes
-          javac --release 17 -encoding UTF-8 -cp "lib/*" -d classes src/station/*.java
-          cp -f src/station/assets/* classes/station/assets/
-          javac --release 17 -encoding UTF-8 -cp "classes:lib/*" -d test-classes test/station/*.java
+          bash scripts/build.sh
+          bash scripts/run.sh --check
+      - name: Run service, HTTP and four-account GUI tests
+        run: xvfb-run -a bash scripts/test.sh
 
-      - name: Run StationTest (303 assertions)
+  windows:
+    name: Windows x64 · launchers and portable ZIP
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify Windows checkout
+        run: python scripts/verify_docs.py
+      - name: Build with the Windows launcher
+        shell: cmd
+        run: call Build.cmd
+      - name: Verify the H2 bootstrap
+        shell: cmd
+        run: call Check.cmd --quiet
+      - name: Test business rules and HTTP endpoints
+        shell: cmd
+        run: call Test.cmd --headless
+      - name: Package public report, runtime, classes and sources
+        run: python scripts/package_windows.py
+      - name: Extract a pristine payload and a separate test copy
         run: |
-          java -Dfile.encoding=UTF-8 -Djava.awt.headless=true -cp "test-classes:classes:lib/*" station.StationTest
-
-      - name: Verify local H2 bootstrap (--check)
+          python -m zipfile -e dist/campus-express-windows-x64.zip dist/artifact
+          python -m zipfile -e dist/campus-express-windows-x64.zip build/smoke
+      - name: Check the portable copy without system Java
+        shell: cmd
+        working-directory: build/smoke/campus-express-windows-x64
         run: |
-          tmp_dir="$(mktemp -d)"
-          (cd "$tmp_dir" && java -Dfile.encoding=UTF-8 -Djava.awt.headless=true -cp "$GITHUB_WORKSPACE/classes:$GITHUB_WORKSPACE/lib/*" station.Main --check)
-          rm -rf "$tmp_dir"
-
-      - name: Compile Web Workbench server and run WebServerTest (14 HTTP integration assertions)
-        run: |
-          mkdir -p classes-web test-classes-web
-          javac --release 17 -encoding UTF-8 -cp "lib/*" -d classes-web \
-            src/station/CarrierDetector.java \
-            src/station/LoginGuard.java \
-            src/station/StationEventFilter.java \
-            src/station/StationMappers.java \
-            src/station/Models.java \
-            src/station/QrCode.java \
-            src/station/Db.java \
-            src/station/Sql.java \
-            src/station/Passwords.java \
-            src/station/SlotStrategy.java \
-            src/station/LeastLoadedZone.java \
-            src/station/FeePolicy.java \
-            src/station/StartedDayFee.java \
-            src/station/CappedDayFee.java \
-            src/station/ShippingFeePolicy.java \
-            src/station/TieredWeightShippingFee.java \
-            src/station/AlipayConfig.java \
-            src/station/PersonalPayConfig.java \
-            src/station/PaymentGateway.java \
-            src/station/AlipaySandboxGateway.java \
-            src/station/SmsConfig.java \
-            src/station/SmsTransport.java \
-            src/station/MultiChannelSmsGateway.java \
-            src/station/MailConfig.java \
-            src/station/MailTransport.java \
-            src/station/QqSmtpTransport.java \
-            src/station/ExpiryReminderEngine.java \
-            src/station/EmailVerificationService.java \
-            src/station/Bootstrap.java \
-            src/station/StationService.java \
-            web-workbench/src/station/WebJson.java \
-            web-workbench/src/station/WebHttp.java \
-            web-workbench/src/station/WebServer.java
-          javac --release 17 -encoding UTF-8 -cp "classes-web:lib/*" -d test-classes-web web-workbench/test/station/WebServerTest.java
-          java -Dfile.encoding=UTF-8 -Djava.awt.headless=true -cp "test-classes-web:classes-web:lib/*" station.WebServerTest
+          set "JAVA_HOME="
+          set "PATH=%SystemRoot%\System32;%SystemRoot%"
+          call Check.cmd --quiet || exit /b 1
+          call Test.cmd --headless || exit /b 1
+      - name: Upload the untouched Windows bundle
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: campus-express-windows-x64
+          path: dist/artifact/
+          if-no-files-found: error
+          include-hidden-files: true
+          compression-level: 9
+          retention-days: 14

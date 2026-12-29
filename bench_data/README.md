@@ -1,20 +1,18 @@
-# Benchmark Datasets
+# 实验数据字典
 
-本目录保存系统性能评估的 6 组原始实测数据与完整性校验清单，对应图表与分析见 [`docs/benchmarks.md`](../docs/benchmarks.md)。
+[读图与限制](../docs/benchmarks.md) · [第 12 章](../docs/system-design-report.pdf) · [SHA-256 清单](manifest_sha256.json)
 
-| 文件 | 实验 | 说明 |
-| :--- | :--- | :--- |
-| `exp1_packet_summary.csv` | Exp 1 | 云端 MySQL 8.0 协议抓包按操作汇总（TCP 建连、RTT 次数、收发包数与字节数、SQL 条数） |
-| `exp1_wire_packets.json` | Exp 1 | 抓包事件完整 JSON 记录（含协议帧类型与时间戳，已匿名化） |
-| `exp1_packet_readable.txt` | Exp 1 | `exp1_wire_packets.json` 的可读文本视图 |
-| `exp2_stress_summary.csv` | Exp 2 | 1–32 线程 `READ_ONLY` / `MIXED_70_30` / `WRITE_ONLY` 吞吐与分位延迟汇总 |
-| `exp2_stress_raw.csv` | Exp 2 | 全部 3,734 笔并发压测事务的逐笔耗时与结果明细 |
-| `exp2_hotspot.csv` | Exp 2 | 2–32 线程共 100 轮热点竞争（抢最后空位与同单并发核销）唯一胜出与死锁统计 |
-| `exp3_lock_gantt.csv` | Exp 3 | 云端 MySQL 8.0 上 6 写 2 读并发事务的建连、等锁、获锁与提交/回滚时间轴 |
-| `exp4_swing_edt_summary.csv` | Exp 4 | 60 Hz EDT 探针对比同步阻塞与 `SwingWorker` 异步模式的延迟与流畅帧占比 |
-| `exp4_swing_edt_trace.csv` | Exp 4 | 60 Hz EDT 探针逐帧采样轨迹 |
-| `exp5_cloud_vs_local_summary.csv` | Exp 5 | 本地 H2、云端短连接、云端连接复用三组模式的分阶段延迟汇总 |
-| `exp5_cloud_vs_local_raw.csv` | Exp 5 | 三组模式各操作 12 次重复采样的逐笔记录 |
-| `exp6_v10_pool_index.csv` | Exp 6 | `v10` 纯 JDK 连接池 vs 短连接（1–16 线程）及 5,000 行级样本 9 组复合索引查询耗时实测明细 |
-| `exp6_v10_summary.json` | Exp 6 | Exp 6 连接池复用率、P50/P95 尾延迟与 6 类核心 SQL 索引加速比汇总 JSON |
-| `manifest_sha256.json` | 校验 | 上述 13 份数据文件的字节数与 SHA-256 摘要 |
+本目录保留六组历史实验的 13 个原始文件。时间字段后缀 `_ms` 表示毫秒，`_s` 表示秒。对照组名称保留采样时写法。下面的“原始”指逐笔或逐事件记录，第六组提供按测量条件聚合的数据。
+
+| 编号 | 文件 | 统计单位和范围 |
+| --- | --- | --- |
+| 1 | [汇总](exp1_packet_summary.csv) · [事件](exp1_wire_packets.json) · [文本版](exp1_packet_readable.txt) | 客户端连接与读写事件，按操作汇总收发字节和时间 |
+| 2 | [汇总](exp2_stress_summary.csv) · [逐笔记录](exp2_stress_raw.csv) · [热点竞争](exp2_hotspot.csv) | 18 个组合、3,734 条操作，另有 100 轮争抢 |
+| 3 | [事务时间戳](exp3_lock_gantt.csv) | 六写两读，记录客户端建连、申请锁、返回、SQL 和事务结束时点 |
+| 4 | [探针汇总](exp4_swing_edt_summary.csv) · [时间轨迹](exp4_swing_edt_trace.csv) | 60 Hz 目标投递频率，统计事件线程调度延迟 |
+| 5 | [分阶段汇总](exp5_cloud_vs_local_summary.csv) · [逐笔记录](exp5_cloud_vs_local_raw.csv) | 三组环境，每种操作 12 次，按采样顺序记录 |
+| 6 | [连接与查询对照](exp6_v10_pool_index.csv) · [规模与摘要](exp6_v10_summary.json) | 连接复用对照与六类查询。新增 9 个辅助索引，其中 8 个为复合索引 |
+
+从仓库根目录执行 `python scripts/verify_docs.py`，逐项核对字节数和摘要。Git 按原字节保存实验文件，以免不同平台的换行转换影响校验。不要直接在电子表格软件中覆盖这些文件。需要二次分析时复制到其他目录。
+
+这些记录可用于复核数值或重绘图表。运行 `Test.cmd` 只执行功能回归，不会连接原实验环境、重新采集基准数据或覆盖这里的文件。

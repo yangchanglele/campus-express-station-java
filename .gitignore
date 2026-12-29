@@ -14,3 +14,10 @@ web-workbench/data/
 .idea/
 *.iml
 .vscode/
+runtime/
+dist/
+build/
+*.zip
+.campus-express-*.properties
+__pycache__/
+*.pyc

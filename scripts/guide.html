@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>校园快递驿站 · 离线使用说明</title>
+<style>
+@font-face{font-family:WenKai;src:url("src/station/assets/LXGWWenKai-Regular.ttf")}
+@font-face{font-family:WenKai;font-weight:700;src:url("src/station/assets/LXGWWenKai-Bold.ttf")}
+*{box-sizing:border-box}body{margin:0;font:17px/1.68 WenKai,"Microsoft YaHei",sans-serif;color:#162939;background:white}
+main{width:min(1100px,92%);margin:auto;padding:44px 0 40px}a{color:#044f75;text-underline-offset:.24em;text-decoration-thickness:1px}
+a:focus-visible,summary:focus-visible{outline:3px solid #aa3935;outline-offset:4px}a:hover{color:#902f2b}
+header{display:flex;gap:20px;align-items:center;border-top:4px solid #143554;border-bottom:1px solid #143554;padding:22px 0}
+header img{width:76px;height:auto}h1{margin:0;line-height:1.26;font-size:clamp(26px,4vw,38px);font-weight:700;letter-spacing:.02em}
+header p{margin:6px 0 0;color:#435566}nav{display:flex;flex-wrap:wrap;gap:10px 26px;padding:14px 0}
+h2{font-size:24px;line-height:1.4;margin:28px 0 16px;padding-top:16px;border-top:1px solid #aebfc8}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:24px 40px}p{margin:8px 0}ol{margin:0;padding-left:1.4em}
+li{padding:2px 0 6px}code{font:600 .87em "Consolas",monospace;color:#822e2b;overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%;font-size:16px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #cbd3da}
+th{background:#eef3f5}td:last-child,th:last-child{text-align:right}strong{font-weight:700}small,footer{font-size:15px;color:#435566}
+figure{margin:0;break-inside:avoid;display:flex;flex-direction:column}figure>a{display:flex;align-items:center;flex:1}figure img{width:100%;height:auto;display:block}figcaption{display:flex;gap:14px;align-items:baseline;margin:8px 0;border-top:1px solid #aebfc8;padding-top:8px}figcaption strong{flex:1}figcaption a{font-size:15px}
+.note{border-left:3px solid #953b34;padding:7px 14px;margin:18px 0;background:#fcf8f4}
+footer{border-top:2px solid #143554;margin-top:30px;padding:12px 0}footer a{margin-right:18px}
+@media(max-width:760px){.grid{grid-template-columns:1fr;gap:18px}main{padding-top:18px}header{gap:12px}header img{width:56px}header p,table{font-size:14px}header p span{display:block}header p i{display:none}th,td{padding:6px 3px}nav{gap:10px 16px}}
+@media print{main{padding:0;width:100%}figure{break-inside:avoid}body{font-size:12pt}.grid{grid-template-columns:1fr 1fr}a{color:#000}}
+</style>
+</head>
+<body>
+<main>
+<header><img src="src/station/assets/zzu-emblem.png" alt="郑州大学"><div>
+<h1>校园快递驿站</h1><p>包裹管理与代取系统<i>　/　</i><span>Windows x64 离线版　/　Java 17</span></p>
+</div></header>
+<nav aria-label="离线资料"><a href="__REPORT__">系统设计报告 PDF</a><a href="docs/feature-map.pdf">一页功能图</a><a href="#flows">六幅链路图</a><a href="bench_data/manifest_sha256.json">实验数据清单</a><a href="SHA256SUMS.txt">文件校验值</a></nav>
+<div class="grid">
+<section><h2>在解压后的文件夹中启动</h2>
+<ol>
+<li>双击 <code>Check.cmd</code> 检查本地数据库。首次初始化会创建 196 件示例包裹。</li>
+<li>双击 <code>Run.cmd</code> 打开 Swing 窗口。登录页有四个演示账号按钮。</li>
+<li>体验浏览器版时双击 <code>RunWeb.cmd</code>，看到 started 后打开 <a href="http://127.0.0.1:18960/">本机 Web 工作台</a>。在命令窗口按 Ctrl+C 停止。</li>
+</ol>
+<p><small>请保留整个文件夹。程序优先使用内置运行时，无需修改系统环境变量。重新编译需要完整的 JDK 17。</small></p>
+</section>
+<section><h2>用同一张运单走完交接</h2>
+<table><thead><tr><th scope="col">角色</th><th scope="col">账号</th><th scope="col">口令</th></tr></thead>
+<tbody><tr><td>管理员</td><td>admin</td><td>Admin123</td></tr><tr><td>站员</td><td>staff</td><td>Staff123</td></tr><tr><td>学生 01</td><td>20250001</td><td>Student123</td></tr><tr><td>学生 02</td><td>20250002</td><td>Student123</td></tr></tbody></table>
+<p>管理员为学生 01 入库普通件。学生 01 委托学生 02 当面交接。学生 02 接单取得六位取件码。站员核销后，学生 02 再输入学生 01 提供的四位交接码。</p>
+</section>
+</div>
+<p class="note"><strong>演示请始终使用同一端。</strong> 桌面和 Web 各用一份本地 H2 数据库。真实发信、短信和收款通知需要另行配置。运行 <code>Test.cmd</code> 即可在本机验证业务、HTTP 和窗口操作，无需转账。</p>
+<h2 id="flows">六幅链路图</h2>
+<p>点击图面放大 PDF。需要改动文字和连线时，选择可编辑的 SVG。文档中的其他图表可在系统设计报告中按目录查阅。</p>
+<div class="grid">
+__FIGURES__
+</div>
+<footer><p><strong>联网查阅</strong>　<a href="https://github.com/yangchanglele/campus-express-station-java">GitHub 仓库</a><a href="https://github.com/yangchanglele/campus-express-station-java/blob/main/docs/operations.md">配置说明</a><a href="https://github.com/yangchanglele/campus-express-station-java/blob/main/docs/screenshots.md">操作截图</a></p>
+<p>本地源码位于 src 和 web-workbench，回归用例位于 test 和 web-workbench/test。请勿将运行后产生的 data 目录随包转发。</p></footer>
+</main>
+</body></html>

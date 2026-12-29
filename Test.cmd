@@ -1,19 +1,25 @@
 @echo off
-setlocal
-cd /d "%~dp0"
+setlocal EnableExtensions DisableDelayedExpansion
+cd /d "%~dp0" || exit /b 1
 chcp 65001 >nul
-if not exist "test-classes\station\StationTest.class" (
-    call "%~dp0Build.cmd"
-    if errorlevel 1 exit /b 1
+call scripts\java-env.cmd test || goto failed
+if not exist "test-classes\station\WebServerTest.class" (
+    call Build.cmd || goto failed
 )
-java -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Djava.awt.headless=true -cp "test-classes;classes;lib\*" station.StationTest
-if errorlevel 1 goto :error
-java -Dfile.encoding=UTF-8 -cp "test-classes;classes;lib\*" station.GuiTest
-if errorlevel 1 goto :error
-echo All tests passed.
-if /i not "%~1"=="--quiet" pause
+set "CP=test-classes;classes;src;lib\*"
+"%JAVA_EXE%" -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 "-Duser.home=%PROFILE_DIR%" -Djava.awt.headless=true -cp "%CP%" station.StationTest
+if errorlevel 1 goto failed
+"%JAVA_EXE%" -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 "-Duser.home=%PROFILE_DIR%" -Djava.awt.headless=true -cp "%CP%" station.WebServerTest
+if errorlevel 1 goto failed
+if /i "%~1"=="--headless" goto success
+"%JAVA_EXE%" -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 "-Duser.home=%PROFILE_DIR%" -cp "%CP%" station.GuiTest
+if errorlevel 1 goto failed
+:success
+echo All requested regression tests passed.
+if exist "%PROFILE_DIR%\." rmdir "%PROFILE_DIR%" 2>nul
+if "%~1"=="" pause
 exit /b 0
-:error
-echo Tests failed.
-if /i not "%~1"=="--quiet" pause
+:failed
+echo Test failed. See the first error above.
+if "%~1"=="" pause
 exit /b 1

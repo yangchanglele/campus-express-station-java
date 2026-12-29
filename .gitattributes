@@ -1,0 +1,22 @@
+* text=auto
+.gitignore text eol=lf
+.gitattributes text eol=lf
+*.cmd text eol=crlf
+*.sh text eol=lf
+*.java text eol=lf
+*.js text eol=lf
+*.css text eol=lf
+*.md text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.html text eol=lf
+*.json text eol=lf
+bench_data/exp* -text whitespace=cr-at-eol
+*.pdf binary
+*.jpg binary
+*.png binary
+*.jar binary
+*.ttf binary
+*.woff binary
+*.svg text eol=lf
+lib/*.txt text eol=lf
