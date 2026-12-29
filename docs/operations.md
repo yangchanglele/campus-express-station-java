@@ -73,7 +73,7 @@ java -Dfile.encoding=UTF-8 -cp "classes;src;lib\*" station.WebServer --cloud
 [充值链路图](flows/recharge.pdf) 中间一列表示自动确认。两侧分别是浏览器查状态与人工核准。**默认运行包没有真实收款码、转发设备、商户凭据或付款授权。**
 
 1. 管理员在自有测试环境配置个人收款码。收款码图片保存于数据库的 `station_qr_assets`，与回调设置分开。
-2. 配置 `STATION_PERSONAL_PAY_TOKEN` 和 `STATION_PERSONAL_PAY_BASE_URL`，基地址须指向自己的 Web 服务。有效期 `STATION_PERSONAL_PAY_EXPIRE_MIN` 允许 2 至 30 分钟，默认 5 分钟。请勿在公开演示站配置真实支付信息。
+2. 配置 `STATION_PERSONAL_PAY_TOKEN` 和 `STATION_PERSONAL_PAY_BASE_URL`，默认基地址只指向本机 `http://127.0.0.1:18960`。接入手机转发时须改成自己控制的 Web 服务 HTTPS 地址。公开镜像使用独立演示库，不接收付款回调，不发送外部邮件或短信。有效期 `STATION_PERSONAL_PAY_EXPIRE_MIN` 允许 2 至 30 分钟，默认 5 分钟。请勿在公开演示站配置真实支付信息。
 3. 由收款设备向本部署的 `POST /api/pay/personal/callback` 转发收款通知。转发器是外部组件，支持的鉴权及请求字段以[回调处理程序](../web-workbench/src/station/WebServer.java#L1220-L1263)和[配置类](../src/station/PersonalPayConfig.java)为准。只安装桌面程序或刷新收银台不会产生到账通知。
 4. 同渠道应付金额被占用时，从申请额起按减 1 分、加 1 分、减 2 分、加 2 分的顺序寻找可用金额，最大偏移 30 分。每笔申请与应付额都在 1 至 200000 分以内。没有可用金额时应稍后再试。
 5. 需要站长人工核对时，可配置 `STATION_PERSONAL_PAY_OWNER_EMAIL` 并启用 `STATION_PERSONAL_PAY_AUTO_EMAIL`，同时准备发信通道。站长核准链接签名有效 10 分钟，GET 仅预览，POST 才确认。也可由管理员在台账确认待支付单。

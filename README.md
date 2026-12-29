@@ -1,7 +1,7 @@
 # 校园快递驿站 · 包裹管理与代取系统
 
 [![CI](https://github.com/yangchanglele/campus-express-station-java/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yangchanglele/campus-express-station-java/actions/workflows/ci.yml)
-[系统设计报告 PDF · 103 页](docs/system-design-report.pdf) · [一页功能图](docs/feature-map.pdf) · [六幅链路图](docs/flows/README.md) · [双端界面](docs/screenshots.md) · [运行与配置](docs/operations.md) · [在线演示](https://39.107.82.193/express/)
+[系统设计报告 PDF · 103 页](docs/system-design-report.pdf) · [一页功能图](docs/feature-map.pdf) · [六幅链路图](docs/flows/README.md) · [双端界面](docs/screenshots.md) · [运行与配置](docs/operations.md) · [镜像站](https://campus-express.yangchanglele.workers.dev/) · [在线演示](https://campus-express.yangchanglele.workers.dev/express/)
 
 一件包裹可以由本人领取，也可以交给同学代取。这个项目把**柜台出库**和**收件人签收**分开记录。前者释放货位并结算保管费，后者才结束代取交接。沿着同一张运单，可以看到入库选位、取件码变更、提醒、费用、照片凭证和申诉各自落在哪一步。
 

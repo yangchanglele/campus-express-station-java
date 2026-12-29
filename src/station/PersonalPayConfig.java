@@ -33,7 +33,7 @@ public record PersonalPayConfig(
         int expireMinutes,
         boolean autoEmailOnOrder) {
 
-    public static final String DEFAULT_PUBLIC_BASE_URL = "https://39.107.82.193/express";
+    public static final String DEFAULT_PUBLIC_BASE_URL = "http://127.0.0.1:18960";
     public static final int DEFAULT_EXPIRE_MINUTES = 5;
     private static final SecureRandom RNG = new SecureRandom();
     private static final Pattern AMOUNT_ZH = Pattern.compile(

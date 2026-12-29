@@ -1913,7 +1913,7 @@ public final class StationTest {
         // 强制使用隔离的个人收款配置，避免受本机私有文件影响
         String initToken = "test-personal-callback-token-2026";
         service.updatePersonalPayConfig(admin, new PersonalPayConfig(
-                initToken, "owner@test.local", "https://39.107.82.193/express", 5, false), false);
+                initToken, "owner@test.local", "https://station.example.org/express", 5, false), false);
 
         // #262: 管理员上传个人支付宝/微信收款码（魔数防伪 + SHA-256），拒绝伪造文件与越权上传
         byte[] png = tinyValidPng();

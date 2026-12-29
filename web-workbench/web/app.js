@@ -6148,7 +6148,7 @@
     const urlIn = el('input', { type: 'text', className: 'text-input', value: cur.callbackUrl || '', readOnly: true });
     const tokIn = el('input', { type: 'text', className: 'text-input', value: cur.callbackToken || '', readOnly: true });
     const emailIn = el('input', { id: 'ppOwnerEmail', type: 'email', className: 'text-input', value: cur.ownerEmail || '', placeholder: '接收一键放行邮件的站长邮箱（留空默认用系统 QQ 邮箱）' });
-    const baseIn = el('input', { id: 'ppBaseUrl', type: 'url', className: 'text-input', value: cur.publicBaseUrl || 'https://39.107.82.193/express' });
+    const baseIn = el('input', { id: 'ppBaseUrl', type: 'url', className: 'text-input', value: cur.publicBaseUrl || 'http://127.0.0.1:18960' });
     const expIn = el('input', { id: 'ppExpMin', type: 'number', min: 2, max: 30, className: 'text-input', value: String(cur.expireMinutes || 5) });
     const autoEmailChk = el('input', { type: 'checkbox', checked: Boolean(cur.autoEmailOnOrder) });
     const persistChk = el('input', { type: 'checkbox', checked: false });
@@ -6213,7 +6213,7 @@
       el('div', { style: { fontWeight: '800' }, text: 'iPhone 手机自动化 / 快捷指令 1 分钟接入说明（无须装第三方 App）' }),
       el('div', { text: '① 零配置方案（推荐）：学生扫码后点「我已扫码付款」，系统秒推带 10 分钟一次性 HMAC-SHA256 签名的卡片到你 iPhone QQ 邮箱，点一下按钮即可免登录秒入账，学生网页 2 秒自动跳支付成功。' }),
       el('div', { text: '② 全自动 / 桌面 1 键快捷指令：在 iPhone「快捷指令」新建「获取 URL 内容」（方法 POST、请求头 X-Callback-Token 填上方密钥、请求体 JSON 如下），挂到「收到银行动账信息」自动运行，或放到桌面一键输入金额触发：' }),
-      el('pre', { text: `POST ${cur.callbackUrl || 'https://39.107.82.193/express/api/pay/personal/callback'}\nHeader: X-Callback-Token: <上方回调密钥>\nBody (JSON): {"text": "支付宝收款到账0.01元"}` })
+      el('pre', { text: `POST ${cur.callbackUrl || 'http://127.0.0.1:18960/api/pay/personal/callback'}\nHeader: X-Callback-Token: <上方回调密钥>\nBody (JSON): {"text": "支付宝收款到账0.01元"}` })
     );
 
     openModal({
