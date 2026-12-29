@@ -15,10 +15,10 @@ git diff --check
 
 [报告检查脚本](../scripts/verify_report.py) 从第 II 页抽取六段摘要，保留标点与数学符号，去掉排版换行和空格后与原稿的 SHA-256 比对。再核查 12 章的顺序、书签、目录、页码、图表和代码编号，逐个核对首页与图册中标出的页码。只调整分页无需改动摘要校验值。遇到不一致时，先比对作者定稿和导出的 PDF，排查误改、缺字或公式抽取差异。公开前还要单独检查封面、页眉页脚、截图及 PDF 属性。
 
-在 Python 3.12 环境中可按 Linux CI 使用的版本复查。安装依赖后，检查过程不访问网络。
+在独立的 Python 3.12 虚拟环境中可按 Linux CI 使用的版本复查。校对只读取 PDF 的文字、书签、链接和页面位置。安装 PyMuPDF 后，检查过程不访问网络。
 
 ```sh
-python -m pip install PyMuPDF==2.2
+python -m pip install PyMuPDF==1.26.7
 python scripts/verify_report.py
 ```
 
