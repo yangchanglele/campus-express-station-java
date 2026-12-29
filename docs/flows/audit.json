@@ -14,11 +14,11 @@
     },
     "fonts": [
       {
-        "name": "GTWWTH+LXGWWenKai-Bold",
+        "name": "HEWFFE+LXGWWenKai-Regular",
         "embedded": true
       },
       {
-        "name": "CHRWUR+LXGWWenKai-Regular",
+        "name": "GTWWTH+LXGWWenKai-Bold",
         "embedded": true
       }
     ],
@@ -30,7 +30,7 @@
     "automatic_checks_passed": true,
     "visual_review_required": true,
     "scientific_validity_not_assessed": true,
-    "sha256": "a4e2a8424158f96f2bee7b8e8349f02989637aec849e423e9ab71e541a876290"
+    "sha256": "0ccc24915a93d5c2ee838b7aa3dd71b9a4532f043c166214f05d672aa550e602"
   },
   "reminders": {
     "pdf": "reminders.pdf",
@@ -47,11 +47,11 @@
     },
     "fonts": [
       {
-        "name": "FBBTYO+LXGWWenKai-Bold",
+        "name": "FVYPDQ+LXGWWenKai-Regular",
         "embedded": true
       },
       {
-        "name": "GLCGUI+LXGWWenKai-Regular",
+        "name": "FBBTYO+LXGWWenKai-Bold",
         "embedded": true
       },
       {
@@ -71,7 +71,7 @@
     "automatic_checks_passed": true,
     "visual_review_required": true,
     "scientific_validity_not_assessed": true,
-    "sha256": "a09722d90736de8d5c4c5b7229a076e602b98b774ecb854382799111c367484b"
+    "sha256": "0e0fcb25d9b1760c3ec6bcb3c82086e2b8163fc86237110de964fb67d8b47d0c"
   },
   "recharge": {
     "pdf": "recharge.pdf",
@@ -88,23 +88,23 @@
     },
     "fonts": [
       {
-        "name": "DADUZB+LXGWWenKai-Bold",
+        "name": "GTGTUA+LXGWWenKai-Regular",
         "embedded": true
       },
       {
-        "name": "GSHNCJ+LXGWWenKai-Regular",
+        "name": "DADUZB+LXGWWenKai-Bold",
         "embedded": true
       }
     ],
-    "vector_stroke_count": 45,
+    "vector_stroke_count": 46,
     "black_profile_checked": true,
-    "route_count": 10,
+    "route_count": 11,
     "failures": [],
     "warnings": [],
     "automatic_checks_passed": true,
     "visual_review_required": true,
     "scientific_validity_not_assessed": true,
-    "sha256": "ac94a5f135b51c94d95e47d05a3ef7d4d0fcd85c7aaf7ee28809dc9c1be419b3"
+    "sha256": "c4b91e93ee19d1ddc3c15ba2d8ccbe9f2f4d1818b1547d4a94f68c16fce6870c"
   },
   "clients": {
     "pdf": "clients.pdf",
@@ -121,11 +121,11 @@
     },
     "fonts": [
       {
-        "name": "GJGESI+LXGWWenKai-Bold",
+        "name": "HCUIDF+LXGWWenKai-Regular",
         "embedded": true
       },
       {
-        "name": "HGUQDF+LXGWWenKai-Regular",
+        "name": "GJGESI+LXGWWenKai-Bold",
         "embedded": true
       }
     ],
@@ -137,7 +137,7 @@
     "automatic_checks_passed": true,
     "visual_review_required": true,
     "scientific_validity_not_assessed": true,
-    "sha256": "3572f44dc2da3926ce510c3442a62f399df892db37e420ebe5ab3d3c5be13f56"
+    "sha256": "8fa50bd432e8b41b4b3b4d99904ac10b32c2212e9d43c885fb4acd8761af8d48"
   },
   "delegation": {
     "pdf": "delegation.pdf",
@@ -154,11 +154,11 @@
     },
     "fonts": [
       {
-        "name": "FAIYRI+LXGWWenKai-Bold",
+        "name": "DKDBRG+LXGWWenKai-Regular",
         "embedded": true
       },
       {
-        "name": "ERDBPB+LXGWWenKai-Regular",
+        "name": "FEZFRG+LXGWWenKai-Bold",
         "embedded": true
       },
       {
@@ -166,15 +166,15 @@
         "embedded": true
       }
     ],
-    "vector_stroke_count": 39,
+    "vector_stroke_count": 42,
     "black_profile_checked": true,
-    "route_count": 11,
+    "route_count": 14,
     "failures": [],
     "warnings": [],
     "automatic_checks_passed": true,
     "visual_review_required": true,
     "scientific_validity_not_assessed": true,
-    "sha256": "74e90cead1f323cd1bd40632c2c222828d31d3ec615578d683a1d30724ad4ac7"
+    "sha256": "3aff754ffe2170d1cf118b073edce070ee28e96f93eaf0f6a4b967dff4c3a13b"
   },
   "storage": {
     "pdf": "storage.pdf",
@@ -191,11 +191,11 @@
     },
     "fonts": [
       {
-        "name": "FKQZWD+LXGWWenKai-Bold",
+        "name": "MLENRT+LXGWWenKai-Regular",
         "embedded": true
       },
       {
-        "name": "BTQIJH+LXGWWenKai-Regular",
+        "name": "FKQZWD+LXGWWenKai-Bold",
         "embedded": true
       },
       {
@@ -211,6 +211,6 @@
     "automatic_checks_passed": true,
     "visual_review_required": true,
     "scientific_validity_not_assessed": true,
-    "sha256": "cce7fa5fc6d6ff83cd14ada285cffbd3023c29f6b7e5b9b84f1f6d6ba92ff678"
+    "sha256": "23d2267ec21707a7da93233594380541848deb38410e80126ccc10170e79c2f0"
   }
 }

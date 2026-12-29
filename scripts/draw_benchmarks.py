@@ -48,7 +48,8 @@ for left, field, title, unit, ticks, limit, fmt in (
         ax.plot(threads, values, label=label, color=color, lw=1.24, marker=marker,
                 markerfacecolor='white' if ls == '--' else color, ms=4.05, ls=ls, mew=.9)
         ax.annotate(format(values[-1], fmt), (16, values[-1]), xytext=(0, 4.9),
-                    textcoords='offset points', color=color, ha='center', fontsize=7.6)
+                    textcoords='offset points', color=color, ha='center', fontsize=7.6,
+                    bbox=dict(fc='white',ec='none',pad=.38), zorder=8)
     ax.set(ylim=(0, limit), xlim=(-.2, 18.55), xticks=threads, yticks=ticks, ylabel=unit)
     ax.grid(axis='y')
     ax.tick_params(top=True, right=True, labelsize=7.8)
@@ -68,7 +69,8 @@ for variant, label, h, color, face, hatch in (
             lw=.7, label=label, hatch=hatch)
     for y, value in zip(pos, values):
         ax.text(value + .39, y + h, format(value, '.1f'), color=color,
-                ha='left', va='center', fontsize=7.45)
+                ha='left', va='center', fontsize=7.45,
+                bbox=dict(fc='white',ec='none',pad=.37), zorder=8)
 ax.set(xlim=(0, 32.5), ylim=(-.62, 5.62), xticks=[0, 5, 10, 15, 20, 25, 30])
 ax.set_yticks(pos, ['Q%d  %s' % (q, name) for q, name in enumerate(names, 1)])
 ax.set_xlabel('单次查询 P50（μs）', labelpad=1.35)

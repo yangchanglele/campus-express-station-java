@@ -547,7 +547,7 @@ L 28.346457 273.685039
     <text style="font-size: 8.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="257.952756" y="262.900927" transform="rotate(-0 257.952756 262.900927)">在库时占用 live_slot 和 live_code，出库后清空这两个字段</text>
    </g>
    <g id="text_30">
-    <text style="font-size: 8.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="257.952756" y="276.098888" transform="rotate(-0 257.952756 276.098888)">个人码订单以 live_payable_key 保证同渠道实付金额唯一，结算或取消后释放</text>
+    <text style="font-size: 8.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="257.952756" y="276.098888" transform="rotate(-0 257.952756 276.098888)">个人码订单以 live_payable_key 保证同渠道待付金额唯一，结算或取消后释放</text>
    </g>
    <g id="text_31">
     <text style="font-size: 8.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="88.724409" y="305.485949" transform="rotate(-0 88.724409 305.485949)">基础台账</text>

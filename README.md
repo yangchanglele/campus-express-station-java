@@ -1,7 +1,7 @@
 # 校园快递驿站 · 包裹管理与代取系统
 
 [![CI](https://github.com/yangchanglele/campus-express-station-java/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yangchanglele/campus-express-station-java/actions/workflows/ci.yml)
-[系统设计报告 PDF · 103 页](docs/system-design-report.pdf) · [一页功能图](docs/feature-map.pdf) · [六幅链路图](docs/flows/README.md) · [双端界面](docs/screenshots.md) · [运行与配置](docs/operations.md)
+[系统设计报告 PDF · 109 页](docs/system-design-report.pdf) · [一页功能图](docs/feature-map.pdf) · [六幅链路图](docs/flows/README.md) · [双端界面](docs/screenshots.md) · [运行与配置](docs/operations.md)
 
 [仓库镜像](https://campus-express-station-java.pages.dev/yangchanglele/campus-express-station-java) · [在线演示](https://campus-express-station-java.pages.dev/express/) · [Windows x64 离线包](https://campus-express-station-java.pages.dev/downloads/campus-express-windows-x64.zip) · [SHA-256 校验清单](https://campus-express-station-java.pages.dev/downloads/SHA256SUMS.txt) · [备用镜像](https://campus-express.yangchanglele.workers.dev/yangchanglele/campus-express-station-java)
 
@@ -51,7 +51,7 @@ cd campus-express-station-java
 
 [整体数据流](#data-flow)　·　[邮件与短信](#notifications)　·　[自动充值](#recharge)　·　[双端界面](#clients)　·　[代取与数据库](#more-diagrams)
 
-报告目录下方提供图纸直达入口。按下文顺序，四幅主图分别在正文第 5、59、78、43 页。点图可查看矢量 PDF，每节末尾提供可编辑的 SVG。
+报告目录下方的六个图名可以直接点击。按下文顺序，四幅主图分别在正文第 5、81、102、45 页。也可[在线翻阅报告](https://campus-express-station-java.pages.dev/yangchanglele/campus-express-station-java/report)或[逐张查看链路图](https://campus-express-station-java.pages.dev/yangchanglele/campus-express-station-java/diagrams)。下文点图打开矢量 PDF，图后附有可编辑的 SVG。
 
 <a id="data-flow"></a>
 
@@ -76,7 +76,7 @@ cd campus-express-station-java
 | 环节 | 邮件提醒 | 短信提醒 |
 | --- | --- | --- |
 | 谁发起 | 启用自动巡检后按时检查，或由站务人员单发、批量发送 | 入库触发默认开启，未配网关凭据时跳过。配置后在入库提交后发送，也可手动催取 |
-| 在哪等 | [有界队列](src/station/ExpiryReminderEngine.java#L50-L87) 默认容纳 64 项，单个投递线程调用 SMTP。人工单发与批量在入队后最多分别等待 30 秒、45 秒 | [通道选择](src/station/MultiChannelSmsGateway.java) 后逐件同步调用，网关响应慢会延迟返回，业务写锁已经释放 |
+| 在哪等 | [有界队列](src/station/ExpiryReminderEngine.java#L50-L87) 默认容纳 64 项，单个投递线程调用 SMTP。队满时先等空位。入队后，人工单发、批量发送分别最多等 30 秒、45 秒 | [通道选择](src/station/MultiChannelSmsGateway.java) 后逐件同步调用，网关响应慢会延迟返回，业务写锁已经释放 |
 | 怎么查 | `email_reminders` 记录结果。自动巡检按包裹和阶段查看已有成功记录，人工仍可重发 | `sms_logs` 记录通道和处理结果。网关失败不会撤销已提交的入库 |
 
 邮件服务器受理不等于收件人已读。若人工等待超时，先查记录再决定是否补发。注册和找回密码由 [EmailVerificationService](src/station/EmailVerificationService.java) 独立处理。
@@ -91,7 +91,7 @@ cd campus-express-station-java
 
 **自动入账需要收款设备转发通知。** 站长先配置收款码、通知转发和回调凭据。个人码模式依据转发内容匹配订单，不能替代支付机构出具的交易凭证。默认离线演示可通过测试验证整个流程，无需真实付款。
 
-1. **申请。** `POST /api/wallet/recharge` [创建待付单](src/station/StationService.java#L2521-L2593)。申请额 `amount_cents` 决定钱包增加多少，实付额 `payable_cents` 用于匹配。同一渠道内，两个学生同时申请 10.00 元，首单可付 10.00 元，次单在 9.99 元空闲时显示 9.99 元。两单通过核验后各入账 10.00 元。
+1. **申请。** `POST /api/wallet/recharge` [创建待付单](src/station/StationService.java#L2521-L2593)。申请额 `amount_cents` 决定钱包增加多少，收银台显示的应付额 `payable_cents` 用于匹配到账通知。同一渠道内，两个学生同时申请 10.00 元，首单可付 10.00 元，次单在 9.99 元空闲时显示 9.99 元。两人按显示金额付款并通过核验后，站方实收 19.99 元，两个钱包各增加 10.00 元。
 2. **通知。** 收款设备向 `POST /api/pay/personal/callback` 转发通知。[服务端](src/station/StationService.java#L2828-L2863) 核验令牌或签名，清理过期占位，再按渠道和金额查找有效订单。渠道不明时要求该金额在全部候选中唯一。没有唯一结果就停止自动入账。
 3. **结算。** [结算事务](src/station/StationService.java#L3531-L3551) 只允许待付单转为 `PAID`。释放金额占位、增加余额、登记流水、通知和日志一起提交。对同一笔已完成订单重复确认不会再次增加余额。
 4. **回显。** [Web 收银台](web-workbench/web/app.js#L6019-L6038) 打开期间每 2 秒查询一次状态。查询可清理过期单，不能确认到账。无法自动核准时由管理员查账，备用邮件链接需先预览再点击确认。
@@ -121,7 +121,7 @@ cd campus-express-station-java
 
 [![定向委托从待接单到出库，再分为照片和当面交接两条签收路径，异常情况可申诉](docs/flows/delegation.png)](docs/flows/delegation.pdf)
 
-出库前，受托人接单前后均可退回，收件人也可撤回。改派或撤回会使旧码失效。出库后可以当面核验，也可以按约定放置、拍照并由收件人确认。签收前即便已经有照片，收件人仍可申诉。
+包裹还在驿站时，受托人可以拒绝邀请，也可以接单后退回。收件人可撤回或改派，旧取件码随之失效。包裹出库后，收件人可以直接确认收货。当面交接时，代取人也可输入收件人的四位交接码完成签收。按约定放置则必须提交现场照片。已经提交照片、收件人还没签收时，仍可申诉。
 
 [编辑 SVG](docs/flows/delegation.svg) · [委托与接单](src/station/StationService.java#L1042-L1123) · [照片读取权限](src/station/StationService.java#L1515-L1535)
 

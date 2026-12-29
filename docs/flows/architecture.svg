@@ -541,7 +541,7 @@ L 271.984252 38.267717
     <text style="font-weight: 700; font-size: 9.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="238.110236" y="80.170075" transform="rotate(-0 238.110236 80.170075)">StationService  业务入口</text>
    </g>
    <g id="text_8">
-    <text style="font-size: 8.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="238.110236" y="98.240524" transform="rotate(-0 238.110236 98.240524)">核对会话、账号版本和角色权限，按业务调用策略或访问数据库</text>
+    <text style="font-size: 8.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="238.110236" y="98.315094" transform="rotate(-0 238.110236 98.315094)">核对会话、口令版本和角色权限，按业务调用策略或访问数据库</text>
    </g>
    <g id="text_9">
     <text style="font-weight: 700; font-size: 9.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="79.370079" y="136.808246" transform="rotate(-0 79.370079 136.808246)">写入事务</text>
@@ -571,7 +571,7 @@ L 271.984252 38.267717
     <text style="font-size: 8.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="396.850394" y="168.672853" transform="rotate(-0 396.850394 168.672853)">按角色筛选快照字段</text>
    </g>
    <g id="text_18">
-    <text style="font-size: 7.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="238.110236" y="191.019121" transform="rotate(-0 238.110236 191.019121)">策略只做计算，不直接访问数据库</text>
+    <text style="font-size: 7.95px; font-family: 'LXGW WenKai'; text-anchor: middle" x="238.110236" y="191.090547" transform="rotate(-0 238.110236 191.090547)">策略只做计算，不直接访问数据库</text>
    </g>
    <g id="text_19">
     <text style="font-weight: 700; font-size: 9.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="238.110236" y="212.906453" transform="rotate(-0 238.110236 212.906453)">Db / Sql  数据访问</text>
@@ -580,19 +580,19 @@ L 271.984252 38.267717
     <text style="font-size: 8.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="238.110236" y="230.46128" transform="rotate(-0 238.110236 230.46128)">JDBC 借用连接，写入时统一提交或回滚，读取时由 StationMappers 组装记录</text>
    </g>
    <g id="text_21">
-    <text style="font-size: 8px; font-family: 'LXGW WenKai'; text-anchor: middle" x="238.110236" y="248.360315" transform="rotate(-0 238.110236 248.360315)">每个实例选择一种数据源</text>
+    <text style="font-size: 8px; font-family: 'LXGW WenKai'; text-anchor: middle" x="238.110236" y="248.37219" transform="rotate(-0 238.110236 248.37219)">每个实例选择一种数据源</text>
    </g>
    <g id="text_22">
     <text style="font-weight: 700; font-size: 9.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="119.055118" y="267.256689" transform="rotate(-0 119.055118 267.256689)">本地 H2</text>
    </g>
    <g id="text_23">
-    <text style="font-size: 8.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="119.055118" y="283.068224" transform="rotate(-0 119.055118 283.068224)">两端默认各用一份文件库</text>
+    <text style="font-size: 8.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="119.055118" y="283.142795" transform="rotate(-0 119.055118 283.142795)">两端默认各用一份文件库</text>
    </g>
    <g id="text_24">
     <text style="font-weight: 700; font-size: 9.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="357.165354" y="266.760455" transform="rotate(-0 357.165354 266.760455)">远程 MySQL</text>
    </g>
    <g id="text_25">
-    <text style="font-size: 8.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="357.165354" y="283.135013" transform="rotate(-0 357.165354 283.135013)">两端连接同一库时共享业务数据</text>
+    <text style="font-size: 8.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="357.165354" y="283.151224" transform="rotate(-0 357.165354 283.151224)">两端连接同一库时共享业务数据</text>
    </g>
    <g id="text_26">
     <text style="font-size: 8.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="122.740157" y="302.554483" transform="rotate(-0 122.740157 302.554483)">界面接入</text>

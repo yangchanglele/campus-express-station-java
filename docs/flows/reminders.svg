@@ -832,7 +832,7 @@ L 280.913386 302.314961
     <text style="font-weight: 700; font-size: 9.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="300.472441" y="14.849521" transform="rotate(-0 300.472441 14.849521)">入库成功</text>
    </g>
    <g id="text_6">
-    <text style="font-size: 8.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="300.472441" y="32.248122" transform="rotate(-0 300.472441 32.248122)">启用入库短信</text>
+    <text style="font-size: 8.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="300.472441" y="32.322692" transform="rotate(-0 300.472441 32.322692)">启用入库短信</text>
    </g>
    <g id="text_7">
     <text style="font-weight: 700; font-size: 9.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="418.110236" y="14.90924" transform="rotate(-0 418.110236 14.90924)">人工催取</text>
@@ -853,7 +853,7 @@ L 280.913386 302.314961
     <text style="font-weight: 700; font-size: 9.1px; font-family: 'LXGW WenKai'; text-anchor: middle" x="359.291339" y="68.77675" transform="rotate(-0 359.291339 68.77675)">短信发送准备</text>
    </g>
    <g id="text_13">
-    <text style="font-size: 8.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="359.291339" y="86.715005" transform="rotate(-0 359.291339 86.715005)">入库事务先提交，再读取收件人号码</text>
+    <text style="font-size: 8.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="359.291339" y="86.789575" transform="rotate(-0 359.291339 86.789575)">入库事务先提交，再读取收件人号码</text>
    </g>
    <g id="text_14">
     <text style="font-size: 8.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="359.291339" y="100.041357" transform="rotate(-0 359.291339 100.041357)">批量催取逐件检查权限和包裹状态</text>
@@ -910,13 +910,13 @@ L 280.913386 302.314961
     <text style="font-size: 8.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="379.133858" y="291.713707" transform="rotate(-0 379.133858 291.713707)">记录通道和处理结果</text>
    </g>
    <g id="text_32">
-    <text style="font-size: 8.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="379.133858" y="304.820239" transform="rotate(-0 379.133858 304.820239)">发送失败不撤销已提交的入库</text>
+    <text style="font-size: 8.3px; font-family: 'LXGW WenKai'; text-anchor: middle" x="379.133858" y="304.89481" transform="rotate(-0 379.133858 304.89481)">发送失败不撤销已提交的入库</text>
    </g>
    <g id="text_33">
     <text style="font-size: 8.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="122.740157" y="328.187161" transform="rotate(-0 122.740157 328.187161)">入口或网关</text>
    </g>
    <g id="text_34">
-    <text style="font-size: 8.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="233.291339" y="328.223864" transform="rotate(-0 233.291339 328.223864)">发送处理</text>
+    <text style="font-size: 8.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="233.291339" y="328.203614" transform="rotate(-0 233.291339 328.203614)">发送处理</text>
    </g>
    <g id="text_35">
     <text style="font-size: 8.1px; font-family: 'LXGW WenKai'; text-anchor: start" x="343.84252" y="328.163114" transform="rotate(-0 343.84252 328.163114)">结果台账</text>

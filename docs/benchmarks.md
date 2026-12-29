@@ -1,6 +1,6 @@
 # 六项实验与读图说明
 
-[系统设计报告 · 第 12 章](system-design-report.pdf) · [数据字典](../bench_data/README.md) · [完整性清单](../bench_data/manifest_sha256.json)
+[系统设计报告 · 第 7 章](system-design-report.pdf) · [数据字典](../bench_data/README.md) · [完整性清单](../bench_data/manifest_sha256.json)
 
 这些数值来自仓库保存的历史采样。通信、数据库和界面实验的计时边界不同，不能把一张图中的耗时直接当作另一张图的组成项。最新代码的功能回归由 [CI](../.github/workflows/ci.yml) 单独完成。
 

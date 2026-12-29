@@ -1,6 +1,6 @@
 # 实验数据字典
 
-[读图与限制](../docs/benchmarks.md) · [第 12 章](../docs/system-design-report.pdf) · [SHA-256 清单](manifest_sha256.json)
+[读图与限制](../docs/benchmarks.md) · [第 7 章](../docs/system-design-report.pdf) · [SHA-256 清单](manifest_sha256.json)
 
 本目录保留六组历史实验的 13 个原始文件。时间字段后缀 `_ms` 表示毫秒，`_s` 表示秒。对照组名称保留采样时写法。下面的“原始”指逐笔或逐事件记录，第六组提供按测量条件聚合的数据。
 

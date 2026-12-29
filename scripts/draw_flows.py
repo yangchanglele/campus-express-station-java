@@ -143,7 +143,7 @@ def architecture():
     block(42,1,78,16.5,'Swing 桌面端','StationFrame 组织表单','SwingWorker 在后台调用服务',c=BLUE,icon='display')
     block(126,1,78,16.5,'Web 浏览器','app.js 发送带凭证的请求','WebServer 解析路由和参数',c=BLUE,icon='browser')
     for x in (42,126):down(x,17.5,24)
-    block(84,24,162,13,'StationService  业务入口','核对会话、账号版本和角色权限，按业务调用策略或访问数据库')
+    block(84,24,162,13,'StationService  业务入口','核对会话、口令版本和角色权限，按业务调用策略或访问数据库')
     for x in (28,84,140):down(x,37,44)
     block(28,44,50,18,'写入事务','读已提交','锁定 station_lock 中 id = 1 的行')
     block(84,44,50,18,'内存策略','按占用率选位','按时间或重量计算费用')
@@ -175,8 +175,11 @@ def reminders():
     return finish('reminders',{BLUE:'入口或网关',GREEN:'发送处理',ORANGE:'结果台账'})
 def recharge():
     start(131,src('StationService','PersonalPayConfig','Models')+[WEB,APP])
-    block(84,1,162,17,'学生提交个人码充值申请  /  createRechargeOrder','创建 PENDING 订单，分配同一渠道内唯一的实付金额，默认保留 5 分钟','收银台展示二维码和实付金额，学生按显示金额完成付款',icon='wallet',c=ORANGE)
+    block(84,1,162,17,'学生提交个人码充值申请  /  createRechargeOrder','创建 PENDING 订单，分配同一渠道内唯一的应付金额，默认保留 5 分钟','收银台展示二维码和应付金额，学生按显示金额完成付款',icon='wallet',c=ORANGE)
     for x in (27,84,141):down(x,18,25)
+    # Either active state permits the recipient to cancel or the delegate to decline.
+    arr((27,21.5),(84,21.5),tip=False)
+    dot(27,21.5);dot(84,21.5)
     block(27,25,48,17,'Web 收银台','每 2 秒查询一次支付状态','关闭弹窗后停止轮询',c=BLUE)
     block(84,25,48,17,'收款设备转发通知','手机按预设规则转发','POST 送达回调接口',c=BLUE)
     block(141,25,48,17,'备用邮件确认','启用后异步发送签名链接','站长自行核对实际到账',c=BLUE)
@@ -213,11 +216,14 @@ def clients():
     return finish('clients',{BLUE:'界面组件',GREEN:'服务调用'})
 def delegation():
     start(112,src('StationService','Models','StationFrame'))
-    block(27,1,48,17,'发起委托','指定代取人，隐藏取件码','PENDING_ACCEPT',c=BLUE)
+    block(27,1,48,17,'发起委托','接单前，代取人看不到码','PENDING_ACCEPT',c=BLUE)
     block(84,1,48,17,'受托人接单','接单后才可查看取件码','ACCEPTED')
     block(141,1,48,17,'柜台核销','验证身份、取件码和费用','PICKED')
     across(51,60,9.5);across(108,117,9.5)
     for x in (27,84,141):down(x,18,25)
+    # Either active state permits the recipient to cancel or the delegate to decline.
+    arr((27,21.5),(84,21.5),tip=False)
+    dot(27,21.5);dot(84,21.5)
     block(27,25,48,17,'受托人退回','解除活动委托并换码','DECLINED',c=RED)
     block(84,25,48,17,'收件人撤回','撤回或改派后旧码失效','CANCELLED',c=RED)
     block(141,25,48,17,'出库后交接','保留实际取件人','生成四位交接码',c=BLUE)
@@ -225,11 +231,15 @@ def delegation():
     down(84,48,54);dot(84,48)
     down(141,48,54);dot(141,48)
     block(27,54,48,17,'签收前申诉','收件人说明交接异常','DISPUTED',c=RED)
-    block(84,54,48,17,'照片留证','代取人提交地点和凭证','DELIVERED',c=BLUE)
+    block(84,54,48,17,'提交送达凭证','放置须拍照，当面可留言','DELIVERED',c=BLUE)
     block(141,54,48,17,'当面核对','代取人输入交接码','核对成功后直接签收')
+    across(60,51,62.5)
+    # The owner can confirm already at PICKED. Keep the bypass clear of both cards.
+    arr((112.5,48),(112.5,76.5),(84,76.5),tip=False)
+    dot(112.5,48);dot(84,76.5)
     for x in (27,84,141):down(x,71,82)
     block(27,82,48,20,'管理员裁决','记录仲裁结论','RESOLVED',c=ORANGE)
-    block(84,82,48,20,'收件人确认','核对送达情况后签收','CONFIRMED',c=ORANGE)
+    block(84,82,48,20,'收件人确认','取件后可直接确认收货','CONFIRMED',c=ORANGE)
     block(141,82,48,20,'当面签收','保存交接结果','CONFIRMED',c=ORANGE)
     return finish('delegation',{BLUE:'角色操作',GREEN:'业务处理',ORANGE:'交接记录',RED:'中止或争议'})
 def storage():
@@ -243,7 +253,7 @@ def storage():
     block(28,52,50,22,'通知审计  /  4 表','notices   ·   events','email_reminders','sms_logs',c=BLUE)
     block(84,52,50,22,'代取信用  /  4 表','delegations   ·   delegation_photos','delegation_pool','credit_ledger',c=GREEN)
     block(140,52,50,22,'协调控制  /  1 表','station_lock','写事务取得单行排他锁','版本行同时记录表结构版本',c=RED)
-    block(84,81,162,20,'独立的唯一性约束','在库时占用 live_slot 和 live_code，出库后清空这两个字段','个人码订单以 live_payable_key 保证同渠道实付金额唯一，结算或取消后释放',icon='lock',c=ORANGE)
+    block(84,81,162,20,'独立的唯一性约束','在库时占用 live_slot 和 live_code，出库后清空这两个字段','个人码订单以 live_payable_key 保证同渠道待付金额唯一，结算或取消后释放',icon='lock',c=ORANGE)
     return finish('storage',{BLUE:'基础台账',GREEN:'履约记录',ORANGE:'存储约束',RED:'协调锁表'})
 if __name__=='__main__':
     success=[]

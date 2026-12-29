@@ -24,6 +24,14 @@ jobs:
           java-version: '17'
       - name: Verify links, diagrams and original data
         run: python3 scripts/verify_docs.py
+      - name: Check the author-approved abstract, page references and PDF navigation
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pdf"
+          cat > "$RUNNER_TEMP/pdf-requirements.txt" <<'REQUIREMENTS'
+          PyMuPDF==2.2 --hash=sha256:62f4e616192d86419f94ce59c9de498e5f735c682908488c1305f4acec8b0dc0
+          REQUIREMENTS
+          "$RUNNER_TEMP/pdf/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/pdf-requirements.txt"
+          "$RUNNER_TEMP/pdf/bin/python" scripts/verify_report.py
       - name: Compile and initialize a fresh H2 database
         run: |
           bash scripts/build.sh
