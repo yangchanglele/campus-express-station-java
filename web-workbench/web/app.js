@@ -5359,7 +5359,7 @@
     ].join(' / ');
     container.appendChild(el('div', {
       className: 'page-footnote',
-      text: `个人收款码自动核验：${qrReadyText}（精确到分防撞单 + 2 秒自动轮询 + 站长手机快捷指令/邮件一键放行） · 支付宝沙箱：${alipay.summary}`,
+      text: `个人收款码自动核验：${qrReadyText}（精确到分防撞单 + 2 秒自动轮询 + 站长手机快捷指令/邮件一键放行）`,
     }));
   }
 
